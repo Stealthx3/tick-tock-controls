@@ -1,0 +1,254 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "dial.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ticktock::controls
+{
+
+namespace
+{
+// Whole ticks in `amount` steps, forgiving rounding: thirty 1° moves are 30°.
+int wholeTicks(double amount)
+{
+    return int(std::trunc(amount + (amount > 0 ? 1e-6 : -1e-6)));
+}
+} // namespace
+
+DialModel::DialModel(Binding &binding, DialMetrics metrics)
+    : m_binding(binding)
+    , m_metrics(metrics)
+{
+    m_subscription = m_binding.subscribe([this] {
+        // The source caught up with the last request: show its value again.
+        const BindingDescription d = m_binding.description();
+        if (m_target && std::abs(m_binding.value() - *m_target) < std::max(d.step, 1e-9) / 2) {
+            m_target.reset();
+        }
+        notify();
+    });
+}
+
+DialModel::~DialModel()
+{
+    m_binding.unsubscribe(m_subscription);
+}
+
+void DialModel::setGeometry(Point center, double hubRadius, double radius, double zoom)
+{
+    m_center = center;
+    m_hubRadius = hubRadius;
+    m_radius = radius;
+    m_zoom = zoom;
+    notify();
+}
+
+double DialModel::value() const
+{
+    return m_target.value_or(m_binding.value());
+}
+
+double DialModel::fraction() const
+{
+    const BindingDescription d = m_binding.description();
+    const double range = d.maximum - d.minimum;
+    return range != 0 ? std::clamp((value() - d.minimum) / range, 0.0, 1.0) : 0;
+}
+
+std::string DialModel::valueText() const
+{
+    return formatValue(m_binding.description(), value());
+}
+
+Point DialModel::backCenter() const
+{
+    return pointAt(m_center, m_metrics.backAngle, m_radius + m_metrics.backOrbit * m_zoom);
+}
+
+double DialModel::backRadius() const
+{
+    return m_metrics.backRadius * m_zoom;
+}
+
+bool DialModel::hasMute() const
+{
+    return m_binding.description().hasToggle;
+}
+
+Point DialModel::muteCenter() const
+{
+    return pointAt(m_center, m_metrics.muteAngle, m_radius - m_metrics.muteRadius * m_zoom);
+}
+
+double DialModel::muteRadius() const
+{
+    return m_metrics.muteRadius * m_zoom;
+}
+
+double DialModel::barLeft() const
+{
+    return m_center.x - m_hubRadius * m_metrics.barLength / 2;
+}
+
+double DialModel::barRight() const
+{
+    return m_center.x + m_hubRadius * m_metrics.barLength / 2;
+}
+
+double DialModel::barY() const
+{
+    return m_center.y + m_hubRadius * m_metrics.barDrop;
+}
+
+DialPart DialModel::partAt(Point p) const
+{
+    if (distance(p, backCenter()) <= backRadius()) {
+        return DialPart::Back;
+    }
+    if (hasMute() && distance(p, muteCenter()) <= muteRadius()) {
+        return DialPart::Mute;
+    }
+    const double grip = m_metrics.barGrip * m_zoom;
+    if (p.x >= barLeft() - grip && p.x <= barRight() + grip && std::abs(p.y - barY()) <= grip) {
+        return DialPart::Bar;
+    }
+    if (distance(p, m_center) < m_hubRadius) {
+        return DialPart::Hub;
+    }
+    return DialPart::Rim; // Out to the screen edge, like a slice's target (rule 1.12).
+}
+
+int DialModel::applyTicks(int ticks)
+{
+    if (ticks == 0 || !m_binding.available()) {
+        return 0;
+    }
+    const BindingDescription d = m_binding.description();
+    if (d.step <= 0) {
+        return 0;
+    }
+    const double base = value();
+    const double next = m_binding.clamped(base + double(ticks) * d.step);
+    const int moved = int(std::lround((next - base) / d.step));
+    if (moved == 0) {
+        return 0; // At an end of the range: the dial stops (GUESS: no tick).
+    }
+    m_target = next;
+    m_binding.requestValue(next);
+    m_rotation += double(moved) * m_metrics.degreesPerTick;
+    if (ticked) {
+        for (int i = 0; i < std::abs(moved); ++i) {
+            ticked(moved > 0 ? 1 : -1);
+        }
+    }
+    notify();
+    return moved;
+}
+
+int DialModel::turn(double notches)
+{
+    m_notches += notches;
+    const int ticks = wholeTicks(m_notches);
+    m_notches -= ticks;
+    return applyTicks(ticks);
+}
+
+int DialModel::twist(double degrees)
+{
+    m_degrees += degrees;
+    const int ticks = wholeTicks(m_degrees / m_metrics.degreesPerTick);
+    m_degrees -= ticks * m_metrics.degreesPerTick;
+    return applyTicks(ticks);
+}
+
+int DialModel::step(int ticks)
+{
+    return applyTicks(ticks);
+}
+
+int DialModel::jump(int pages)
+{
+    const BindingDescription d = m_binding.description();
+    const int perPage = d.step > 0 ? std::max(1, int(std::lround(d.page / d.step))) : 1;
+    return applyTicks(pages * perPage);
+}
+
+void DialModel::press(Point p)
+{
+    m_pressed = partAt(p);
+    m_lastAngle = angleOf(m_center, p);
+    m_swept = 0;
+    if (m_pressed == DialPart::Bar) {
+        move(p); // The handle jumps to the press.
+    }
+    notify();
+}
+
+int DialModel::move(Point p)
+{
+    switch (m_pressed) {
+    case DialPart::Bar: {
+        const BindingDescription d = m_binding.description();
+        if (d.step <= 0 || barRight() <= barLeft()) {
+            return 0;
+        }
+        const double f = std::clamp((p.x - barLeft()) / (barRight() - barLeft()), 0.0, 1.0);
+        const double wanted = m_binding.clamped(d.minimum + f * (d.maximum - d.minimum));
+        return applyTicks(int(std::lround((wanted - value()) / d.step)));
+    }
+    case DialPart::Rim: {
+        // The dial turns under the finger; further out, a sweep turns it less,
+        // for finer control ("distance from the hub sets precision", plate
+        // p. 38; how much less is a GUESS).
+        const double a = angleOf(m_center, p);
+        m_swept += wrapDelta(a - m_lastAngle);
+        m_lastAngle = a;
+        const double perTick = m_metrics.degreesPerTick * std::max(1.0, distance(p, m_center) / std::max(m_radius, 1.0));
+        const int ticks = wholeTicks(m_swept / perTick);
+        m_swept -= ticks * perTick;
+        return applyTicks(ticks);
+    }
+    case DialPart::None:
+    case DialPart::Hub:
+    case DialPart::Mute:
+    case DialPart::Back:
+        break;
+    }
+    return 0;
+}
+
+DialModel::Outcome DialModel::release(Point p)
+{
+    const DialPart pressed = m_pressed;
+    m_pressed = DialPart::None;
+    const DialPart here = partAt(p);
+    notify();
+    if (pressed == DialPart::Back && here == DialPart::Back) {
+        return Outcome::Back;
+    }
+    if (pressed == DialPart::Mute && here == DialPart::Mute && m_binding.available()) {
+        m_binding.requestToggled(!m_binding.toggled());
+        return Outcome::ToggledMute;
+    }
+    return Outcome::None;
+}
+
+void DialModel::resync()
+{
+    m_target.reset();
+    m_notches = m_degrees = m_swept = 0;
+    m_pressed = DialPart::None;
+    notify();
+}
+
+void DialModel::notify()
+{
+    if (changed) {
+        changed();
+    }
+}
+
+} // namespace ticktock::controls

@@ -1,0 +1,170 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The A to Z reel (rules 2.15, 2.21, 2.24): a long list spins along the rim,
+// with letters on the inner ring to jump ahead. Selecting the hub picks the
+// item at the marker; the orbiting Back button closes the reel and restores
+// the previous pie. Every level of more than eight items is a reel, so every
+// item stays one spin away.
+//
+// Directions follow the dial: a clockwise turn, step or twist spins the names
+// clockwise, toward the earlier letters, so the wheel scrolled up and Up move
+// toward A and Down toward Z (matrix data: Up raises a control).
+
+#pragma once
+
+#include "geometry.h"
+
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ticktock::controls
+{
+
+struct ReelItem {
+    std::string label;
+    bool enabled = true; ///< Dimmed items sit in their place and cannot be picked.
+    std::size_t index = 0; ///< Its place in the menu level, which the pick reports.
+};
+
+/// A letter of the inner ring.
+struct ReelLetter {
+    std::string letter; ///< "#" for names that do not start with A to Z, then "A" to "Z".
+    bool present = false; ///< Some item starts with it; the others are dimmed.
+    std::size_t first = 0; ///< Its first item (sorted order), when present.
+    double angle = 0;
+};
+
+/// GUESS and PLACEHOLDER values (docs/status.md, Open points). Durations are
+/// for the default look, which plays the motion studies at half speed: the
+/// authored times doubled.
+struct ReelMetrics {
+    double degreesPerItem = 18; ///< PLACEHOLDER: spacing of the names along the rim.
+    double markerAngle = 90; ///< GUESS (plate p. 38): the marker's amber band at 3 o'clock.
+    double namesSpan = 160; ///< PLACEHOLDER: names show within half of this either side of the marker.
+    double lettersFrom = 165; ///< GUESS (plate p. 38): A at about half past five ...
+    double lettersSpan = 240; ///< ... clockwise round to Z at about 1 o'clock.
+    double letterRing = 0.5; ///< PLACEHOLDER: letters this far from the hub toward the rim.
+    double letterGrip = 13; ///< PLACEHOLDER: a letter's hit radius.
+    double backAngle = 225; ///< As the dial's Back: half past seven (decision log, open).
+    double backOrbit = 26; ///< PLACEHOLDER.
+    double backRadius = 16; ///< PLACEHOLDER.
+    double flickTimeConstant = 760; ///< GUESS (motion studies "Reel"): momentum decays with 380 ms, doubled.
+    double letterSpin = 640; ///< GUESS (motion studies "Reel"): a letter spins straight to it in 320 ms, doubled.
+    double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
+    double minFlick = 3; ///< PLACEHOLDER: items per second below which a release just settles.
+};
+
+class ReelModel
+{
+public:
+    enum class Outcome {
+        None,
+        Pick, ///< The hub: pick the item at the marker (rule 2.15).
+        Back, ///< The orbiting Back button.
+        Letter, ///< A letter: the reel spins to it.
+    };
+
+    /// Sorts the items A to Z (PLACEHOLDER: by their labels, ignoring case
+    /// for A to Z; locale-aware collation is an open point).
+    explicit ReelModel(std::vector<ReelItem> items, ReelMetrics metrics = {});
+
+    std::size_t size() const
+    {
+        return m_items.size();
+    }
+    const ReelItem &item(std::size_t sorted) const
+    {
+        return m_items[sorted];
+    }
+    const std::vector<ReelLetter> &letters() const
+    {
+        return m_letters;
+    }
+    const ReelMetrics &metrics() const
+    {
+        return m_metrics;
+    }
+
+    void setGeometry(Point center, double hubRadius, double radius, double zoom);
+    Point center() const
+    {
+        return m_center;
+    }
+
+    /// Where the reel is, in items: item i is at the marker when it is i.
+    double position() const
+    {
+        return m_position;
+    }
+    std::size_t marker() const;
+    /// The menu index of the item at the marker, if it can be picked.
+    std::optional<std::size_t> pick() const;
+    /// Start at this menu index (Back from a submenu returns to its item).
+    void showMenuIndex(std::size_t index);
+
+    double itemAngle(std::size_t sorted) const;
+    bool itemVisible(std::size_t sorted) const;
+    Point letterCenter(std::size_t letter) const;
+    std::optional<std::size_t> letterAt(Point p) const;
+    Point backCenter() const;
+    double backRadius() const;
+
+    // Inputs (times in milliseconds, from any clock).
+    void step(int ticks); ///< +1 clockwise: one name toward A.
+    void turn(double notches); ///< The wheel: one name per notch (as the dial's ticks).
+    void twist(double degrees);
+    void jump(int direction); ///< +1 to the previous letter, -1 to the next one.
+    void spinToLetter(std::size_t letter);
+    void press(Point p, double time);
+    void move(Point p, double time);
+    Outcome release(Point p, double time);
+
+    /// Runs the spin forward by `ms`. Returns whether it is still moving.
+    bool advance(double ms);
+    bool moving() const
+    {
+        return m_motion != Motion::Still && m_motion != Motion::Drag;
+    }
+
+    /// One call per name crossing the marker: the tick (rule 2.9's ticks, on the reel).
+    std::function<void(int direction)> ticked;
+    std::function<void()> changed;
+
+private:
+    enum class Motion { Still, Drag, Flick, Glide };
+    enum class Grip { None, Hub, Rim, Letter, Back };
+    void setPosition(double p);
+    void glideTo(double target, double ms);
+    double clampPos(double p) const;
+    void notify();
+
+    std::vector<ReelItem> m_items;
+    std::vector<ReelLetter> m_letters;
+    ReelMetrics m_metrics;
+    Point m_center;
+    double m_hubRadius = 48;
+    double m_radius = 150;
+    double m_zoom = 1;
+
+    double m_position = 0;
+    long m_shown = 0; ///< The name last at the marker, for ticks.
+    Motion m_motion = Motion::Still;
+    double m_glideFrom = 0, m_glideTo = 0, m_glideTime = 0, m_glideLength = 0;
+    double m_flickStart = 0, m_flickTarget = 0, m_flickTime = 0;
+    double m_notches = 0, m_degrees = 0;
+
+    Grip m_grip = Grip::None;
+    std::optional<std::size_t> m_pressLetter;
+    double m_lastAngle = 0;
+    struct Sample {
+        double time;
+        double position;
+    };
+    std::vector<Sample> m_samples;
+};
+
+} // namespace ticktock::controls

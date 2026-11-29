@@ -1,0 +1,202 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The A to Z reel's state (rules 2.15, 2.21): sorting, the letters ring,
+// stepping, jumps, flicks and the pick at the marker.
+
+#include "reel.h"
+
+#include <QTest>
+
+using namespace ticktock::controls;
+
+namespace
+{
+const char *names[] = {"Dana", "ana", "Ben", "Bea", "Cam", "Eli", "Farah", "Kim", "Kai", "Zoe", "7-Zip", "Mona", "Nils", "Olga", "Pia", "Quinn"};
+
+struct Reel {
+    ReelModel model;
+    std::vector<int> ticks;
+    const Point centre{600, 500};
+
+    static std::vector<ReelItem> items()
+    {
+        std::vector<ReelItem> out;
+        std::size_t i = 0;
+        for (const char *n : names) {
+            out.push_back({n, std::string(n) != "Eli", i++});
+        }
+        return out;
+    }
+    Reel()
+        : model(items())
+    {
+        model.setGeometry(centre, 48, 150, 1);
+        model.ticked = [this](int d) {
+            ticks.push_back(d);
+        };
+    }
+    void settle()
+    {
+        for (int i = 0; i < 400 && model.advance(16); ++i) {
+        }
+    }
+    std::string atMarker() const
+    {
+        return model.item(model.marker()).label;
+    }
+    std::size_t letter(char c) const
+    {
+        return c == '#' ? 0 : std::size_t(c - 'A' + 1);
+    }
+};
+} // namespace
+
+class ReelTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void sortsAtoZ()
+    {
+        Reel r;
+        QCOMPARE(r.model.size(), std::size_t(16));
+        QCOMPARE(r.model.item(0).label, std::string("7-Zip")); // "#" first
+        QCOMPARE(r.model.item(1).label, std::string("ana")); // case does not matter
+        QCOMPARE(r.model.item(2).label, std::string("Bea"));
+        QCOMPARE(r.model.item(3).label, std::string("Ben"));
+        QCOMPARE(r.model.item(15).label, std::string("Zoe"));
+        QVERIFY(r.model.letters()[r.letter('K')].present);
+        QCOMPARE(r.model.item(r.model.letters()[r.letter('K')].first).label, std::string("Kai"));
+        QVERIFY(!r.model.letters()[r.letter('G')].present);
+        QCOMPARE(r.model.letters().size(), std::size_t(27));
+    }
+
+    void stepsAndTicks()
+    {
+        Reel r;
+        r.model.step(-1); // toward Z
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("ana"));
+        QCOMPARE(r.ticks, std::vector<int>{-1});
+        r.model.step(-1);
+        r.model.step(-1); // steps add up while it moves
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Ben"));
+        r.model.turn(1); // the wheel up: toward A
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Bea"));
+        r.model.step(10); // stops at the first name
+        r.settle();
+        QCOMPARE(r.model.marker(), std::size_t(0));
+        QCOMPARE(r.model.position(), 0.0);
+    }
+
+    void lettersJump()
+    {
+        Reel r;
+        r.model.jump(-1); // Page Down: the next letter
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("ana"));
+        r.model.jump(-1);
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Bea"));
+        r.model.step(-1);
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Ben"));
+        r.model.jump(1); // Page Up: the start of this letter ...
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Bea"));
+        r.model.jump(1); // ... then the letter before
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("ana"));
+    }
+
+    void tapALetter()
+    {
+        Reel r;
+        const Point k = r.model.letterCenter(r.letter('K'));
+        QCOMPARE(r.model.letterAt(k), std::optional<std::size_t>(r.letter('K')));
+        r.model.press(k, 0);
+        QCOMPARE(r.model.release(k, 50), ReelModel::Outcome::Letter);
+        QVERIFY(r.model.moving());
+        // The spin takes the motion studies' time (320 ms, doubled).
+        r.model.advance(r.model.metrics().letterSpin / 2);
+        QVERIFY(r.model.moving());
+        r.model.advance(r.model.metrics().letterSpin / 2 + 1);
+        QVERIFY(!r.model.moving());
+        QCOMPARE(r.atMarker(), std::string("Kai"));
+        // A letter with no names does nothing.
+        r.model.spinToLetter(r.letter('G'));
+        QVERIFY(!r.model.moving());
+    }
+
+    void hubPicksAtTheMarker()
+    {
+        Reel r;
+        r.model.step(-2);
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Bea"));
+        r.model.press(r.centre, 0);
+        QCOMPARE(r.model.release(r.centre, 80), ReelModel::Outcome::Pick);
+        QCOMPARE(r.model.pick(), std::optional<std::size_t>(3)); // its place in the menu
+        // A dimmed name cannot be picked.
+        r.model.showMenuIndex(5); // Eli
+        QCOMPARE(r.atMarker(), std::string("Eli"));
+        QCOMPARE(r.model.pick(), std::nullopt);
+    }
+
+    void flickSpinsAndSettlesOnAName()
+    {
+        Reel r;
+        // A fast drag counterclockwise along the rim: names come up toward Z.
+        double t = 0;
+        r.model.press(pointAt(r.centre, 100, 140), t);
+        for (int i = 1; i <= 4; ++i) {
+            t += 10;
+            r.model.move(pointAt(r.centre, 100 - 9.0 * i, 140), t);
+        }
+        const double atRelease = r.model.position();
+        QCOMPARE(atRelease, 2.0); // 36° at 18° a name
+        QCOMPARE(r.model.release(pointAt(r.centre, 64, 140), t + 5), ReelModel::Outcome::None);
+        QVERIFY(r.model.moving());
+        r.settle();
+        QVERIFY(r.model.position() > atRelease + 1); // momentum carried it on
+        QCOMPARE(r.model.position(), std::round(r.model.position())); // at rest on a name
+        // A slow drag just settles where it is.
+        Reel s;
+        s.model.press(pointAt(s.centre, 90, 140), 0);
+        s.model.move(pointAt(s.centre, 80, 140), 500);
+        s.model.release(pointAt(s.centre, 80, 140), 1000);
+        s.settle();
+        QCOMPARE(s.model.marker(), std::size_t(1));
+    }
+
+    void twistSpins()
+    {
+        Reel r;
+        r.model.twist(-40); // counterclockwise: toward Z
+        r.settle();
+        QCOMPARE(r.model.marker(), std::size_t(2));
+    }
+
+    void backButton()
+    {
+        Reel r;
+        r.model.press(r.model.backCenter(), 0);
+        QCOMPARE(r.model.release(r.model.backCenter(), 50), ReelModel::Outcome::Back);
+    }
+
+    void namesAlongTheRim()
+    {
+        Reel r;
+        r.model.showMenuIndex(4); // Cam, sorted 4
+        QCOMPARE(r.model.itemAngle(4), r.model.metrics().markerAngle);
+        QVERIFY(r.model.itemVisible(3));
+        QVERIFY(!r.model.itemVisible(15));
+        QVERIFY(r.model.itemAngle(5) > r.model.itemAngle(4)); // later names further clockwise
+    }
+};
+
+QTEST_GUILESS_MAIN(ReelTest)
+#include "reel_test.moc"

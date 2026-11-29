@@ -1,7 +1,14 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-add_library(tick_tock_controls_core STATIC version.cpp)
+# The binding model and the controls' state, on the C++ standard library only.
+add_library(tick_tock_controls_core STATIC
+    version.cpp
+    binding.cpp binding.h
+    geometry.cpp geometry.h
+    dial.cpp dial.h
+    reel.cpp reel.h
+)
 add_library(TickTock::ControlsCore ALIAS tick_tock_controls_core)
 set_target_properties(tick_tock_controls_core PROPERTIES
     EXPORT_NAME ControlsCore
@@ -17,6 +24,10 @@ target_compile_features(tick_tock_controls_core PUBLIC cxx_std_20)
 install(TARGETS tick_tock_controls_core EXPORT TickTockControlsTargets ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES
     ticktock_controls.h
+    binding.h
+    geometry.h
+    dial.h
+    reel.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_controls_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Controls"
 )

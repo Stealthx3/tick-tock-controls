@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The binding model (case study p. 40, "The control model"): a control's type
+// owns its look, its input mapping and its ticks; a binding is what it turns.
+// A binding is a value source with read, write and change notification, plus a
+// description of the value (range, step, units, an optional on/off switch).
+// Because the input mapping lives in the control, a binding written once works
+// with every input (README, "Done when").
+
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <string>
+
+namespace ticktock::controls
+{
+
+/// What a bound value is. The built-in bindings (README) fill it in; an app's
+/// binding will come through the app-facing API in a later cycle.
+struct BindingDescription {
+    std::string id; ///< "output-volume", "screen-brightness", ...
+    double minimum = 0;
+    double maximum = 1;
+    double step = 0.01; ///< One tick (rule 2.9: "2% or 10 seconds").
+    double page = 0.1; ///< One jump (Page Up and Page Down, plate p. 38).
+    /// How the hub writes the value: "%" shows the share of the range as a
+    /// percentage; anything else follows the number ("10 s").
+    std::string unit = "%";
+    /// The value has an on/off switch beside it, such as mute for volume. The
+    /// dial shows it on the rim at the bottom (plate p. 39), and a flip slice
+    /// can be bound to it.
+    bool hasToggle = false;
+    std::string toggleLabel; ///< "Mute"
+
+    bool operator==(const BindingDescription &) const = default;
+};
+
+/// A value a control can turn. Sources may be asynchronous: requestValue()
+/// asks, and the value changes when the source confirms (notifyChanged()).
+class Binding
+{
+public:
+    using Listener = std::function<void()>;
+
+    Binding() = default;
+    Binding(const Binding &) = delete;
+    Binding &operator=(const Binding &) = delete;
+    virtual ~Binding() = default;
+
+    virtual BindingDescription description() const = 0;
+    /// False while the source is missing (no audio output, no PowerDevil).
+    virtual bool available() const = 0;
+    virtual double value() const = 0;
+    virtual void requestValue(double value) = 0;
+    /// What the value belongs to, shown in the hub: "Speakers", "Built-in display".
+    virtual std::string label() const
+    {
+        return {};
+    }
+    /// The switch beside the value (BindingDescription::hasToggle).
+    virtual bool toggled() const
+    {
+        return false;
+    }
+    virtual void requestToggled(bool on)
+    {
+        (void)on;
+    }
+
+    /// Called after any change: value, label, availability, switch, description.
+    std::size_t subscribe(Listener listener);
+    void unsubscribe(std::size_t id);
+
+    /// `value` kept in range and on the step grid from the minimum.
+    double clamped(double value) const;
+
+protected:
+    void notifyChanged();
+
+private:
+    std::map<std::size_t, Listener> m_listeners;
+    std::size_t m_next = 1;
+};
+
+/// A binding that keeps its value itself: for tests, demos and values the shell
+/// owns. With `deferred`, requests wait until deliver(), like a real source
+/// that confirms later.
+class MemoryBinding : public Binding
+{
+public:
+    explicit MemoryBinding(BindingDescription description = {}, double value = 0);
+
+    BindingDescription description() const override;
+    bool available() const override;
+    double value() const override;
+    void requestValue(double value) override;
+    std::string label() const override;
+    bool toggled() const override;
+    void requestToggled(bool on) override;
+
+    void setDescription(BindingDescription description);
+    void setAvailable(bool available);
+    void setLabel(std::string label);
+    /// A change from elsewhere (another app, a volume key).
+    void setValue(double value);
+    void setToggled(bool on);
+
+    void setDeferred(bool deferred);
+    /// Applies the requests that waited (deferred mode); returns how many.
+    std::size_t deliver();
+    std::size_t requests() const
+    {
+        return m_requests;
+    }
+
+private:
+    BindingDescription m_description;
+    double m_value = 0;
+    bool m_available = true;
+    std::string m_label;
+    bool m_toggled = false;
+    bool m_deferred = false;
+    bool m_hasPending = false;
+    double m_pending = 0;
+    std::size_t m_requests = 0;
+};
+
+/// The value as the hub writes it: "62%", "10 s". English and
+/// locale-independent: a PLACEHOLDER until the shell has translations.
+std::string formatValue(const BindingDescription &description, double value);
+
+} // namespace ticktock::controls
