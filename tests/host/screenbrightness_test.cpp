@@ -21,14 +21,14 @@ class FakeDisplay : public QObject
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.kde.ScreenBrightness.Display")
     Q_PROPERTY(QString Label MEMBER label)
-    Q_PROPERTY(bool IsInternal MEMBER internal)
+    Q_PROPERTY(bool IsInternal MEMBER isInternal)
     Q_PROPERTY(int MaxBrightness MEMBER max)
     Q_PROPERTY(int Brightness MEMBER brightness)
 
 public:
     QString name;
     QString label;
-    bool internal = false;
+    bool isInternal = false;
     int max = 100;
     int brightness = 50;
     QList<std::pair<int, uint>> calls;
@@ -65,20 +65,20 @@ class ScreenBrightnessTest : public QObject
 
     FakeScreenBrightness root;
     FakeDisplay external;
-    FakeDisplay internal;
+    FakeDisplay builtIn;
 
 private Q_SLOTS:
     void initTestCase()
     {
         external.name = QStringLiteral("display0");
         external.label = QStringLiteral("Monitor");
-        internal.name = QStringLiteral("display1");
-        internal.label = QStringLiteral("Built-in display");
-        internal.internal = true;
-        internal.max = 400;
-        internal.brightness = 200;
-        root.names = {external.name, internal.name};
-        for (FakeDisplay *d : {&external, &internal}) {
+        builtIn.name = QStringLiteral("display1");
+        builtIn.label = QStringLiteral("Built-in display");
+        builtIn.isInternal = true;
+        builtIn.max = 400;
+        builtIn.brightness = 200;
+        root.names = {external.name, builtIn.name};
+        for (FakeDisplay *d : {&external, &builtIn}) {
             d->changed = [this](const QString &n, int b) {
                 Q_EMIT root.BrightnessChanged(n, b, QStringLiteral("test"), QString());
             };
@@ -87,7 +87,7 @@ private Q_SLOTS:
         QVERIFY2(bus.isConnected(), "no session bus: run under dbus-run-session");
         QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness"), &root, QDBusConnection::ExportAllContents));
         QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness/display0"), &external, QDBusConnection::ExportAllContents));
-        QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness/display1"), &internal, QDBusConnection::ExportAllContents));
+        QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness/display1"), &builtIn, QDBusConnection::ExportAllContents));
     }
 
     void unavailableWithoutPowerDevil()
@@ -109,9 +109,9 @@ private Q_SLOTS:
         QCOMPARE(b.valueText(), QStringLiteral("50%"));
         b.request(0.65);
         QTRY_COMPARE(b.value(), 0.65);
-        QCOMPARE(internal.calls.size(), 1);
-        QCOMPARE(internal.calls.first().first, 260);
-        QCOMPARE(internal.calls.first().second, 1u); // PowerDevil's indicator suppressed
+        QCOMPARE(builtIn.calls.size(), 1);
+        QCOMPARE(builtIn.calls.first().first, 260);
+        QCOMPARE(builtIn.calls.first().second, 1u); // PowerDevil's indicator suppressed
         // A change from elsewhere (a brightness key).
         Q_EMIT root.BrightnessChanged(QStringLiteral("display1"), 100, QStringLiteral("powerdevil"), QString());
         QTRY_COMPARE(b.value(), 0.25);
