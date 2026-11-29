@@ -1,0 +1,98 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The A to Z reel (core reel.h) for QML: what ReelView draws. ControlHost
+// makes one when a level of more than eight items, or a reel slice, opens.
+// It runs the reel's spin on a frame timer.
+
+#pragma once
+
+#include <QBasicTimer>
+#include <QElapsedTimer>
+#include <QObject>
+#include <QPointF>
+#include <QVariantList>
+#include <qqmlregistration.h>
+
+#include <reel.h>
+
+#include <memory>
+
+class ReelController : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("ControlHost makes the reel")
+
+    Q_PROPERTY(int count READ count CONSTANT)
+    Q_PROPERTY(QString title READ title CONSTANT)
+    /// The item at the marker: its name for the hub (rule 1.3).
+    Q_PROPERTY(QString markerLabel READ markerLabel NOTIFY changed)
+    Q_PROPERTY(QString markerIcon READ markerIcon NOTIFY changed)
+    Q_PROPERTY(bool markerEnabled READ markerEnabled NOTIFY changed)
+    Q_PROPERTY(int markerMenuIndex READ markerMenuIndex NOTIFY changed)
+    Q_PROPERTY(double position READ position NOTIFY changed)
+    Q_PROPERTY(double markerAngle READ markerAngle CONSTANT)
+    Q_PROPERTY(bool moving READ moving NOTIFY changed)
+    /// The names showing along the rim: label, icon, angle, enabled, atMarker.
+    Q_PROPERTY(QVariantList names READ names NOTIFY changed)
+    /// The inner ring: letter, present, x, y.
+    Q_PROPERTY(QVariantList letters READ letters NOTIFY changed)
+    Q_PROPERTY(QPointF center READ center NOTIFY changed)
+    Q_PROPERTY(double hubRadius READ hubRadius NOTIFY changed)
+    Q_PROPERTY(double radius READ radius NOTIFY changed)
+    Q_PROPERTY(QPointF backCenter READ backCenter NOTIFY changed)
+    Q_PROPERTY(double backRadius READ backRadius NOTIFY changed)
+
+public:
+    struct Entry {
+        QString label;
+        QString icon;
+        bool enabled = true;
+        int menuIndex = 0;
+    };
+    ReelController(const QList<Entry> &entries, const QString &title, QObject *parent = nullptr);
+
+    ticktock::controls::ReelModel &model()
+    {
+        return *m_model;
+    }
+    /// Milliseconds on the reel's clock, for its press, move and release.
+    double now() const;
+    /// Start the frame timer if the reel is spinning.
+    void animate();
+    /// Run the spin forward by hand (tests); stops the frame timer.
+    Q_INVOKABLE void advance(double ms);
+
+    int count() const;
+    QString title() const;
+    QString markerLabel() const;
+    QString markerIcon() const;
+    bool markerEnabled() const;
+    int markerMenuIndex() const;
+    double position() const;
+    double markerAngle() const;
+    bool moving() const;
+    QVariantList names() const;
+    QVariantList letters() const;
+    QPointF center() const;
+    double hubRadius() const;
+    double radius() const;
+    QPointF backCenter() const;
+    double backRadius() const;
+
+Q_SIGNALS:
+    void changed();
+    void ticked(int direction);
+
+protected:
+    void timerEvent(QTimerEvent *event) override;
+
+private:
+    QList<Entry> m_entries; ///< By menu index.
+    std::unique_ptr<ticktock::controls::ReelModel> m_model;
+    QString m_title;
+    QElapsedTimer m_clock;
+    QBasicTimer m_frames;
+    qint64 m_lastFrame = 0;
+};

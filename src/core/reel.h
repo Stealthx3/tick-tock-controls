@@ -94,6 +94,14 @@ public:
     {
         return m_center;
     }
+    double hubRadius() const
+    {
+        return m_hubRadius;
+    }
+    double radius() const
+    {
+        return m_radius;
+    }
 
     /// Where the reel is, in items: item i is at the marker when it is i.
     double position() const

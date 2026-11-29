@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// PLACEHOLDER LOOK (milestone M3): the A to Z reel (rule 2.15; plates pp. 38
+// and 45). Names spin along the rim past a marker band; letters sit on the
+// inner ring, dimmed where no name starts with them; the hub names the item at
+// the marker and how many there are; Back orbits just outside the rim. System
+// palette only; tick-tock-themes owns the look.
+
+import QtQuick
+
+Item {
+    id: view
+
+    required property ReelController reel
+    property real motionScale: 1
+
+    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+
+    function rad(deg) { return (deg - 90) * Math.PI / 180 }
+    readonly property real nameRadius: reel.radius - 24
+
+    Rectangle { // the disc
+        x: view.reel.center.x - width / 2
+        y: view.reel.center.y - height / 2
+        width: view.reel.radius * 2
+        height: width
+        radius: width / 2
+        color: palette.button
+        border.color: palette.mid
+    }
+
+    // The marker band at its fixed place.
+    Rectangle {
+        readonly property real a: view.rad(view.reel.markerAngle)
+        width: 120 * Math.max(0.5, view.reel.radius / 150)
+        height: 26
+        radius: 13
+        x: view.reel.center.x + view.nameRadius * Math.cos(a) - width / 2
+        y: view.reel.center.y + view.nameRadius * Math.sin(a) - height / 2
+        rotation: view.reel.markerAngle - 90
+        color: palette.highlight
+        opacity: 0.85
+    }
+
+    // The names along the rim.
+    Repeater {
+        model: view.reel.names
+        delegate: Text {
+            required property var modelData
+            readonly property real a: view.rad(modelData.angle)
+            x: view.reel.center.x + view.nameRadius * Math.cos(a) - width / 2
+            y: view.reel.center.y + view.nameRadius * Math.sin(a) - height / 2
+            width: 110
+            horizontalAlignment: Text.AlignHCenter
+            rotation: modelData.angle - 90
+            elide: Text.ElideRight
+            text: modelData.label
+            opacity: modelData.enabled ? 1 : 0.35
+            font.bold: modelData.atMarker
+            color: modelData.atMarker ? palette.highlightedText : palette.buttonText
+        }
+    }
+
+    // The letters on the inner ring.
+    Repeater {
+        model: view.reel.letters
+        delegate: Text {
+            required property var modelData
+            x: modelData.x - width / 2
+            y: modelData.y - height / 2
+            text: modelData.letter
+            opacity: modelData.present ? 1 : 0.3
+            font.pixelSize: 11
+            color: palette.buttonText
+        }
+    }
+
+    // The hub: the name at the marker (rule 1.3) and the count.
+    Rectangle {
+        x: view.reel.center.x - width / 2
+        y: view.reel.center.y - height / 2
+        width: view.reel.hubRadius * 2
+        height: width
+        radius: width / 2
+        color: palette.window
+        border.color: palette.highlight
+        border.width: 2
+        Column {
+            anchors.centerIn: parent
+            width: parent.width * 0.85
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: view.reel.markerLabel
+                font.bold: true
+                color: palette.windowText
+                opacity: view.reel.markerEnabled ? 1 : 0.4
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: view.reel.count
+                font.pixelSize: 10
+                color: palette.placeholderText
+            }
+        }
+    }
+
+    // Back, orbiting just outside the rim (rule 2.15).
+    Rectangle {
+        x: view.reel.backCenter.x - width / 2
+        y: view.reel.backCenter.y - height / 2
+        width: view.reel.backRadius * 2
+        height: width
+        radius: width / 2
+        color: palette.window
+        border.color: palette.highlight
+        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: palette.windowText }
+    }
+}

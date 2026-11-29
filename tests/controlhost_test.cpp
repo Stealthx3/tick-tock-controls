@@ -1,0 +1,263 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// ControlHost with the real pie engine (tick-tock-pie-engine's PieController,
+// menu format version 2): the dial bound to output volume turns from every
+// input the input layer sends, flip slices follow their bindings, and long
+// menus open as the A to Z reel in place of the engine's list. The calls are
+// the ones PieInputArea makes (tick-tock-input), by name.
+
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <cmath>
+
+namespace
+{
+const char *menu = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"quick","label":"Quick","items":[
+  {"id":"volume","label":"Volume","control":{"type":"dial","binding":"output-volume"}},
+  {"id":"mute","label":"Mute","control":{"type":"flip","binding":"output-mute"}},
+  {"id":"wifi","label":"Wi-Fi","control":{"type":"flip","binding":"wifi"}},
+  {"id":"long","label":"Contacts","items":[
+    {"id":"c0","label":"Zoe","action":{"type":"call"}},{"id":"c1","label":"ana","action":{"type":"call"}},
+    {"id":"c2","label":"Ben","action":{"type":"call"}},{"id":"c3","label":"Bea","action":{"type":"call"}},
+    {"id":"c4","label":"Cam","action":{"type":"call"}},{"id":"c5","label":"Dana","action":{"type":"call"}},
+    {"id":"c6","label":"Eli","action":{"type":"call"}},{"id":"c7","label":"Farah","action":{"type":"call"}},
+    {"id":"c8","label":"Kim","action":{"type":"call"}},{"id":"c9","label":"Mona","action":{"type":"call"}}]},
+  {"id":"timer","label":"Timer","control":{"type":"detent-dial","binding":"timer"}}
+]}})";
+
+QVariantMap newest(QObject *pie)
+{
+    const QVariantList levels = pie->property("levels").toList();
+    return levels.isEmpty() ? QVariantMap() : levels.last().toMap();
+}
+
+QPointF sliceCentre(QObject *pie, int index)
+{
+    const QVariantMap lv = newest(pie);
+    const QVariantMap s = lv.value(QStringLiteral("slices")).toList().at(index).toMap();
+    const double a = (s.value(QStringLiteral("center")).toDouble() - 90) * M_PI / 180;
+    const double r = (lv.value(QStringLiteral("innerRadius")).toDouble() + lv.value(QStringLiteral("radius")).toDouble()) / 2;
+    return {lv.value(QStringLiteral("x")).toDouble() + r * std::cos(a), lv.value(QStringLiteral("y")).toDouble() + r * std::sin(a)};
+}
+} // namespace
+
+class ControlHostTest : public QObject
+{
+    Q_OBJECT
+
+    QQmlEngine engine;
+    std::unique_ptr<QObject> root;
+    QObject *pie = nullptr;
+    QObject *host = nullptr;
+    QObject *volume = nullptr;
+    QObject *wifi = nullptr;
+
+    void call(const char *method, QPointF p)
+    {
+        QVERIFY(QMetaObject::invokeMethod(host, method, Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y())));
+    }
+    void click(QPointF p)
+    {
+        call("pointerMoved", p);
+        call("pointerPressed", p);
+        call("pointerReleased", p);
+    }
+    void summon()
+    {
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+    }
+    QObject *dial() const
+    {
+        return host->property("dial").value<QObject *>();
+    }
+    QObject *reel() const
+    {
+        return host->property("reel").value<QObject *>();
+    }
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+        for (const QString &p : QStringLiteral(EXTRA_QML_DIRS).split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
+            engine.addImportPath(p);
+        }
+        QQmlComponent c(&engine, QUrl::fromLocalFile(QStringLiteral(HARNESS)));
+        root.reset(c.create());
+        QVERIFY2(root, qPrintable(c.errorString()));
+        pie = root->property("pie").value<QObject *>();
+        host = root->property("host").value<QObject *>();
+        volume = root->property("volume").value<QObject *>();
+        wifi = root->property("wifi").value<QObject *>();
+        QVERIFY(pie && host && volume && wifi);
+        QVERIFY(pie->property("controlsAvailable").toBool()); // set by ControlHost
+    }
+
+    void init()
+    {
+        QMetaObject::invokeMethod(pie, "dismiss");
+        volume->setProperty("current", 0.5);
+        volume->setProperty("on", false);
+        wifi->setProperty("on", true);
+        summon();
+    }
+
+    void dialOpensInThePiesPlace()
+    {
+        const QVariantMap before = newest(pie);
+        click(sliceCentre(pie, 0));
+        QVERIFY(host->property("controlActive").toBool());
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("dial"));
+        QVERIFY(dial());
+        QCOMPARE(dial()->property("label").toString(), QStringLiteral("Speakers"));
+        QCOMPARE(dial()->property("valueText").toString(), QStringLiteral("50%"));
+        QCOMPARE(dial()->property("center").toPointF(), QPointF(before.value(QStringLiteral("x")).toDouble(), before.value(QStringLiteral("y")).toDouble()));
+        // The pie it replaced is hidden, not a node (rule 2.7).
+        const QVariantList levels = pie->property("levels").toList();
+        QCOMPARE(levels.size(), 2);
+        QVERIFY(levels.first().toMap().value(QStringLiteral("hidden")).toBool());
+    }
+
+    void dialTurnsFromEveryInput()
+    {
+        click(sliceCentre(pie, 0));
+        QSignalSpy ticks(host, SIGNAL(ticked(QString, int)));
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 1)); // the wheel
+        QCOMPARE(volume->property("value").toDouble(), 0.52);
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 0.5)); // a touchpad's two-finger scroll
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 0.5));
+        QCOMPARE(volume->property("value").toDouble(), 0.54);
+        QMetaObject::invokeMethod(host, "twist", Q_ARG(qreal, 12)); // two fingers
+        QCOMPARE(volume->property("value").toDouble(), 0.58);
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // a key
+        QCOMPARE(volume->property("value").toDouble(), 0.56);
+        QMetaObject::invokeMethod(host, "jump", Q_ARG(int, 1)); // Page Up
+        QCOMPARE(volume->property("value").toDouble(), 0.66);
+        // A finger circling the rim, a quarter turn at the rim's distance.
+        const QPointF c = dial()->property("center").toPointF();
+        const double r = dial()->property("radius").toDouble() * 0.8;
+        call("pointerPressed", c + QPointF(0, -r));
+        for (int i = 1; i <= 15; ++i) {
+            const double a = (i * 2.0 - 90) * M_PI / 180; // 2° a move, 30° in all
+            call("pointerMoved", c + QPointF(r * std::cos(a), r * std::sin(a)));
+        }
+        call("pointerReleased", c + QPointF(r * std::cos(-60 * M_PI / 180), r * std::sin(-60 * M_PI / 180)));
+        QCOMPARE(volume->property("value").toDouble(), 0.76);
+        QCOMPARE(ticks.size(), 1 + 1 + 2 + 1 + 5 + 5);
+        QVERIFY(pie->property("open").toBool());
+        // The pointer drags the bar in the hub.
+        const double y = dial()->property("barY").toDouble();
+        call("pointerPressed", QPointF(dial()->property("barLeft").toDouble(), y));
+        call("pointerMoved", QPointF(dial()->property("barRight").toDouble(), y));
+        call("pointerReleased", QPointF(dial()->property("barRight").toDouble(), y));
+        QCOMPARE(volume->property("value").toDouble(), 1.0);
+    }
+
+    void dialMuteBackAndEnter()
+    {
+        click(sliceCentre(pie, 0));
+        click(dial()->property("muteCenter").toPointF());
+        QVERIFY(volume->property("toggled").toBool());
+        click(dial()->property("backCenter").toPointF()); // the orbiting Back
+        QVERIFY(!host->property("controlActive").toBool());
+        QCOMPARE(pie->property("levels").toList().size(), 1);
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0); // the previous pie, at the dial's slice
+        QVERIFY(pie->property("open").toBool());
+        QMetaObject::invokeMethod(host, "select"); // Enter opens it again
+        QVERIFY(host->property("controlActive").toBool());
+        QMetaObject::invokeMethod(host, "back"); // Esc
+        QVERIFY(!host->property("controlActive").toBool());
+        QMetaObject::invokeMethod(host, "select");
+        QVERIFY(host->property("controlActive").toBool());
+        QMetaObject::invokeMethod(host, "select"); // Enter on the dial (PLACEHOLDER: closes the pie)
+        QVERIFY(!pie->property("open").toBool());
+        QVERIFY(!host->property("controlActive").toBool());
+    }
+
+    void flipSlicesFollowTheirBindings()
+    {
+        // Wi-Fi's menu says off, its binding says on: the slice shows the binding.
+        QVariantMap wifiSlice = newest(pie).value(QStringLiteral("slices")).toList().at(2).toMap();
+        QVERIFY(wifiSlice.value(QStringLiteral("checked")).toBool());
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("1 on"));
+        // A click flips Mute, the bound switch follows, the pie stays open.
+        click(sliceCentre(pie, 1));
+        QVERIFY(volume->property("toggled").toBool());
+        QVERIFY(pie->property("open").toBool());
+        // Changed elsewhere (a mute key): the slice follows.
+        volume->setProperty("on", false);
+        QVERIFY(!newest(pie).value(QStringLiteral("slices")).toList().at(1).toMap().value(QStringLiteral("checked")).toBool());
+        click(sliceCentre(pie, 2));
+        QVERIFY(!wifi->property("toggled").toBool());
+        // While a slice is aimed the hub names it (rule 1.3); back on the hub it counts.
+        const QVariantMap lv = newest(pie);
+        call("pointerMoved", QPointF(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble()));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("0 on"));
+    }
+
+    void longMenuIsAReel()
+    {
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        click(sliceCentre(pie, 3));
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("reel"));
+        QVERIFY(reel());
+        QCOMPARE(reel()->property("count").toInt(), 10);
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("ana")); // A to Z
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // Down: toward Z
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Bea"));
+        QMetaObject::invokeMethod(host, "jump", Q_ARG(int, -1)); // Page Down: the next letter
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Cam"));
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, -2)); // the wheel down
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Eli"));
+        // The hub picks the name at the marker (rule 2.15).
+        const QPointF hub = reel()->property("center").toPointF();
+        call("pointerPressed", hub);
+        call("pointerReleased", hub);
+        QCOMPARE(activated.size(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), (QStringList{QStringLiteral("long"), QStringLiteral("c6")}));
+        QVERIFY(!pie->property("open").toBool());
+    }
+
+    void reelBackRestoresThePie()
+    {
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        click(reel()->property("backCenter").toPointF());
+        QVERIFY(!host->property("controlActive").toBool());
+        QVERIFY(pie->property("open").toBool());
+        QCOMPARE(pie->property("aimedIndex").toInt(), 3);
+    }
+
+    void unbuiltControlShowsAndGoesBack()
+    {
+        click(sliceCentre(pie, 4));
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("detent-dial"));
+        QVERIFY(!dial() && !reel());
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!host->property("controlActive").toBool());
+    }
+
+    void pieInputPassesThrough()
+    {
+        // No control open: the host passes intents to the pie.
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0);
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 3)); // held: nothing (rule 1.11)
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0);
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!pie->property("open").toBool());
+    }
+};
+
+QTEST_MAIN(ControlHostTest)
+#include "controlhost_test.moc"
