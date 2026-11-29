@@ -1,0 +1,42 @@
+# The binding model
+
+A control's **type** owns its look, its input mapping and its ticks; a **binding** is the value it turns (case study p. 40, "The control model"). Because the input mapping lives in the type, a binding written once works with every input: the dial turns output volume from the wheel, a two-finger scroll or twist, keys, the bar in the hub and a finger circling the rim, all through the same calls (`tests/dial_test.cpp`, "every input moves the same binding").
+
+## In the core (`src/core/binding.h`)
+
+`ticktock::controls::Binding`: a value source with read, write and change notification, plus a description.
+
+| Part | Meaning |
+|---|---|
+| `description()` | `id`, `minimum`, `maximum`, `step` (one tick), `page` (one jump), `unit` (`%` shows the share of the range; anything else follows the number), `hasToggle` and `toggleLabel` (an on/off switch beside the value, such as Mute). |
+| `available()` | False while the source is missing. Controls do nothing then. |
+| `value()`, `requestValue(v)` | Sources may be asynchronous: the value changes when the source confirms. The dial keeps turning from its last request until then, so fast turning loses no step. |
+| `label()` | What the value belongs to, for the hub: "Speakers". |
+| `toggled()`, `requestToggled(on)` | The switch. |
+| `subscribe()` | Called after any change. |
+
+`MemoryBinding` keeps its value itself (tests, demos, values the shell owns).
+
+## In QML and between modules
+
+`ControlHost` (renderer) takes its bindings as plain QObjects and reads them **by name**, as the input layer drives the pie, so a binding can come from any module with no link between them. A binding object has:
+
+| Kind | Names |
+|---|---|
+| Properties | `bindingId` (string), `toggleBindingId` (string, optional), `value`, `minimum`, `maximum`, `step`, `page` (numbers), `unit`, `label` (strings), `available`, `hasToggle`, `toggled` (booleans), `toggleLabel` (string) |
+| Signal | `changed()`, after any change |
+| Methods | `request(double)`, `requestSwitch(bool)` |
+
+C++ bindings can derive from `ValueBinding` (`src/renderer/valuebinding.h`, a static helper library), which provides all of it. In QML, `MemoryBinding` is one with every property writable (`current` for the value, `text` for the label, `present` for availability, `on` for the switch).
+
+A menu names a binding by `bindingId` in a control slice (`"control": {"type": "dial", "binding": "output-volume"}`, menu format version 2 in tick-tock-pie-engine). A flip slice names either a binding's switch, by its `toggleBindingId`, or a binding of its own: then on is the switch if it has one, or else the value at its maximum.
+
+## Built-in bindings (desktop host, QML module `org.ticktock.controls.desktop`)
+
+| Binding id | QML type | Source | Step | Notes |
+|---|---|---|---|---|
+| `output-volume` | `OutputVolume` | PipeWire, through WirePlumber's mixer and default-nodes APIs (`libwireplumber-0.5`), the default audio output | 2% (rule 2.10) | WirePlumber's cubic scale, as Plasma's volume applet and wpctl show it; 0 to 100% (PLACEHOLDER: no 150%). Page: 10% (GUESS). Label: the output's description. Sets every channel to the same volume (balance is not kept yet). |
+| `output-mute` | (the switch of `OutputVolume`) | the same | | For a Mute flip slice, and the dial's Mute on the rim. |
+| `screen-brightness` | `ScreenBrightness` | PowerDevil's `org.kde.ScreenBrightness` D-Bus service (Plasma 6.2 and later) | 5% (PLACEHOLDER) | The first internal display, else the first listed (PLACEHOLDER). Page: 20% (PLACEHOLDER). PowerDevil's own indicator is suppressed (flag 1). |
+
+`OutputVolume` is built only where `libwireplumber-0.5`'s development files are found. MPRIS bindings (media volume and position, seeking) follow the video and music pies after release 1; the app-facing API is a later cycle (plan section 5.4).

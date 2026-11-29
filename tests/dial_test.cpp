@@ -1,0 +1,284 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The binding model and the dial's state (exit check: "tests cover the
+// binding model and each control's state"). The README's done-when check,
+// "one binding works unchanged with every input row", starts here: every input
+// the dial takes moves the same binding by the same steps.
+
+#include "dial.h"
+
+#include <QTest>
+
+using namespace ticktock::controls;
+
+namespace
+{
+BindingDescription volume()
+{
+    BindingDescription d;
+    d.id = "output-volume";
+    d.minimum = 0;
+    d.maximum = 1;
+    d.step = 0.02; // rule 2.10: "2% or 10 seconds"
+    d.page = 0.1;
+    d.unit = "%";
+    d.hasToggle = true;
+    d.toggleLabel = "Mute";
+    return d;
+}
+
+struct Dial {
+    MemoryBinding binding{volume(), 0.5};
+    DialModel model{binding};
+    std::vector<int> ticks;
+    const Point centre{500, 400};
+
+    Dial()
+    {
+        model.setGeometry(centre, 48, 150, 1);
+        model.ticked = [this](int d) {
+            ticks.push_back(d);
+        };
+    }
+    // A sweep around the hub at `dist`, from `from` to `to` degrees in small moves.
+    void sweep(double from, double to, double dist)
+    {
+        model.press(pointAt(centre, from, dist));
+        const int n = 30;
+        for (int i = 1; i <= n; ++i) {
+            model.move(pointAt(centre, from + (to - from) * i / n, dist));
+        }
+        model.release(pointAt(centre, to, dist));
+    }
+};
+} // namespace
+
+class DialTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void bindingClampsToTheStepGrid()
+    {
+        MemoryBinding b(volume(), 0.5);
+        QCOMPARE(b.clamped(0.531), 0.54);
+        QCOMPARE(b.clamped(1.7), 1.0);
+        QCOMPARE(b.clamped(-0.2), 0.0);
+        int notified = 0;
+        const auto id = b.subscribe([&] {
+            ++notified;
+        });
+        b.requestValue(0.7);
+        QCOMPARE(b.value(), 0.7);
+        b.setLabel("Speakers");
+        b.setToggled(true);
+        QCOMPARE(notified, 3);
+        b.unsubscribe(id);
+        b.setValue(0.1);
+        QCOMPARE(notified, 3);
+    }
+
+    void formatsTheHubValue()
+    {
+        QCOMPARE(formatValue(volume(), 0.62), std::string("62%"));
+        BindingDescription seek;
+        seek.unit = "s";
+        seek.minimum = 0;
+        seek.maximum = 7200;
+        QCOMPARE(formatValue(seek, 10), std::string("10 s"));
+    }
+
+    void wheelOneTickPerNotch()
+    {
+        Dial d;
+        QCOMPARE(d.model.turn(1), 1);
+        QCOMPARE(d.binding.value(), 0.52);
+        QCOMPARE(d.model.rotation(), 6.0); // one tick mark (6°) per step
+        QCOMPARE(d.ticks, std::vector<int>{1});
+        QCOMPARE(d.model.turn(-3), -3);
+        QCOMPARE(d.binding.value(), 0.46);
+        QCOMPARE(d.ticks.size(), std::size_t(4));
+        QCOMPARE(d.model.valueText(), std::string("46%"));
+    }
+
+    void touchpadScrollAddsUp()
+    {
+        Dial d;
+        QCOMPARE(d.model.turn(0.4), 0);
+        QCOMPARE(d.model.turn(0.4), 0);
+        QCOMPARE(d.model.turn(0.4), 1);
+        QCOMPARE(d.binding.value(), 0.52);
+    }
+
+    void twistTurnsWithTheFingers()
+    {
+        Dial d;
+        QCOMPARE(d.model.twist(13), 2); // 6° a tick
+        QCOMPARE(d.model.twist(5), 1); // 1° left over, plus 5
+        QCOMPARE(d.binding.value(), 0.56);
+        QCOMPARE(d.model.twist(-6), -1);
+    }
+
+    void keysStepAndJump()
+    {
+        Dial d;
+        QCOMPARE(d.model.step(1), 1);
+        QCOMPARE(d.model.jump(1), 5); // a page of 10% at 2% a tick
+        QCOMPARE(d.binding.value(), 0.62);
+        QCOMPARE(d.model.jump(-1), -5);
+    }
+
+    void stopsAtTheEnds()
+    {
+        Dial d;
+        d.binding.setValue(0.98);
+        QCOMPARE(d.model.turn(5), 1);
+        QCOMPARE(d.binding.value(), 1.0);
+        const double r = d.model.rotation();
+        QCOMPARE(d.model.turn(1), 0);
+        QCOMPARE(d.model.rotation(), r); // GUESS: an end stop, no tick
+        QCOMPARE(d.ticks.size(), std::size_t(1));
+    }
+
+    void slowSourceLosesNoStep()
+    {
+        Dial d;
+        d.binding.setDeferred(true);
+        d.model.turn(1);
+        d.model.turn(1);
+        d.model.turn(1);
+        QCOMPARE(d.binding.value(), 0.5); // not confirmed yet
+        QCOMPARE(d.model.value(), 0.56); // the hub shows where it is going
+        QCOMPARE(d.binding.requests(), std::size_t(3));
+        d.binding.deliver();
+        QCOMPARE(d.binding.value(), 0.56);
+        // Caught up: a change from elsewhere shows again.
+        d.binding.setValue(0.3);
+        QCOMPARE(d.model.value(), 0.3);
+    }
+
+    void pointerDragsTheBar()
+    {
+        Dial d;
+        d.model.press({d.model.barLeft(), d.model.barY()});
+        QCOMPARE(d.model.pressedPart(), DialPart::Bar);
+        QCOMPARE(d.binding.value(), 0.0);
+        d.model.move({(d.model.barLeft() + d.model.barRight()) / 2, d.model.barY() + 5});
+        QCOMPARE(d.binding.value(), 0.5);
+        d.model.move({d.model.barRight() + 40, d.model.barY()});
+        QCOMPARE(d.binding.value(), 1.0);
+        d.model.release({d.model.barRight() + 40, d.model.barY()});
+        QCOMPARE(d.ticks.size(), std::size_t(25 + 25 + 25)); // a tick for every step crossed
+    }
+
+    void fingerCirclesTheRim()
+    {
+        Dial d;
+        d.sweep(0, 30, 120); // within the rim: the dial turns under the finger
+        QCOMPARE(d.binding.value(), 0.6);
+        d.sweep(30, 0, 120);
+        QCOMPARE(d.binding.value(), 0.5);
+        // Twice as far out, the same sweep turns it half as much (GUESS).
+        d.sweep(0, 30, 300);
+        QCOMPARE(d.binding.value(), 0.54);
+        // Across 12 o'clock.
+        d.binding.setValue(0.5);
+        d.sweep(-10, 10, 120); // 350° to 10°
+        QCOMPARE(d.binding.value(), 0.56);
+    }
+
+    void muteAndBack()
+    {
+        Dial d;
+        QVERIFY(d.model.hasMute());
+        d.model.press(d.model.muteCenter());
+        QCOMPARE(d.model.release(d.model.muteCenter()), DialModel::Outcome::ToggledMute);
+        QVERIFY(d.binding.toggled());
+        d.model.press(d.model.backCenter());
+        QCOMPARE(d.model.release(d.model.backCenter()), DialModel::Outcome::Back);
+        // A press that leaves the button does nothing.
+        d.model.press(d.model.backCenter());
+        QCOMPARE(d.model.release(d.centre), DialModel::Outcome::None);
+        // Back orbits at half past seven, outside the rim.
+        QVERIFY(d.model.backCenter().x < d.centre.x);
+        QVERIFY(d.model.backCenter().y > d.centre.y);
+        QVERIFY(distance(d.model.backCenter(), d.centre) > d.model.radius());
+    }
+
+    void hubIsTheDials()
+    {
+        Dial d;
+        d.model.press({d.centre.x, d.centre.y - 30});
+        QCOMPARE(d.model.pressedPart(), DialPart::Hub);
+        d.model.move({d.centre.x + 20, d.centre.y - 30});
+        QCOMPARE(d.model.release({d.centre.x + 20, d.centre.y - 30}), DialModel::Outcome::None);
+        QCOMPARE(d.binding.value(), 0.5);
+    }
+
+    void unavailableSourceDoesNothing()
+    {
+        Dial d;
+        d.binding.setAvailable(false);
+        QCOMPARE(d.model.turn(3), 0);
+        QCOMPARE(d.binding.value(), 0.5);
+    }
+
+    // README "Done when": one binding works unchanged with every input.
+    void everyInputMovesTheSameBinding_data()
+    {
+        QTest::addColumn<int>("input");
+        QTest::newRow("scroll wheel, 5 notches") << 0;
+        QTest::newRow("touchpad two-finger scroll") << 1;
+        QTest::newRow("two-finger twist, 30 degrees") << 2;
+        QTest::newRow("arrow keys, 5 steps") << 3;
+        QTest::newRow("page up") << 4;
+        QTest::newRow("finger circling the rim, 30 degrees") << 5;
+        QTest::newRow("pointer on the bar") << 6;
+    }
+    void everyInputMovesTheSameBinding()
+    {
+        QFETCH(int, input);
+        Dial d;
+        switch (input) {
+        case 0:
+            for (int i = 0; i < 5; ++i) {
+                d.model.turn(1);
+            }
+            break;
+        case 1:
+            for (int i = 0; i < 20; ++i) {
+                d.model.turn(0.25);
+            }
+            break;
+        case 2:
+            for (int i = 0; i < 10; ++i) {
+                d.model.twist(3);
+            }
+            break;
+        case 3:
+            for (int i = 0; i < 5; ++i) {
+                d.model.step(1);
+            }
+            break;
+        case 4:
+            d.model.jump(1);
+            break;
+        case 5:
+            d.sweep(200, 230, 100);
+            break;
+        case 6: {
+            const double x = d.model.barLeft() + 0.6 * (d.model.barRight() - d.model.barLeft());
+            d.model.press({(d.model.barLeft() + d.model.barRight()) / 2, d.model.barY()});
+            d.model.move({x, d.model.barY()});
+            d.model.release({x, d.model.barY()});
+            break;
+        }
+        }
+        QCOMPARE(d.binding.value(), 0.6);
+        QCOMPARE(d.model.valueText(), std::string("60%"));
+    }
+};
+
+QTEST_GUILESS_MAIN(DialTest)
+#include "dial_test.moc"

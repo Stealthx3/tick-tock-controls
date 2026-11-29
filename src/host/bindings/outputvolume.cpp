@@ -1,0 +1,237 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "outputvolume.h"
+
+#include <QLoggingCategory>
+#include <QTimerEvent>
+
+#include <wp/wp.h>
+
+Q_LOGGING_CATEGORY(lcVolume, "org.ticktock.controls.volume", QtWarningMsg)
+
+namespace
+{
+constexpr guint32 noNode = 0xffffffff; // SPA_ID_INVALID
+constexpr int retryMs = 2000;
+constexpr int cubicScale = 1; // WpMixerApiVolumeScale: WP_MIXER_API_VOLUME_SCALE_CUBIC
+} // namespace
+
+struct OutputVolumeBinding::Private {
+    OutputVolumeBinding *q = nullptr;
+    WpCore *core = nullptr;
+    WpObjectManager *om = nullptr;
+    WpPlugin *mixer = nullptr;
+    WpPlugin *defaults = nullptr;
+    int loading = 0;
+    bool installed = false;
+    guint32 node = noNode;
+
+    static void onLoaded(GObject *source, GAsyncResult *res, gpointer data)
+    {
+        auto *self = static_cast<Private *>(data);
+        GError *error = nullptr;
+        if (!wp_core_load_component_finish(WP_CORE(source), res, &error)) {
+            qCWarning(lcVolume) << "WirePlumber component did not load:" << (error ? error->message : "?");
+            g_clear_error(&error);
+        }
+        if (--self->loading == 0) {
+            self->pluginsReady();
+        }
+    }
+    static void onChanged(gpointer, guint, gpointer data)
+    {
+        static_cast<Private *>(data)->q->refresh();
+    }
+    static void onDefaultsChanged(gpointer, gpointer data)
+    {
+        static_cast<Private *>(data)->q->refresh();
+    }
+    static void onInstalled(WpObjectManager *, gpointer data)
+    {
+        auto *self = static_cast<Private *>(data);
+        self->installed = true;
+        self->q->refresh();
+    }
+    static void onObjectsChanged(WpObjectManager *, gpointer data)
+    {
+        static_cast<Private *>(data)->q->refresh();
+    }
+    static void onDisconnected(WpCore *, gpointer data)
+    {
+        auto *self = static_cast<Private *>(data);
+        qCDebug(lcVolume) << "PipeWire went away";
+        // Leave the GLib callback before tearing down; retry later.
+        QMetaObject::invokeMethod(self->q, [q = self->q] {
+            q->disconnectFromPipeWire();
+            q->refresh();
+            q->m_retry.start(retryMs, q);
+        }, Qt::QueuedConnection);
+    }
+
+    void pluginsReady()
+    {
+        mixer = wp_plugin_find(core, "mixer-api");
+        defaults = wp_plugin_find(core, "default-nodes-api");
+        if (!mixer || !defaults) {
+            qCWarning(lcVolume) << "WirePlumber's mixer or default-nodes API is missing";
+            return;
+        }
+        // The scale Plasma and wpctl show (0 to 100%, cubic).
+        g_object_set(mixer, "scale", cubicScale, nullptr);
+        g_signal_connect(mixer, "changed", G_CALLBACK(onChanged), this);
+        g_signal_connect(defaults, "changed", G_CALLBACK(onDefaultsChanged), this);
+        wp_core_install_object_manager(core, om);
+    }
+};
+
+OutputVolumeBinding::OutputVolumeBinding(QObject *parent)
+    : ValueBinding(parent)
+{
+    ticktock::controls::BindingDescription desc;
+    desc.id = "output-volume";
+    desc.minimum = 0;
+    desc.maximum = 1; // PLACEHOLDER: Plasma's "raise maximum volume" (150%) is not offered.
+    desc.step = 0.02; // rule 2.10: "2% or 10 seconds"
+    desc.page = 0.1; // GUESS: Page Up and Page Down jump 10%, the bumpers' old jump (decision log, "Volume dial")
+    desc.unit = "%";
+    desc.hasToggle = true;
+    desc.toggleLabel = "Mute"; // PLACEHOLDER wording
+    setDescription(desc);
+    setToggleBindingId(QStringLiteral("output-mute"));
+    static const bool initialised = [] {
+        wp_init(WP_INIT_ALL);
+        return true;
+    }();
+    (void)initialised;
+    connectToPipeWire();
+}
+
+OutputVolumeBinding::~OutputVolumeBinding()
+{
+    disconnectFromPipeWire();
+}
+
+void OutputVolumeBinding::connectToPipeWire()
+{
+    d = std::make_unique<Private>();
+    d->q = this;
+    // GLib's default main context is the one Qt's event loop runs on Linux.
+    d->core = wp_core_new(nullptr, nullptr, nullptr);
+    d->om = wp_object_manager_new();
+    wp_object_manager_add_interest(d->om, WP_TYPE_NODE, WP_CONSTRAINT_TYPE_PW_PROPERTY, "media.class", "=s", "Audio/Sink", nullptr);
+    wp_object_manager_request_object_features(d->om, WP_TYPE_GLOBAL_PROXY, WP_PIPEWIRE_OBJECT_FEATURES_MINIMAL);
+    g_signal_connect(d->om, "installed", G_CALLBACK(Private::onInstalled), d.get());
+    g_signal_connect(d->om, "objects-changed", G_CALLBACK(Private::onObjectsChanged), d.get());
+    g_signal_connect(d->core, "disconnected", G_CALLBACK(Private::onDisconnected), d.get());
+    d->loading = 2;
+    wp_core_load_component(d->core, "libwireplumber-module-default-nodes-api", "module", nullptr, nullptr, nullptr, Private::onLoaded, d.get());
+    wp_core_load_component(d->core, "libwireplumber-module-mixer-api", "module", nullptr, nullptr, nullptr, Private::onLoaded, d.get());
+    if (!wp_core_connect(d->core)) {
+        qCDebug(lcVolume) << "no PipeWire to connect to; retrying";
+        m_retry.start(retryMs, this);
+    }
+}
+
+void OutputVolumeBinding::disconnectFromPipeWire()
+{
+    if (!d) {
+        return;
+    }
+    if (d->mixer) {
+        g_signal_handlers_disconnect_by_data(d->mixer, d.get());
+        g_clear_object(&d->mixer);
+    }
+    if (d->defaults) {
+        g_signal_handlers_disconnect_by_data(d->defaults, d.get());
+        g_clear_object(&d->defaults);
+    }
+    if (d->om) {
+        g_signal_handlers_disconnect_by_data(d->om, d.get());
+        g_clear_object(&d->om);
+    }
+    if (d->core) {
+        g_signal_handlers_disconnect_by_data(d->core, d.get());
+        wp_core_disconnect(d->core);
+        g_clear_object(&d->core);
+    }
+    d->node = noNode;
+    d.reset();
+}
+
+void OutputVolumeBinding::timerEvent(QTimerEvent *event)
+{
+    if (event->timerId() == m_retry.timerId()) {
+        m_retry.stop();
+        disconnectFromPipeWire();
+        connectToPipeWire();
+        return;
+    }
+    ValueBinding::timerEvent(event);
+}
+
+void OutputVolumeBinding::refresh()
+{
+    if (!d || !d->mixer || !d->defaults || !d->installed) {
+        setCurrentAvailable(false);
+        setCurrentLabel(QString());
+        return;
+    }
+    guint32 id = noNode;
+    g_signal_emit_by_name(d->defaults, "get-default-node", "Audio/Sink", &id);
+    d->node = id;
+    GVariant *v = nullptr;
+    if (id != noNode) {
+        g_signal_emit_by_name(d->mixer, "get-volume", id, &v);
+    }
+    if (!v) {
+        setCurrentAvailable(false);
+        setCurrentLabel(QString()); // PLACEHOLDER: no words for "no output" yet
+        return;
+    }
+    double volume = 0;
+    gboolean mute = FALSE;
+    g_variant_lookup(v, "volume", "d", &volume);
+    g_variant_lookup(v, "mute", "b", &mute);
+    g_variant_unref(v);
+
+    QString label;
+    if (auto *node = static_cast<WpPipewireObject *>(
+            wp_object_manager_lookup(d->om, WP_TYPE_NODE, WP_CONSTRAINT_TYPE_G_PROPERTY, "bound-id", "=u", id, nullptr))) {
+        for (const char *key : {"node.description", "node.nick", "node.name"}) {
+            if (const gchar *s = wp_pipewire_object_get_property(node, key); s && *s) {
+                label = QString::fromUtf8(s);
+                break;
+            }
+        }
+        g_object_unref(node);
+    }
+    qCDebug(lcVolume) << "output" << id << label << volume << (mute ? "muted" : "");
+    setCurrentLabel(label);
+    setCurrentToggled(mute);
+    setCurrentValue(volume);
+    setCurrentAvailable(true);
+}
+
+void OutputVolumeBinding::doRequestValue(double value)
+{
+    if (!d || !d->mixer || d->node == noNode) {
+        return;
+    }
+    GVariantBuilder b = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&b, "{sv}", "volume", g_variant_new_double(value));
+    gboolean ok = FALSE;
+    g_signal_emit_by_name(d->mixer, "set-volume", d->node, g_variant_builder_end(&b), &ok);
+    qCDebug(lcVolume) << "set volume" << value << (ok ? "ok" : "refused");
+}
+
+void OutputVolumeBinding::doRequestToggled(bool on)
+{
+    if (!d || !d->mixer || d->node == noNode) {
+        return;
+    }
+    GVariantBuilder b = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(&b, "{sv}", "mute", g_variant_new_boolean(on));
+    gboolean ok = FALSE;
+    g_signal_emit_by_name(d->mixer, "set-volume", d->node, g_variant_builder_end(&b), &ok);
+}

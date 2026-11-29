@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// PLACEHOLDER LOOK (milestone M3): draws the control open in the pie's place,
+// over the engine's PieView, in the system palette. The real look belongs to
+// tick-tock-themes; do not design here. Put it above PieView and below the
+// input area.
+
+import QtQuick
+
+Item {
+    id: root
+
+    required property ControlHost host
+    /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
+    property real motionScale: 1
+
+    // The controls work in the intents' coordinates; draw them on the pie's screen.
+    Item {
+        x: -root.host.origin.x
+        y: -root.host.origin.y
+        width: root.width
+        height: root.height
+
+        // A model of the one open control: its view goes with it, and is never
+        // left looking at a control that has closed.
+        Repeater {
+            model: root.host.dial ? [root.host.dial] : []
+            delegate: DialView {
+                required property var modelData
+                width: root.width
+                height: root.height
+                dial: modelData
+                motionScale: root.motionScale
+            }
+        }
+        Repeater {
+            model: root.host.reel ? [root.host.reel] : []
+            delegate: ReelView {
+                required property var modelData
+                width: root.width
+                height: root.height
+                reel: modelData
+                motionScale: root.motionScale
+            }
+        }
+        // A control type that is not built yet (milestone M5): its name and Back.
+        Rectangle {
+            readonly property var lv: root.host.pie && root.host.pie.levels.length > 0 ? root.host.pie.levels[root.host.pie.levels.length - 1] : null
+            visible: root.host.controlActive && root.host.dial === null && root.host.reel === null && lv !== null
+            x: lv ? lv.x + root.host.origin.x - width / 2 : 0
+            y: lv ? lv.y + root.host.origin.y - height / 2 : 0
+            width: lv ? lv.radius * 2 : 0
+            height: width
+            radius: width / 2
+            color: palette.window
+            border.color: palette.mid
+            Text {
+                anchors.centerIn: parent
+                horizontalAlignment: Text.AlignHCenter
+                text: root.host.activeTitle + "\n(" + root.host.activeType + ": not built yet; Esc goes back)"
+                color: palette.windowText
+            }
+        }
+    }
+
+    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+}
