@@ -1,0 +1,129 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The screen brightness binding against a stand-in for PowerDevil's
+// org.kde.ScreenBrightness service (its interface as Plasma 6.8 introspects
+// it), on a private session bus (dbus-run-session).
+
+#include "bindings/screenbrightness.h"
+
+#include <QDBusConnection>
+#include <QSignalSpy>
+#include <QTest>
+
+namespace
+{
+const QString service = QStringLiteral("org.kde.ScreenBrightness");
+}
+
+class FakeDisplay : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.ScreenBrightness.Display")
+    Q_PROPERTY(QString Label MEMBER label)
+    Q_PROPERTY(bool IsInternal MEMBER internal)
+    Q_PROPERTY(int MaxBrightness MEMBER max)
+    Q_PROPERTY(int Brightness MEMBER brightness)
+
+public:
+    QString name;
+    QString label;
+    bool internal = false;
+    int max = 100;
+    int brightness = 50;
+    QList<std::pair<int, uint>> calls;
+    std::function<void(const QString &, int)> changed;
+
+public Q_SLOTS:
+    void SetBrightness(int b, uint flags)
+    {
+        calls.push_back({b, flags});
+        brightness = b;
+        changed(name, b);
+    }
+};
+
+class FakeScreenBrightness : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.ScreenBrightness")
+    Q_PROPERTY(QStringList DisplaysDBusNames MEMBER names)
+
+public:
+    QStringList names;
+
+Q_SIGNALS:
+    void BrightnessChanged(const QString &display_dbus_name, int brightness, const QString &source_client_name, const QString &source_client_context);
+    void BrightnessRangeChanged(const QString &display_dbus_name, int max_brightness, int brightness);
+    void DisplayAdded(const QString &display_dbus_name);
+    void DisplayRemoved(const QString &display_dbus_name);
+};
+
+class ScreenBrightnessTest : public QObject
+{
+    Q_OBJECT
+
+    FakeScreenBrightness root;
+    FakeDisplay external;
+    FakeDisplay internal;
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        external.name = QStringLiteral("display0");
+        external.label = QStringLiteral("Monitor");
+        internal.name = QStringLiteral("display1");
+        internal.label = QStringLiteral("Built-in display");
+        internal.internal = true;
+        internal.max = 400;
+        internal.brightness = 200;
+        root.names = {external.name, internal.name};
+        for (FakeDisplay *d : {&external, &internal}) {
+            d->changed = [this](const QString &n, int b) {
+                Q_EMIT root.BrightnessChanged(n, b, QStringLiteral("test"), QString());
+            };
+        }
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        QVERIFY2(bus.isConnected(), "no session bus: run under dbus-run-session");
+        QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness"), &root, QDBusConnection::ExportAllContents));
+        QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness/display0"), &external, QDBusConnection::ExportAllContents));
+        QVERIFY(bus.registerObject(QStringLiteral("/org/kde/ScreenBrightness/display1"), &internal, QDBusConnection::ExportAllContents));
+    }
+
+    void unavailableWithoutPowerDevil()
+    {
+        ScreenBrightnessBinding b;
+        QTest::qWait(200);
+        QVERIFY(!b.available());
+        QCOMPARE(b.bindingId(), QStringLiteral("screen-brightness"));
+    }
+
+    void turnsTheInternalDisplay()
+    {
+        QVERIFY(QDBusConnection::sessionBus().registerService(service));
+        ScreenBrightnessBinding b;
+        QTRY_VERIFY(b.available());
+        QCOMPARE(b.display(), QStringLiteral("display1")); // the internal one, not the first
+        QCOMPARE(b.labelText(), QStringLiteral("Built-in display"));
+        QCOMPARE(b.value(), 0.5);
+        QCOMPARE(b.valueText(), QStringLiteral("50%"));
+        b.request(0.65);
+        QTRY_COMPARE(b.value(), 0.65);
+        QCOMPARE(internal.calls.size(), 1);
+        QCOMPARE(internal.calls.first().first, 260);
+        QCOMPARE(internal.calls.first().second, 1u); // PowerDevil's indicator suppressed
+        // A change from elsewhere (a brightness key).
+        Q_EMIT root.BrightnessChanged(QStringLiteral("display1"), 100, QStringLiteral("powerdevil"), QString());
+        QTRY_COMPARE(b.value(), 0.25);
+        // Another display's change is not ours.
+        Q_EMIT root.BrightnessChanged(QStringLiteral("display0"), 10, QStringLiteral("powerdevil"), QString());
+        QTest::qWait(100);
+        QCOMPARE(b.value(), 0.25);
+        // PowerDevil goes away.
+        QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
+        QTRY_VERIFY(!b.available());
+    }
+};
+
+QTEST_GUILESS_MAIN(ScreenBrightnessTest)
+#include "screenbrightness_test.moc"

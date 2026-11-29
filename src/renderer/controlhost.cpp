@@ -58,64 +58,78 @@ void ControlHost::setPie(QObject *pie)
     syncFromPie();
 }
 
-QQmlListProperty<ValueBinding> ControlHost::bindingsList()
+QQmlListProperty<QObject> ControlHost::bindingsList()
 {
-    return QQmlListProperty<ValueBinding>(
+    return QQmlListProperty<QObject>(
         this,
         nullptr,
-        [](QQmlListProperty<ValueBinding> *l, ValueBinding *b) {
+        [](QQmlListProperty<QObject> *l, QObject *b) {
             static_cast<ControlHost *>(l->object)->addBinding(b);
         },
-        [](QQmlListProperty<ValueBinding> *l) {
+        [](QQmlListProperty<QObject> *l) {
             return qsizetype(static_cast<ControlHost *>(l->object)->m_bindings.size());
         },
-        [](QQmlListProperty<ValueBinding> *l, qsizetype i) {
+        [](QQmlListProperty<QObject> *l, qsizetype i) {
             return static_cast<ControlHost *>(l->object)->m_bindings.at(i);
         },
-        [](QQmlListProperty<ValueBinding> *l) {
-            static_cast<ControlHost *>(l->object)->m_bindings.clear();
+        [](QQmlListProperty<QObject> *l) {
+            auto *host = static_cast<ControlHost *>(l->object);
+            host->clearControl();
+            host->m_bindings.clear();
+            host->m_adapters.clear();
         });
 }
 
-void ControlHost::addBinding(ValueBinding *binding)
+void ControlHost::addBinding(QObject *binding)
 {
-    if (binding && !m_bindings.contains(binding)) {
-        m_bindings << binding;
-        watch(binding);
+    if (!binding || m_bindings.contains(binding)) {
+        return;
     }
-}
-
-void ControlHost::watch(ValueBinding *binding)
-{
+    m_bindings << binding;
+    m_adapters[binding] = std::make_unique<ObjectBinding>(binding);
     // A bound value changed elsewhere: flip slices show it at once.
-    connect(binding, &ValueBinding::changed, this, &ControlHost::syncFromPie);
+    if (binding->metaObject()->indexOfSignal("changed()") >= 0) {
+        connect(binding, SIGNAL(changed()), this, SLOT(syncFromPie()));
+    }
     connect(binding, &QObject::destroyed, this, [this, binding] {
+        if (m_dial) {
+            clearControl(); // it may be turning this one
+        }
         m_bindings.removeAll(binding);
+        m_adapters.erase(binding);
     });
 }
 
-ValueBinding *ControlHost::binding(const QString &id) const
+QObject *ControlHost::binding(const QString &id) const
 {
-    for (ValueBinding *b : m_bindings) {
-        if (b->bindingId() == id) {
-            return b;
+    const ObjectBinding *b = find(id);
+    return b ? b->source() : nullptr;
+}
+
+ObjectBinding *ControlHost::find(const QString &id) const
+{
+    for (QObject *o : m_bindings) {
+        const auto it = m_adapters.find(o);
+        if (it != m_adapters.end() && it->second->bindingId() == id) {
+            return it->second.get();
         }
     }
     return nullptr;
 }
 
-ValueBinding *ControlHost::toggleBinding(const QString &id, bool *viaToggle) const
+ObjectBinding *ControlHost::toggleBinding(const QString &id, bool *viaToggle) const
 {
     // "output-mute" is output volume's switch; a binding of its own name
     // with a switch works too.
-    for (ValueBinding *b : m_bindings) {
-        if (!b->toggleBindingId().isEmpty() && b->toggleBindingId() == id) {
+    for (QObject *o : m_bindings) {
+        const auto it = m_adapters.find(o);
+        if (it != m_adapters.end() && !it->second->toggleBindingId().isEmpty() && it->second->toggleBindingId() == id) {
             *viaToggle = true;
-            return b;
+            return it->second.get();
         }
     }
     *viaToggle = false;
-    return id.isEmpty() ? nullptr : binding(id);
+    return id.isEmpty() ? nullptr : find(id);
 }
 
 bool ControlHost::isOpen() const
@@ -227,7 +241,7 @@ void ControlHost::syncFromPie()
                 m_type = control.value(QStringLiteral("type")).toString();
                 if (m_type == QLatin1String("dial")) {
                     const QString id = control.value(QStringLiteral("binding")).toString();
-                    m_dial = new DialController(binding(id), id, m_title, this);
+                    m_dial = new DialController(find(id), id, m_title, this);
                     connect(m_dial, &DialController::ticked, this, [this](int d) {
                         ++m_ticks;
                         Q_EMIT ticked(QStringLiteral("dial"), d);
@@ -267,7 +281,7 @@ void ControlHost::syncFlips(const QVariantMap &level)
             continue;
         }
         bool viaToggle = false;
-        ValueBinding *b = toggleBinding(s.value(QStringLiteral("binding")).toString(), &viaToggle);
+        ObjectBinding *b = toggleBinding(s.value(QStringLiteral("binding")).toString(), &viaToggle);
         if (!b || !b->available()) {
             continue;
         }
@@ -281,7 +295,7 @@ void ControlHost::syncFlips(const QVariantMap &level)
 void ControlHost::onToggled(const QStringList &path, bool checked, const QString &bindingId, const QString &actionType, const QVariantMap &actionArgs)
 {
     bool viaToggle = false;
-    ValueBinding *b = toggleBinding(bindingId, &viaToggle);
+    ObjectBinding *b = toggleBinding(bindingId, &viaToggle);
     qCDebug(lcControls) << "flip" << path << checked << bindingId << (b ? "bound" : "unbound");
     if (!b) {
         Q_EMIT unboundToggled(path, checked, actionType, actionArgs);

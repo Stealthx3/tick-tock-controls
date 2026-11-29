@@ -28,10 +28,13 @@
 #include <qqmlregistration.h>
 
 #include "dialcontroller.h"
+#include "objectbinding.h"
 #include "reelcontroller.h"
-#include "valuebinding.h"
 
-class TICKTOCK_CONTROLS_QML_EXPORT ControlHost : public QObject
+#include <map>
+#include <memory>
+
+class ControlHost : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
@@ -39,8 +42,10 @@ class TICKTOCK_CONTROLS_QML_EXPORT ControlHost : public QObject
     /// The PieController to drive.
     Q_PROPERTY(QObject *pie READ pie WRITE setPie NOTIFY pieChanged)
     /// The bindings controls can turn, found by bindingId (and flip slices
-    /// also by toggleBindingId).
-    Q_PROPERTY(QQmlListProperty<ValueBinding> bindings READ bindingsList)
+    /// also by toggleBindingId): MemoryBinding, the desktop's OutputVolume
+    /// and ScreenBrightness, or any object with a binding's interface
+    /// (docs/bindings.md).
+    Q_PROPERTY(QQmlListProperty<QObject> bindings READ bindingsList)
     Q_CLASSINFO("DefaultProperty", "bindings")
 
     // As PieController, for the input layer.
@@ -64,11 +69,11 @@ public:
 
     QObject *pie() const;
     void setPie(QObject *pie);
-    QQmlListProperty<ValueBinding> bindingsList();
+    QQmlListProperty<QObject> bindingsList();
     /// The binding a control slice names, or null.
-    Q_INVOKABLE ValueBinding *binding(const QString &id) const;
-    /// For hosts in C++ (the desktop host's built-in bindings).
-    void addBinding(ValueBinding *binding);
+    Q_INVOKABLE QObject *binding(const QString &id) const;
+    /// For hosts in C++.
+    void addBinding(QObject *binding);
 
     bool isOpen() const;
     int mode() const;
@@ -113,14 +118,15 @@ private Q_SLOTS:
     void onToggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
 
 private:
-    ValueBinding *toggleBinding(const QString &id, bool *viaToggle) const;
+    ObjectBinding *find(const QString &id) const;
+    ObjectBinding *toggleBinding(const QString &id, bool *viaToggle) const;
     void clearControl();
     void syncFlips(const QVariantMap &level);
-    void watch(ValueBinding *binding);
     void invokePie(const char *method);
 
     QPointer<QObject> m_pie;
-    QList<ValueBinding *> m_bindings;
+    QList<QObject *> m_bindings;
+    std::map<QObject *, std::unique_ptr<ObjectBinding>> m_adapters;
     QString m_key; ///< Which level the open control belongs to.
     QString m_type;
     QString m_title;

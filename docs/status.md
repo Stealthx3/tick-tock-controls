@@ -17,17 +17,72 @@ What it would take (for the project, not built): a small Wayland protocol (or a 
 
 Merged (#1): the layered CMake skeleton, the exported package, CI and REUSE.
 
-## Milestone M3 (core interaction): in progress
+## Milestone M3 (core interaction): built, in review
 
-Branch `m3-controls`.
+Branch `m3-controls` here, with two interface pull requests it needs: tick-tock-pie-engine branch `controls-in-menu` (menu format version 2) and tick-tock-input branch `control-intents` (matrix format version 2). Merge those two first; the pins move in tick-tock-shell after all three.
+
+**Exit check, our share of M3** (*the dial turns output volume from the mouse wheel, a touchpad and the keyboard in the nested session, flip slices toggle, and the reel replaces the engine's list for long menus; tests cover the binding model and each control's state*): **passed** in the lab on Plasma 6.8.3 (Arch), as `tick-tock-controls.e2e.dial-volume` in tick-tock-shell's integration build with the three branches as local sources. In a headless nested `kwin_wayland`, with PipeWire and WirePlumber running a null sink as the default output, the demo app's pie opens; a click on Volume opens the dial in the pie's place; three wheel notches, Up and Page Up, a finger circling the rim 30° (a touchpad's pointer with the button held) and a two-finger twist of 30° on the touch screen take `wpctl get-volume` from 0.50 through 0.56, 0.68 and 0.78 to 0.88, with one tick per step (19); Esc restores the pie; two clicks on the Mute flip slice mute and unmute with the pie open; a click on the twenty-item Apps submenu opens the A to Z reel, two Downs and Enter pick Discover. The whole integration suite passes there (28 tests, the M1 first test included), and on Ubuntu 26.04 with Plasma 6.6.7 (26 tests; the end-to-end test is skipped there, see Interface needs).
+
+What this project adds:
+
+- **The binding model** (`src/core/binding.h`, `docs/bindings.md`): a value source with read, write and change notification and a description (range, step, page, units, an on/off switch). Bindings are read by name between modules, so any module can provide one.
+- **The built-in bindings** (`src/host`, QML module `org.ticktock.controls.desktop`): `OutputVolume` (`output-volume`, `output-mute`) on PipeWire through WirePlumber's mixer and default-nodes APIs, and `ScreenBrightness` (`screen-brightness`) on PowerDevil's `org.kde.ScreenBrightness`.
+- **The dial** (`src/core/dial.h`, rule 2.9): turned by the wheel and a two-finger scroll (one tick per notch), a two-finger twist, keys (a tick each; Page Up and Page Down jump), the bar in the hub (absolute) and a finger circling the rim (the angle swept); one tick per step, an end stop at the range's ends, Mute on the rim at the bottom, the orbiting Back button (rule 2.7). It keeps turning from its last request while a slow source catches up.
+- **Flip slices** (rule 2.12): the engine shows and flips them (pie-engine pull request); `ControlHost` keeps each in step with its bound value both ways; a click or key flips and stays open, a stroke flips and closes (rule 2.26); the hub counts what is on.
+- **The A to Z reel** (`src/core/reel.h`, rules 2.15 and 2.21): every level of more than eight items, down to the third, opens as a reel in the pie's place instead of the engine's list. Names sorted A to Z spin along the rim past a marker; letters on the inner ring jump; the wheel, keys, twist and a flick with decaying momentum spin it; the hub or Enter picks at the marker; Back restores the previous pie.
+- **`ControlHost`** (renderer): sits between the input layer and the pie, passes intents to the pie or to the control open in its place (each control runs its own input until a selection or Back, rule 2.7), and makes long levels and control slices possible by setting the engine's `controlsAvailable`. A host without it keeps version 1 behaviour.
+- **Placeholder views** (`ControlLayer`, `DialView`, `ReelView`): system palette only; the look belongs to tick-tock-themes.
+- **`tick-tock-controls-demo`** (host): the case study's prototype, the dial bound to output volume, with brightness, flips and a long menu.
+- **Tests**: the binding model and the dial (`core.dial`, including one binding turned the same by every input), the reel (`core.reel`), `ControlHost` with the real engine (`renderer.controlhost`), the brightness binding against a stand-in PowerDevil (`host.screen-brightness`) and the end-to-end exit check (`e2e.dial-volume`).
+
+In the other projects (pull requests, reviewed by tick-tock-shell as shared-interface changes):
+
+- **tick-tock-pie-engine, menu format version 2**: items gain `control` (type, binding, args) and `checked`. Control slices and long levels open in the pie's place as levels of their own (forms `Control` and `Reel`), reset held input and take no engine input; Back restores the pie; flip slices are switches; pull past the rim stays dimmed until it is built. Version 1 documents read unchanged.
+- **tick-tock-input, matrix format version 2**: `when: control`; the `rotate` event; the `turn`, `twist` and `jump` intents; bindings for the wheel, two-finger scroll and twist, Up and Down, Page Up and Page Down on an open control. `PieInputArea` passes twists from touchpad gestures and two touch points. The fake-input driver gains `scroll` and touch commands.
+
+## Next
+
+- Review and merge the three pull requests (engine and input first); tick-tock-shell moves the pins.
+- Milestone M5: the detent dial, the color wheel, pull past the rim and the hub pad (each shows a placeholder with Back today); context pies can start, since the reel and flip slices exist (pull past the rim is still to come).
+- With hardware: the checks under "Needs real hardware".
+
+## Needs real hardware
+
+- **A haptic touchpad**: the tick (see Check first), once a route exists.
+- **A touchpad's two-finger twist**: KWin forwards pointer-gesture pinches to the surface; Qt turns their rotation into `RotateNativeGesture`, which `PieInputArea` routes as a twist. Its sign and units (degrees, clockwise) are taken from the Wayland protocol and not seen on a device yet; the nested session's fake input has no gestures.
+- **A real mouse wheel**: one notch should be one tick (value120 of 120); KWin's fake axis carries no value120, which the end-to-end test calibrates for.
+- **A touch screen** for the twist on real panels, and **a pen** (its row drives the dial through the same pointer calls; not tested end to end).
+- **A real backlight with PowerDevil**: the display chosen, the indicator flag, the step.
+- **Real audio hardware**: volume through a device's route (WirePlumber's mixer API handles it; only a null sink is tested).
 
 ## Open points
 
-- See the release 1 plan, section 10, for design points this component touches.
-- **Haptic route.** Which component asks KWin and the protocol upstream for it (above), and testing it on a real haptic touchpad: needs the hardware (plan section 8, "Hardware coverage").
-- Placeholder names chosen at M0 by the integration session, not by a design document: CMake package `TickTockControls`, targets `TickTock::ControlsCore`, QML URI `org.ticktock.controls`. To confirm or rename before other projects depend on them.
-- Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) are the lowest that Debian 13 brings; whether release 1 needs lower or higher ones follows from the 6.6 LTS question (plan section 10).
+Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER` mark in code.
+
+1. **Haptic route.** No API exists (Check first). Which component asks KWin for it, and the protocol upstream.
+2. **Dial turning ratio**: one tick mark of 6° per step, for the twist and the rim (motion studies' guess). **One wheel notch is one tick** (the plate p. 38 says so; the decision log still lists "how far one scroll notch turns" as open).
+3. **"Distance from the hub sets precision"** (plate p. 38): within the rim the dial turns under the finger; further out a sweep turns it less, in proportion to the distance (guess).
+4. **End of the range**: the dial stops, with no tick and no turn (guess).
+5. **Back's place** on its orbit: half past seven, as drawn (decision log, open), 26 px outside the rim (placeholder); whether it moves away from the hand is open.
+6. **Sizes** of the bar (1.3 hub radii, 0.4 hub radii below the centre), Mute and Back (placeholders).
+7. **Enter on the dial** keeps the value and closes the pie (placeholder: a selection ends a control, rule 2.7).
+8. **Keys on a control**: Up raises and Down lowers (Right and Left as on the pie, clockwise raises); Page Up and Page Down jump 10% of volume (the decision log's old bumper jump) and 20% of brightness (guesses). On the reel this makes Up and the wheel up move toward A.
+9. **Volume range**: 0 to 100%; Plasma's "raise maximum volume" (150%) is not offered. Balance is not kept: a turn sets every channel alike.
+10. **Brightness**: the first internal display (else the first), 5% a tick, PowerDevil's indicator suppressed; several displays are open (the hub pad of plate p. 46 sets brightness and warmth together).
+11. **A control near a screen edge** moves just far enough to stay whole on screen (placeholder; the documents say nothing).
+12. **The reel's layout**, read from plate p. 38 and guessed: the marker at 3 o'clock, names every 18°, letters from about half past five clockwise to 1 o'clock, a "#" for names not starting with A to Z, sorting by label ignoring case (locale-aware collation is open). Timings: momentum time constant 760 ms, a letter's spin 640 ms (the motion studies' 380 and 320 ms, doubled for the default look), settling 240 ms (placeholder).
+13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).
+14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
+15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
+16. **Controls not built yet** (detent dial, color wheel, hub pad) open in place with their name and Back; **pull past the rim** stays dimmed (milestone M5).
+17. **Animations** of closing (the dial folding into the hub, the reel folding back, the slices blooming back) are not drawn yet; Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
+18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
+19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
 
 ## Interface needs
 
-- None recorded yet.
+- **tick-tock-pie-engine**: menu format version 2 (`control`, `checked`; forms `Reel` and `Control`; `controlsAvailable`, `controlActive`, `chooseItem`, `done`, `setChecked`, the `toggled` signal). Pull request on branch `controls-in-menu`.
+- **tick-tock-input**: matrix format version 2 (`when: control`, `rotate`, `turn`, `twist`, `jump`); `PieInputArea` reads the controller's `controlActive`. Pull request on branch `control-intents`.
+- **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
+- **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes.
+- **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.

@@ -15,7 +15,6 @@
 
 #include <memory>
 
-class ValueBinding;
 
 class DialController : public QObject
 {
@@ -49,7 +48,7 @@ class DialController : public QObject
 public:
     /// `binding` may be null when the menu names a binding no host provides:
     /// the dial then shows the value as unavailable.
-    DialController(ValueBinding *binding, const QString &bindingId, const QString &title, QObject *parent = nullptr);
+    DialController(ticktock::controls::Binding *binding, const QString &bindingId, const QString &title, QObject *parent = nullptr);
     ~DialController() override;
 
     ticktock::controls::DialModel &model()

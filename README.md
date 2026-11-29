@@ -13,6 +13,23 @@ The seven control types (dial, detent dial, flip slices, color wheel, pull past 
 | Check first | The haptic tick on haptic touchpads. |
 | Design sources | Artbook rules 2.7 to 2.16, plates pp. 39 to 46; case study pp. 39 to 41; motion studies (controls). |
 
+## What is here (milestone M3)
+
+- **Core** (`src/core`, C++ standard library): the binding model (`binding.h`), the endless dial (`dial.h`) and the A to Z reel (`reel.h`).
+- **Renderer** (`src/renderer`, QML module `org.ticktock.controls`): `ControlHost`, which sits between the input layer and the pie engine and runs the control open in the pie's place; `MemoryBinding`; `ControlLayer` with placeholder views of the dial and the reel.
+- **Host** (`src/host`, QML module `org.ticktock.controls.desktop`): the built-in bindings `OutputVolume` (PipeWire through WirePlumber) and `ScreenBrightness` (PowerDevil), and `tick-tock-controls-demo`.
+- The binding model and the built-in bindings: `docs/bindings.md`. Status, open points and interface needs: `docs/status.md`.
+
+A host puts it together like this (the pie engine and input layer are used through their QObject interfaces, with no link):
+
+```qml
+PieController { id: pie }
+ControlHost { id: controls; pie: pie; OutputVolume {} ScreenBrightness {} }
+PieView { controller: pie }
+ControlLayer { host: controls }
+PieInputArea { controller: controls }
+```
+
 License: GPL-2.0-or-later.
 
 Visibility: public on GitHub (decided 29 Nov 2026) until the project owner says otherwise.

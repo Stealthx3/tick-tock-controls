@@ -37,3 +37,32 @@ if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGIN
 else()
     message(STATUS "tick-tock-controls: the ControlHost test needs the org.ticktock.pieengine QML module; skipped")
 endif()
+
+# The desktop's built-in bindings (host layer).
+if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
+    find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
+    if(DBUS_RUN_SESSION_EXECUTABLE)
+        add_executable(controls_screenbrightness_test host/screenbrightness_test.cpp
+            ${PROJECT_SOURCE_DIR}/src/host/bindings/screenbrightness.cpp)
+        target_include_directories(controls_screenbrightness_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
+        target_link_libraries(controls_screenbrightness_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test tick_tock_controls_valuebinding)
+        add_test(NAME tick-tock-controls.host.screen-brightness
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_screenbrightness_test>)
+    endif()
+endif()
+
+# Milestone M3's exit check, end to end (tests/e2e/test-dial-volume.sh): the
+# demo in a nested KWin with PipeWire. Needs the host layer with the output
+# volume binding, KWin, PipeWire and WirePlumber, and the engine's and input layer's QML modules and fake-input
+# driver in the same build (the tick-tock-shell integration build).
+find_program(KWIN_WAYLAND_EXECUTABLE kwin_wayland)
+if(TICKTOCK_BUILD_HOST AND TARGET tick-tock-controls-demo AND TICKTOCK_CONTROLS_HAVE_VOLUME AND KWIN_WAYLAND_EXECUTABLE AND TARGET TickTockPieEngineQml
+   AND TARGET TickTockInputQml AND TARGET ticktock-fake-input AND TickTockInput_SOURCE_DIR)
+    add_test(NAME tick-tock-controls.e2e.dial-volume
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-dial-volume.sh"
+            $<TARGET_FILE:tick-tock-controls-demo> "${CMAKE_BINARY_DIR}/bin"
+            "${TickTockInput_SOURCE_DIR}/data/desktop-release1.json" $<TARGET_FILE:ticktock-fake-input>)
+    set_tests_properties(tick-tock-controls.e2e.dial-volume PROPERTIES LABELS e2e TIMEOUT 200 SKIP_RETURN_CODE 77)
+else()
+    message(STATUS "tick-tock-controls: the end-to-end test needs the host layer, kwin_wayland and the pie engine's and input layer's modules in one build; skipped")
+endif()

@@ -1,0 +1,38 @@
+{
+  "format": "org.ticktock.menu",
+  "version": 2,
+  "menu": {
+    "id": "demo",
+    "label": "Controls demo",
+    "description": "tick-tock-controls",
+    "items": [
+      { "id": "volume", "label": "Volume", "icon": "audio-volume-high", "control": { "type": "dial", "binding": "output-volume" } },
+      { "id": "mute", "label": "Mute", "icon": "audio-volume-muted", "control": { "type": "flip", "binding": "output-mute" } },
+      { "id": "brightness", "label": "Brightness", "icon": "brightness-high", "control": { "type": "dial", "binding": "screen-brightness" } },
+      { "id": "switch", "label": "Demo switch", "control": { "type": "flip", "binding": "demo-switch" } },
+      { "id": "apps", "label": "Apps", "icon": "applications-all", "items": [
+        { "id": "a01", "label": "Okular", "action": { "type": "demo.run" } },
+        { "id": "a02", "label": "Dolphin", "action": { "type": "demo.run" } },
+        { "id": "a03", "label": "Kate", "action": { "type": "demo.run" } },
+        { "id": "a04", "label": "Konsole", "action": { "type": "demo.run" } },
+        { "id": "a05", "label": "Gwenview", "action": { "type": "demo.run" } },
+        { "id": "a06", "label": "Elisa", "action": { "type": "demo.run" } },
+        { "id": "a07", "label": "Spectacle", "action": { "type": "demo.run" } },
+        { "id": "a08", "label": "Ark", "action": { "type": "demo.run" } },
+        { "id": "a09", "label": "Calligra", "action": { "type": "demo.run" } },
+        { "id": "a10", "label": "Discover", "action": { "type": "demo.run" } },
+        { "id": "a11", "label": "Filelight", "action": { "type": "demo.run" } },
+        { "id": "a12", "label": "Haruna", "action": { "type": "demo.run" } },
+        { "id": "a13", "label": "KCalc", "action": { "type": "demo.run" } },
+        { "id": "a14", "label": "Krita", "action": { "type": "demo.run" } },
+        { "id": "a15", "label": "Marble", "action": { "type": "demo.run" } },
+        { "id": "a16", "label": "NeoChat", "action": { "type": "demo.run" } },
+        { "id": "a17", "label": "Partition Manager", "action": { "type": "demo.run" } },
+        { "id": "a18", "label": "System Settings", "action": { "type": "demo.run" } },
+        { "id": "a19", "label": "Tokodon", "action": { "type": "demo.run" } },
+        { "id": "a20", "label": "Yakuake", "action": { "type": "demo.run" } }
+      ] },
+      { "id": "close", "label": "Close", "icon": "window-close", "action": { "type": "demo.close" } }
+    ]
+  }
+}

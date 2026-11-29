@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The pie, the controls and the input layer put together the way a host does
+// (src/renderer/controlhost.h). The menu opens at the centre at start and on
+// every context summon (right-click, press and hold).
+
+import QtQuick
+import QtQuick.Window
+import org.ticktock.pieengine
+import org.ticktock.input
+import org.ticktock.controls
+import org.ticktock.controls.desktop
+
+Window {
+    id: window
+    visible: true
+    visibility: Window.FullScreen
+    title: "tick-tock-controls-demo"
+    color: palette.window
+
+    SystemPalette { id: palette }
+
+    required property string menu
+    function summon(x, y, mode, held) {
+        if (!pie.summonJson(menu, x, y, mode, false, held)) {
+            console.log("TT error", pie.lastError)
+        }
+    }
+
+    PieController { id: pie; screen: Qt.rect(0, 0, window.width, window.height) }
+    ControlHost {
+        id: controls
+        pie: pie
+        OutputVolume { id: volume }
+        ScreenBrightness { id: brightness }
+        MemoryBinding { id: demoSwitch; bindingId: "demo-switch"; hasToggle: true }
+        onTicked: (control, direction) => console.log("TT tick", control, direction)
+    }
+
+    PieView { anchors.fill: parent; controller: pie }
+    ControlLayer { anchors.fill: parent; host: controls }
+    PieInputArea {
+        id: input
+        anchors.fill: parent
+        controller: controls
+        focus: true
+        onSummonRequested: (kind, x, y, held, mode) => window.summon(x, y, mode, held)
+    }
+
+    Connections {
+        target: pie
+        function onActivated(path, actionType, actionArgs) {
+            console.log("TT activated", path.join("/"), actionType)
+            if (actionType === "demo.close") {
+                Qt.quit()
+            }
+        }
+        function onClosed(reason) { console.log("TT closed", reason) }
+        function onToggled(path, checked, binding) { console.log("TT flip", path.join("/"), checked) }
+    }
+    Connections {
+        target: controls
+        function onChanged() {
+            const type = controls.activeType
+            if (type !== window.lastType) {
+                window.lastType = type
+                console.log("TT control", type === "" ? "none" : type, controls.activeTitle)
+            }
+        }
+    }
+    property string lastType: ""
+    Connections {
+        target: volume
+        function onChanged() { console.log("TT volume", volume.value.toFixed(2), volume.toggled ? "muted" : "unmuted", volume.label) }
+    }
+
+    // Open the menu once the window fills the screen, at its centre.
+    Timer {
+        interval: 50
+        repeat: true
+        running: true
+        onTriggered: {
+            if (window.width !== Screen.width || window.height !== Screen.height || !window.active) {
+                return
+            }
+            running = false
+            window.summon(window.width / 2, window.height / 2, PieController.NodeChain, false)
+            console.log("TT ready", window.width, window.height, pie.levels.length > 0 ? pie.levels[0].x + "," + pie.levels[0].y : "")
+        }
+    }
+}

@@ -3,11 +3,9 @@
 
 #include "dialcontroller.h"
 
-#include "valuebinding.h"
-
 using namespace ticktock::controls;
 
-DialController::DialController(ValueBinding *binding, const QString &bindingId, const QString &title, QObject *parent)
+DialController::DialController(Binding *binding, const QString &bindingId, const QString &title, QObject *parent)
     : QObject(parent)
     , m_bindingId(bindingId)
     , m_title(title)

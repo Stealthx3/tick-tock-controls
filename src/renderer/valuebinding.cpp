@@ -134,90 +134,31 @@ void ValueBinding::publish()
     Q_EMIT changed();
 }
 
-MemoryValueBinding::MemoryValueBinding(QObject *parent)
-    : ValueBinding(parent)
+double ValueBinding::minimum() const
 {
-    setCurrentAvailable(true);
+    return m_description.minimum;
 }
-
-double MemoryValueBinding::minimum() const
+double ValueBinding::maximum() const
 {
-    return description().minimum;
+    return m_description.maximum;
 }
-double MemoryValueBinding::maximum() const
+double ValueBinding::step() const
 {
-    return description().maximum;
+    return m_description.step;
 }
-double MemoryValueBinding::step() const
+double ValueBinding::page() const
 {
-    return description().step;
+    return m_description.page;
 }
-double MemoryValueBinding::page() const
+QString ValueBinding::unit() const
 {
-    return description().page;
+    return QString::fromStdString(m_description.unit);
 }
-QString MemoryValueBinding::unit() const
+bool ValueBinding::hasToggle() const
 {
-    return QString::fromStdString(description().unit);
+    return m_description.hasToggle;
 }
-bool MemoryValueBinding::hasToggle() const
+QString ValueBinding::toggleLabel() const
 {
-    return description().hasToggle;
-}
-void MemoryValueBinding::setCurrent(double v)
-{
-    setCurrentValue(v);
-}
-void MemoryValueBinding::setMinimum(double v)
-{
-    descriptionRef().minimum = v;
-    publish();
-}
-void MemoryValueBinding::setMaximum(double v)
-{
-    descriptionRef().maximum = v;
-    publish();
-}
-void MemoryValueBinding::setStep(double v)
-{
-    descriptionRef().step = v;
-    publish();
-}
-void MemoryValueBinding::setPage(double v)
-{
-    descriptionRef().page = v;
-    publish();
-}
-void MemoryValueBinding::setUnit(const QString &u)
-{
-    descriptionRef().unit = u.toStdString();
-    publish();
-}
-void MemoryValueBinding::setText(const QString &t)
-{
-    setCurrentLabel(t);
-}
-void MemoryValueBinding::setPresent(bool p)
-{
-    setCurrentAvailable(p);
-}
-void MemoryValueBinding::setHasToggle(bool t)
-{
-    descriptionRef().hasToggle = t;
-    if (t && descriptionRef().toggleLabel.empty()) {
-        descriptionRef().toggleLabel = "Mute"; // PLACEHOLDER wording
-    }
-    publish();
-}
-void MemoryValueBinding::setOn(bool on)
-{
-    setCurrentToggled(on);
-}
-void MemoryValueBinding::doRequestValue(double v)
-{
-    setCurrentValue(v);
-}
-void MemoryValueBinding::doRequestToggled(bool on)
-{
-    setCurrentToggled(on);
+    return QString::fromStdString(m_description.toggleLabel);
 }

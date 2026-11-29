@@ -47,6 +47,12 @@ if(TICKTOCK_BUILD_RENDERER)
     add_subdirectory(src/renderer)
 endif()
 
+# Host layer: the desktop's built-in bindings (PipeWire through WirePlumber,
+# PowerDevil over D-Bus) and the controls demo. Off in the Plasma-free CI job.
+if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
+    add_subdirectory(src/host)
+endif()
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
