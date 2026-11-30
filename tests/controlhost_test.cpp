@@ -9,6 +9,7 @@
 
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QColor>
 #include <QQuickItem>
 #include <QSignalSpy>
 #include <QTest>
@@ -28,7 +29,8 @@ const char *menu = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"qu
     {"id":"c6","label":"Eli","action":{"type":"call"}},{"id":"c7","label":"Farah","action":{"type":"call"}},
     {"id":"c8","label":"Kim","action":{"type":"call"}},{"id":"c9","label":"Mona","action":{"type":"call"}}]},
   {"id":"timer","label":"Timer","control":{"type":"detent-dial","binding":"timer"}},
-  {"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}}
+  {"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}},
+  {"id":"accent","label":"Accent","control":{"type":"color-wheel","binding":"accent"}}
 ]}})";
 
 QVariantMap newest(QObject *pie)
@@ -359,6 +361,51 @@ private Q_SLOTS:
         QCOMPARE(pull()->property("grab").toDouble(), rim());
         call("pointerReleased", alongSlice(pie, 5, rim() + 90));
         QCOMPARE(activated.count(), 1);
+    }
+
+    void colorWheelPicksAColor()
+    {
+        QObject *accent = root->property("accent").value<QObject *>();
+        accent->setProperty("currentColor", QColor::fromHsvF(200.0f / 360, 0.5f, 0.8f));
+        click(sliceCentre(pie, 6));
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("color-wheel"));
+        QObject *wheel = host->property("colorWheel").value<QObject *>();
+        QVERIFY(wheel);
+        QVERIFY(wheel->property("available").toBool());
+        QVERIFY(std::abs(wheel->property("hue").toDouble() - 200) < 0.1);
+        // A press straight down at the rim: cyan (hue 180), full saturation.
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const double rim = lv.value(QStringLiteral("radius")).toDouble();
+        call("pointerPressed", c + QPointF(0, rim));
+        call("pointerReleased", c + QPointF(0, rim));
+        const QColor picked = accent->property("currentColor").value<QColor>();
+        QVERIFY(std::abs(picked.hsvHueF() * 360 - 180) < 0.5);
+        QVERIFY(std::abs(picked.hsvSaturationF() - 1) < 0.01);
+        QVERIFY(std::abs(picked.valueF() - 0.8) < 0.01); // brightness kept
+        QVERIFY(host->property("controlActive").toBool());
+        QCOMPARE(wheel->property("code").toString(), QStringLiteral("#00CCCC"));
+        // The wheel turns the hue a step a notch.
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 2));
+        QVERIFY(std::abs(accent->property("currentColor").value<QColor>().hsvHueF() * 360 - 190) < 0.5);
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!host->property("colorWheel").value<QObject *>());
+    }
+
+    void colorWheelOnANumberIsUnavailable()
+    {
+        // A color-wheel slice bound to a number has nothing to pick.
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok),
+                                          Q_ARG(QVariant, QStringLiteral(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"m","label":"M","items":[
+            {"id":"w","label":"W","control":{"type":"color-wheel","binding":"output-volume"}},{"id":"x","label":"X","action":{"type":"x"}}]}})"))));
+        QVERIFY(ok.toBool());
+        click(sliceCentre(pie, 0));
+        QObject *wheel = host->property("colorWheel").value<QObject *>();
+        QVERIFY(wheel);
+        QVERIFY(!wheel->property("available").toBool());
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 2));
+        QCOMPARE(volume->property("current").toDouble(), 0.5);
     }
 
     void pieInputPassesThrough()

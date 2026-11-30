@@ -13,6 +13,8 @@ A control's **type** owns its look, its input mapping and its ticks; a **binding
 | `value()`, `requestValue(v)` | Sources may be asynchronous: the value changes when the source confirms. The dial keeps turning from its last request until then, so fast turning loses no step. |
 | `label()` | What the value belongs to, for the hub: "Speakers". |
 | `toggled()`, `requestToggled(on)` | The switch. |
+| `kind` (in the description) | `Value`, a number (the dials, flip slices), or `Color` (the color wheel, rule 2.13). |
+| `color()`, `requestColor(hsv)` | A color binding's value, as hue (0 to 360), saturation and value (0 to 1). The numeric fields do not apply to it. |
 | `subscribe()` | Called after any change. |
 
 `MemoryBinding` keeps its value itself (tests, demos, values the shell owns).
@@ -23,11 +25,11 @@ A control's **type** owns its look, its input mapping and its ticks; a **binding
 
 | Kind | Names |
 |---|---|
-| Properties | `bindingId` (string), `toggleBindingId` (string, optional), `value`, `minimum`, `maximum`, `step`, `page` (numbers), `unit`, `label` (strings), `available`, `hasToggle`, `toggled` (booleans), `toggleLabel` (string) |
+| Properties | `bindingId` (string), `toggleBindingId` (string, optional), `value`, `minimum`, `maximum`, `step`, `page` (numbers), `unit`, `label` (strings), `available`, `hasToggle`, `toggled` (booleans), `toggleLabel` (string), `kind` (string, optional: `"value"`, the default, or `"color"`), `color` (a `QColor`, for color bindings) |
 | Signal | `changed()`, after any change |
-| Methods | `request(double)`, `requestSwitch(bool)` |
+| Methods | `request(double)`, `requestSwitch(bool)`, `requestColor(QColor)` (color bindings) |
 
-C++ bindings can derive from `ValueBinding` (`src/renderer/valuebinding.h`, a static helper library), which provides all of it. In QML, `MemoryBinding` is one with every property writable (`current` for the value, `text` for the label, `present` for availability, `on` for the switch).
+C++ bindings can derive from `ValueBinding` (`src/renderer/valuebinding.h`, a static helper library), which provides all of it. In QML, `MemoryBinding` is one with every property writable (`current` for the value, `text` for the label, `present` for availability, `on` for the switch, `kind` and `currentColor` for a color).
 
 A menu names a binding by `bindingId` in a control slice (`"control": {"type": "dial", "binding": "output-volume"}`, menu format version 2 in tick-tock-pie-engine). A flip slice names either a binding's switch, by its `toggleBindingId`, or a binding of its own: then on is the switch if it has one, or else the value at its maximum.
 
@@ -40,3 +42,12 @@ A menu names a binding by `bindingId` in a control slice (`"control": {"type": "
 | `screen-brightness` | `ScreenBrightness` | PowerDevil's `org.kde.ScreenBrightness` D-Bus service (Plasma 6.2 and later) | 5% (PLACEHOLDER) | The first internal display, else the first listed (PLACEHOLDER). Page: 20% (PLACEHOLDER). PowerDevil's own indicator is suppressed (flag 1). |
 
 `OutputVolume` is built only where `libwireplumber-0.5`'s development files are found. MPRIS bindings (media volume and position, seeking) follow the video and music pies after release 1; the app-facing API is a later cycle (plan section 5.4).
+
+## Versions of this interface
+
+Owned by this project, not a shared format (CLAUDE.md lists those); changes are recorded here.
+
+| Version | Date | Change |
+|---|---|---|
+| 1 | 2026-11-29 | First version (milestone M3): a number with a range, a step, a page, a unit and an optional switch. |
+| 2 | 2026-11-30 | Color bindings, for the color wheel (milestone M5): `kind` and `color` properties and `requestColor(QColor)`; in the core, `BindingKind`, `Hsv`, `color()` and `requestColor()`. Additive: a binding without `kind` is a number, as before. |

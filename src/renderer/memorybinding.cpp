@@ -58,6 +58,14 @@ void MemoryValueBinding::setOn(bool on)
 {
     setCurrentToggled(on);
 }
+void MemoryValueBinding::setCurrentColorValue(const QColor &color)
+{
+    setCurrentColor(fromQColor(color));
+}
+void MemoryValueBinding::doRequestColor(const ticktock::controls::Hsv &color)
+{
+    setCurrentColor(color);
+}
 void MemoryValueBinding::doRequestValue(double v)
 {
     setCurrentValue(v);

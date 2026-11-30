@@ -31,6 +31,8 @@ public:
     std::string label() const override;
     bool toggled() const override;
     void requestToggled(bool on) override;
+    ticktock::controls::Hsv color() const override;
+    void requestColor(const ticktock::controls::Hsv &color) override;
 
 private Q_SLOTS:
     void sourceChanged();

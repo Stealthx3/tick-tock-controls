@@ -18,6 +18,25 @@
 namespace ticktock::controls
 {
 
+/// A color as hue (degrees, 0 to 360, 0 red), saturation and value (0 to 1).
+struct Hsv {
+    double h = 0;
+    double s = 0;
+    double v = 1;
+    bool operator==(const Hsv &) const = default;
+};
+/// "#RRGGBB".
+std::string colorCode(const Hsv &color);
+/// Channels 0 to 1.
+void toRgb(const Hsv &color, double &r, double &g, double &b);
+
+/// What kind of value a binding holds: a number (dials, flips) or a color
+/// (the color wheel, rule 2.13).
+enum class BindingKind {
+    Value,
+    Color,
+};
+
 /// What a bound value is. The built-in bindings (README) fill it in; an app's
 /// binding will come through the app-facing API in a later cycle.
 struct BindingDescription {
@@ -34,6 +53,9 @@ struct BindingDescription {
     /// can be bound to it.
     bool hasToggle = false;
     std::string toggleLabel; ///< "Mute"
+    /// A color binding: color() and requestColor() hold its value; the
+    /// numeric fields above do not apply.
+    BindingKind kind = BindingKind::Value;
 
     bool operator==(const BindingDescription &) const = default;
 };
@@ -69,6 +91,15 @@ public:
     {
         (void)on;
     }
+    /// A color binding's value (BindingKind::Color).
+    virtual Hsv color() const
+    {
+        return {};
+    }
+    virtual void requestColor(const Hsv &color)
+    {
+        (void)color;
+    }
 
     /// Called after any change: value, label, availability, switch, description.
     std::size_t subscribe(Listener listener);
@@ -100,6 +131,8 @@ public:
     std::string label() const override;
     bool toggled() const override;
     void requestToggled(bool on) override;
+    Hsv color() const override;
+    void requestColor(const Hsv &color) override;
 
     void setDescription(BindingDescription description);
     void setAvailable(bool available);
@@ -107,6 +140,7 @@ public:
     /// A change from elsewhere (another app, a volume key).
     void setValue(double value);
     void setToggled(bool on);
+    void setColor(const Hsv &color);
 
     void setDeferred(bool deferred);
     /// Applies the requests that waited (deferred mode); returns how many.
@@ -125,6 +159,9 @@ private:
     bool m_deferred = false;
     bool m_hasPending = false;
     double m_pending = 0;
+    Hsv m_color;
+    bool m_hasPendingColor = false;
+    Hsv m_pendingColor;
     std::size_t m_requests = 0;
 };
 

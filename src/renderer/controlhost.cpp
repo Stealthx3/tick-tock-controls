@@ -126,7 +126,7 @@ void ControlHost::addBinding(QObject *binding)
         connect(binding, SIGNAL(changed()), this, SLOT(syncFromPie()));
     }
     connect(binding, &QObject::destroyed, this, [this, binding] {
-        if (m_dial) {
+        if (m_dial || m_color) {
             clearControl(); // it may be turning this one
         }
         m_bindings.removeAll(binding);
@@ -210,6 +210,11 @@ QPointF ControlHost::origin() const
 int ControlHost::tickCount() const
 {
     return m_ticks;
+}
+
+ColorWheelController *ControlHost::colorWheel() const
+{
+    return m_color;
 }
 
 PullController *ControlHost::pull() const
@@ -304,6 +309,10 @@ void ControlHost::clearControl()
         m_reel->deleteLater();
         m_reel = nullptr;
     }
+    if (m_color) {
+        m_color->deleteLater();
+        m_color = nullptr;
+    }
 }
 
 void ControlHost::syncFromPie()
@@ -363,8 +372,15 @@ void ControlHost::syncFromPie()
                         Q_EMIT ticked(type, d);
                     });
                 }
-                // PLACEHOLDER: the color wheel and hub pad come with milestone
-                // M5; until then ControlLayer shows their name and Back.
+                if (m_type == QLatin1String("color-wheel")) {
+                    m_color = new ColorWheelController(find(control.value(QStringLiteral("binding")).toString()), m_title, this);
+                    connect(m_color, &ColorWheelController::ticked, this, [this](int d) {
+                        ++m_ticks;
+                        Q_EMIT ticked(QStringLiteral("color-wheel"), d);
+                    });
+                }
+                // PLACEHOLDER: the hub pad comes with milestone M5; until then
+                // ControlLayer shows its name and Back.
             }
             qCDebug(lcControls) << "control opened" << m_type << m_title;
         }
@@ -377,6 +393,9 @@ void ControlHost::syncFromPie()
         }
         if (m_reel) {
             m_reel->model().setGeometry(c, hub, radius, zoom);
+        }
+        if (m_color) {
+            m_color->model().setGeometry(c, hub, radius, zoom);
         }
     }
     if (!levels.isEmpty()) {
@@ -433,7 +452,9 @@ void ControlHost::invokePie(const char *method)
 
 void ControlHost::pointerMoved(qreal x, qreal y)
 {
-    if (m_dial && m_pointerDown) {
+    if (m_color && m_pointerDown) {
+        m_color->model().move(pt(x, y));
+    } else if (m_dial && m_pointerDown) {
         m_dial->model().move(pt(x, y));
     } else if (m_reel && m_pointerDown) {
         m_reel->model().move(pt(x, y), m_reel->now());
@@ -461,7 +482,10 @@ void ControlHost::pointerMoved(qreal x, qreal y)
 
 void ControlHost::pointerPressed(qreal x, qreal y)
 {
-    if (m_dial) {
+    if (m_color) {
+        m_pointerDown = true;
+        m_color->model().press(pt(x, y));
+    } else if (m_dial) {
         m_pointerDown = true;
         m_dial->model().press(pt(x, y));
     } else if (m_reel) {
@@ -475,6 +499,14 @@ void ControlHost::pointerPressed(qreal x, qreal y)
 
 void ControlHost::pointerReleased(qreal x, qreal y)
 {
+    if (m_color) {
+        const bool wasDown = m_pointerDown;
+        m_pointerDown = false;
+        if (wasDown && m_color->model().release(pt(x, y)) == ticktock::controls::ColorWheelModel::Outcome::Back) {
+            back();
+        }
+        return;
+    }
     if (m_dial) {
         const bool wasDown = m_pointerDown;
         m_pointerDown = false;
@@ -535,7 +567,9 @@ void ControlHost::pointerReleased(qreal x, qreal y)
 
 void ControlHost::step(int delta)
 {
-    if (m_dial) {
+    if (m_color) {
+        m_color->model().step(delta);
+    } else if (m_dial) {
         m_dial->model().step(delta);
     } else if (m_reel) {
         m_reel->model().step(delta);
@@ -547,9 +581,9 @@ void ControlHost::step(int delta)
 
 void ControlHost::select()
 {
-    if (m_dial) {
-        // PLACEHOLDER (open point): Enter on the dial keeps the value and
-        // closes the pie, as a selection ends a control (rule 2.7).
+    if (m_dial || m_color) {
+        // PLACEHOLDER (open point): Enter on the dial or the color wheel keeps
+        // the value and closes the pie, as a selection ends a control (rule 2.7).
         invokePie("done");
     } else if (m_reel) {
         // The hub picks the name at the marker (rule 2.15).
@@ -598,7 +632,9 @@ void ControlHost::dismiss()
 
 void ControlHost::turn(qreal notches)
 {
-    if (m_dial) {
+    if (m_color) {
+        m_color->model().turn(notches);
+    } else if (m_dial) {
         m_dial->model().turn(notches);
     } else if (m_reel) {
         m_reel->model().turn(notches);
@@ -608,7 +644,9 @@ void ControlHost::turn(qreal notches)
 
 void ControlHost::twist(qreal degrees)
 {
-    if (m_dial) {
+    if (m_color) {
+        m_color->model().twist(degrees);
+    } else if (m_dial) {
         m_dial->model().twist(degrees);
     } else if (m_reel) {
         m_reel->model().twist(degrees);
@@ -618,7 +656,9 @@ void ControlHost::twist(qreal degrees)
 
 void ControlHost::jump(int delta)
 {
-    if (m_dial) {
+    if (m_color) {
+        m_color->model().jump(delta);
+    } else if (m_dial) {
         m_dial->model().jump(delta);
     } else if (m_reel) {
         m_reel->model().jump(delta);

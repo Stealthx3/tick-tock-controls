@@ -128,6 +128,30 @@ void MemoryBinding::setToggled(bool on)
     }
 }
 
+Hsv MemoryBinding::color() const
+{
+    return m_color;
+}
+
+void MemoryBinding::requestColor(const Hsv &color)
+{
+    ++m_requests;
+    if (m_deferred) {
+        m_pendingColor = color;
+        m_hasPendingColor = true;
+        return;
+    }
+    setColor(color);
+}
+
+void MemoryBinding::setColor(const Hsv &color)
+{
+    if (!(color == m_color)) {
+        m_color = color;
+        notifyChanged();
+    }
+}
+
 void MemoryBinding::setDeferred(bool deferred)
 {
     m_deferred = deferred;
@@ -135,12 +159,49 @@ void MemoryBinding::setDeferred(bool deferred)
 
 std::size_t MemoryBinding::deliver()
 {
-    if (!m_hasPending) {
-        return 0;
+    std::size_t n = 0;
+    if (m_hasPending) {
+        m_hasPending = false;
+        setValue(m_pending);
+        ++n;
     }
-    m_hasPending = false;
-    setValue(m_pending);
-    return 1;
+    if (m_hasPendingColor) {
+        m_hasPendingColor = false;
+        setColor(m_pendingColor);
+        ++n;
+    }
+    return n;
+}
+
+void toRgb(const Hsv &c, double &r, double &g, double &b)
+{
+    const double h = std::fmod(std::fmod(c.h, 360) + 360, 360) / 60;
+    const double s = std::clamp(c.s, 0.0, 1.0);
+    const double v = std::clamp(c.v, 0.0, 1.0);
+    const double chroma = v * s;
+    const double x = chroma * (1 - std::abs(std::fmod(h, 2) - 1));
+    double r1 = 0, g1 = 0, b1 = 0;
+    switch (int(h)) {
+    case 0: r1 = chroma; g1 = x; break;
+    case 1: r1 = x; g1 = chroma; break;
+    case 2: g1 = chroma; b1 = x; break;
+    case 3: g1 = x; b1 = chroma; break;
+    case 4: r1 = x; b1 = chroma; break;
+    default: r1 = chroma; b1 = x; break;
+    }
+    const double m = v - chroma;
+    r = r1 + m;
+    g = g1 + m;
+    b = b1 + m;
+}
+
+std::string colorCode(const Hsv &c)
+{
+    double r, g, b;
+    toRgb(c, r, g, b);
+    char buf[8];
+    std::snprintf(buf, sizeof buf, "#%02X%02X%02X", int(std::lround(r * 255)), int(std::lround(g * 255)), int(std::lround(b * 255)));
+    return buf;
 }
 
 std::string formatValue(const BindingDescription &d, double value)
