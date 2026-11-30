@@ -48,6 +48,16 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         target_link_libraries(controls_screenbrightness_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test tick_tock_controls_valuebinding)
         add_test(NAME tick-tock-controls.host.screen-brightness
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_screenbrightness_test>)
+
+        find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
+        add_executable(controls_accentcolor_test host/accentcolor_test.cpp
+            ${PROJECT_SOURCE_DIR}/src/host/bindings/accentcolor.cpp)
+        target_include_directories(controls_accentcolor_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
+        target_link_libraries(controls_accentcolor_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test KF6::ConfigCore tick_tock_controls_valuebinding)
+        add_test(NAME tick-tock-controls.host.accent-color
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_accentcolor_test>)
+        # plasma-apply-colorscheme, run by the last case, needs a display.
+        set_tests_properties(tick-tock-controls.host.accent-color PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
 endif()
 

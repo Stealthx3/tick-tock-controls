@@ -2,12 +2,12 @@
 
 Controls inside the pie for Tick-Tock, the pie-driven shell for KDE Plasma. Release 1, component 4.
 
-The seven control types (dial, detent dial, flip slices, color wheel, pull past the rim, reel, hub pad), the binding model, and the built-in bindings for output volume and screen brightness. Media bindings follow the video and music pies after release 1; the app-facing API is a later cycle.
+The seven control types (dial, detent dial, flip slices, color wheel, pull past the rim, reel, hub pad), the binding model, and the built-in bindings for output volume, screen brightness and the accent color (night light follows). Media bindings follow the video and music pies after release 1; the app-facing API is a later cycle.
 
 | | |
 |---|---|
 | Depends on | tick-tock-pie-engine, tick-tock-input. |
-| Builds on | PipeWire, PowerDevil's `org.kde.ScreenBrightness`; later MPRIS, D-Bus and an xdg-desktop-portal backend. |
+| Builds on | PipeWire, PowerDevil's `org.kde.ScreenBrightness`, KConfig and plasma-workspace's `plasma-apply-colorscheme`; later MPRIS, D-Bus and an xdg-desktop-portal backend. |
 | First prototype | The dial bound to output volume, turned with a wheel, a finger and a two-finger twist. |
 | Done when | One binding works unchanged with every release 1 input row, and each control matches its artbook plate. |
 | Check first | The haptic tick on haptic touchpads. |
@@ -17,7 +17,7 @@ The seven control types (dial, detent dial, flip slices, color wheel, pull past 
 
 - **Core** (`src/core`, C++ standard library): the binding model (`binding.h`), the endless dial and the detent dial (`dial.h`), the A to Z reel (`reel.h`), pull past the rim (`pull.h`), the color wheel (`colorwheel.h`) and the hub pad (`hubpad.h`): all seven control types.
 - **Renderer** (`src/renderer`, QML module `org.ticktock.controls`): `ControlHost`, which sits between the input layer and the pie engine and runs the control open in the pie's place; `MemoryBinding`; `ControlLayer` with placeholder views of the dial, the detent dial, the color wheel, the hub pad, the reel and a slice pulled past the rim.
-- **Host** (`src/host`, QML module `org.ticktock.controls.desktop`): the built-in bindings `OutputVolume` (PipeWire through WirePlumber) and `ScreenBrightness` (PowerDevil), and `tick-tock-controls-demo`.
+- **Host** (`src/host`, QML module `org.ticktock.controls.desktop`): the built-in bindings `OutputVolume` (PipeWire through WirePlumber) `ScreenBrightness` (PowerDevil) and `AccentColor` (kdeglobals), and `tick-tock-controls-demo`.
 - The binding model and the built-in bindings: `docs/bindings.md`. Status, open points and interface needs: `docs/status.md`.
 
 A host puts it together like this (the pie engine and input layer are used through their QObject interfaces, with no link):
