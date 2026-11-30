@@ -6,5 +6,7 @@
 # to output volume") and the end-to-end test's app. Needs the pie engine's and
 # the input layer's QML modules at run time (QML_IMPORT_PATH). Not installed.
 add_executable(tick-tock-controls-demo main.cpp)
-qt_add_resources(tick-tock-controls-demo demo PREFIX "/demo" FILES Demo.qml demo-menu.json)
+# The versioned command: some distributions (Ubuntu with Plasma 6.6) do not
+# define the versionless qt_add_resources.
+qt6_add_resources(tick-tock-controls-demo demo PREFIX "/demo" FILES Demo.qml demo-menu.json)
 target_link_libraries(tick-tock-controls-demo PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)
