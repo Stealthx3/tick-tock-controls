@@ -42,9 +42,9 @@ In the other projects (pull requests, reviewed by tick-tock-shell as shared-inte
 - **tick-tock-pie-engine, menu format version 2**: items gain `control` (type, binding, args) and `checked`. Control slices and long levels open in the pie's place as levels of their own (forms `Control` and `Reel`), reset held input and take no engine input; Back restores the pie; flip slices are switches; pull past the rim stays dimmed until it is built. Version 1 documents read unchanged.
 - **tick-tock-input, matrix format version 2**: `when: control`; the `rotate` event; the `turn`, `twist` and `jump` intents; bindings for the wheel, two-finger scroll and twist, Up and Down, Page Up and Page Down on an open control. `PieInputArea` passes twists from touchpad gestures and two touch points. The fake-input driver gains `scroll` and touch commands.
 
-## Milestone M5: pull past the rim (in review)
+## Milestone M5: pull past the rim (merged 2026-11-30)
 
-Branch `m5-pull` here, with tick-tock-pie-engine branch `pull-past-the-rim` (merge that first). Rule 2.14: a destructive slice is pulled past the rim to a notch; let go there and its action runs, let go early and it springs back and nothing happens.
+Merged as tick-tock-controls#4, with tick-tock-pie-engine#6. Rule 2.14: a destructive slice is pulled past the rim to a notch; let go there and its action runs, let go early and it springs back and nothing happens.
 
 - **The engine** (pull request): with `ControlHost` present a pull slice is no longer dimmed. A click, a stroke that ends on it, Enter or its shortcut only aims it (case study p. 27, interpretation); its action runs only through the new `confirmPull(index)`. The new `held` property tells the host a press or the summon's own press is down. The menu format does not change.
 - **The core** (`src/core/pull.h`, `PullModel`): the pull is measured along the slice's direction from where it was grabbed (the rim, if grabbed inside it), so sideways drift does not count. It locks at the notch with one click, holds still while locked, and unlocks when dragged back 25 px past the notch (motion studies). Pulses come every 120 ms at the rim, quickening to every 24 ms near the notch, and grow stronger with the pull. The notch distance and the give scale with pie zoom.
@@ -54,7 +54,7 @@ Branch `m5-pull` here, with tick-tock-pie-engine branch `pull-past-the-rim` (mer
 
 ## Milestone M5: the detent dial (in review)
 
-Branch `m5-detent`, built on `m5-pull`. Rule 2.11 and plate p. 40: stepped values such as a timer, a brush size or a zoom level.
+Branch `m5-detent`. Rule 2.11 and plate p. 40: stepped values such as a timer, a brush size or a zoom level.
 
 - **The core**: `DialModel` in detent mode (`DialMetrics::detent`).
   - A full turn spans the range, like a kitchen timer's face: 0 at 12 o'clock, one detent per step (360° divided by the number of steps), an arc filling to the value.
@@ -117,7 +117,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 
 ## Interface needs
 
-- **tick-tock-pie-engine**: pull past the rim (`confirmPull`, `held`; pull slices aimable with a control host). Pull request on branch `pull-past-the-rim`. Menu format version 2 is merged (tick-tock-pie-engine#5).
+- **tick-tock-pie-engine**: nothing open. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
 - **tick-tock-input** (later): an analog trigger intent, for the gamepad's pull past the rim (open point 22). Matrix format version 2 is merged (tick-tock-input#3).
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
 - **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics.
