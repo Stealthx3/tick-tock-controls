@@ -44,6 +44,17 @@ Item {
                 motionScale: root.motionScale
             }
         }
+        // A slice pulled past the rim (rule 2.14): over the pie, which stays.
+        Repeater {
+            model: root.host.pull ? [root.host.pull] : []
+            delegate: PullView {
+                required property var modelData
+                width: root.width
+                height: root.height
+                pull: modelData
+                motionScale: root.motionScale
+            }
+        }
         // A control type that is not built yet (milestone M5): its name and Back.
         Rectangle {
             readonly property var lv: root.host.pie && root.host.pie.levels.length > 0 ? root.host.pie.levels[root.host.pie.levels.length - 1] : null

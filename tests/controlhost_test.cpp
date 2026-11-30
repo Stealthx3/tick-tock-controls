@@ -27,7 +27,8 @@ const char *menu = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"qu
     {"id":"c4","label":"Cam","action":{"type":"call"}},{"id":"c5","label":"Dana","action":{"type":"call"}},
     {"id":"c6","label":"Eli","action":{"type":"call"}},{"id":"c7","label":"Farah","action":{"type":"call"}},
     {"id":"c8","label":"Kim","action":{"type":"call"}},{"id":"c9","label":"Mona","action":{"type":"call"}}]},
-  {"id":"timer","label":"Timer","control":{"type":"detent-dial","binding":"timer"}}
+  {"id":"timer","label":"Timer","control":{"type":"detent-dial","binding":"timer"}},
+  {"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}}
 ]}})";
 
 QVariantMap newest(QObject *pie)
@@ -43,6 +44,14 @@ QPointF sliceCentre(QObject *pie, int index)
     const double a = (s.value(QStringLiteral("center")).toDouble() - 90) * M_PI / 180;
     const double r = (lv.value(QStringLiteral("innerRadius")).toDouble() + lv.value(QStringLiteral("radius")).toDouble()) / 2;
     return {lv.value(QStringLiteral("x")).toDouble() + r * std::cos(a), lv.value(QStringLiteral("y")).toDouble() + r * std::sin(a)};
+}
+/// The point `d` from the newest level's centre along slice `index`'s direction.
+QPointF alongSlice(QObject *pie, int index, double d)
+{
+    const QVariantMap lv = newest(pie);
+    const QVariantMap s = lv.value(QStringLiteral("slices")).toList().at(index).toMap();
+    const double a = (s.value(QStringLiteral("center")).toDouble() - 90) * M_PI / 180;
+    return {lv.value(QStringLiteral("x")).toDouble() + d * std::cos(a), lv.value(QStringLiteral("y")).toDouble() + d * std::sin(a)};
 }
 } // namespace
 
@@ -80,6 +89,25 @@ class ControlHostTest : public QObject
     QObject *reel() const
     {
         return host->property("reel").value<QObject *>();
+    }
+    QObject *pull() const
+    {
+        return host->property("pull").value<QObject *>();
+    }
+    double rim() const
+    {
+        return newest(pie).value(QStringLiteral("radius")).toDouble();
+    }
+    /// Press on the Delete slice and drag outward to `to` past the rim, in steps.
+    void pullTo(double to, double from = 0)
+    {
+        const QPointF start = from > 0 ? alongSlice(pie, 5, from) : sliceCentre(pie, 5);
+        call("pointerMoved", start);
+        call("pointerPressed", start);
+        for (double d = rim() - 10; d <= rim() + to; d += 8) {
+            call("pointerMoved", alongSlice(pie, 5, d));
+        }
+        call("pointerMoved", alongSlice(pie, 5, rim() + to));
     }
 
 private Q_SLOTS:
@@ -245,6 +273,79 @@ private Q_SLOTS:
         QVERIFY(!dial() && !reel());
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!host->property("controlActive").toBool());
+    }
+
+    void pullOnlyAimsOnAClick()
+    {
+        // Rule 2.14: a click, Enter or a stroke never runs a pull slice.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        click(sliceCentre(pie, 5));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 5);
+        QMetaObject::invokeMethod(host, "select");
+        QVERIFY(pie->property("open").toBool());
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(!pull());
+    }
+
+    void pullPastTheNotchConfirms()
+    {
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QSignalSpy ticked(host, SIGNAL(ticked(QString, int)));
+        pullTo(40);
+        QVERIFY(pull());
+        QVERIFY(pull()->property("held").toBool());
+        QVERIFY(!pull()->property("locked").toBool());
+        QCOMPARE(pull()->property("label").toString(), QStringLiteral("Delete"));
+        QVERIFY(std::abs(pull()->property("progress").toDouble() - 40.0 / 72) < 1e-6);
+        for (double d = 48; d <= 80; d += 8) {
+            call("pointerMoved", alongSlice(pie, 5, rim() + d));
+        }
+        QVERIFY(pull()->property("locked").toBool());
+        QCOMPARE(ticked.count(), 1); // the one strong click
+        QCOMPARE(ticked.first().at(0).toString(), QStringLiteral("pull"));
+        call("pointerReleased", alongSlice(pie, 5, rim() + 80));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
+        QVERIFY(!pie->property("open").toBool());
+        QVERIFY(!pull());
+    }
+
+    void pullReleasedEarlySpringsBack()
+    {
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        pullTo(60);
+        // Dragged sideways over another slice and let go there: still only a cancel.
+        const QPointF elsewhere = alongSlice(pie, 0, rim() + 60);
+        call("pointerReleased", elsewhere);
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+        QCOMPARE(pie->property("aimedIndex").toInt(), 5);
+        QVERIFY(pull());
+        QVERIFY(!pull()->property("held").toBool()); // drawn while it springs back
+        QTRY_VERIFY(!pull());
+    }
+
+    void pullDraggedBackOutUnlocks()
+    {
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        pullTo(90);
+        QVERIFY(pull()->property("locked").toBool());
+        call("pointerMoved", alongSlice(pie, 5, rim() + 72 - 30));
+        QVERIFY(!pull()->property("locked").toBool());
+        call("pointerReleased", alongSlice(pie, 5, rim() + 72 - 30));
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+    }
+
+    void pullFromAStrokeOutOfTheHub()
+    {
+        // A press in the hub carried out across the rim grabs the slice at the rim.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        pullTo(90, 10);
+        QVERIFY(pull() && pull()->property("locked").toBool());
+        QCOMPARE(pull()->property("grab").toDouble(), rim());
+        call("pointerReleased", alongSlice(pie, 5, rim() + 90));
+        QCOMPARE(activated.count(), 1);
     }
 
     void pieInputPassesThrough()
