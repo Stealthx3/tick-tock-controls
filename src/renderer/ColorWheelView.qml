@@ -12,6 +12,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: view
@@ -23,7 +24,7 @@ Item {
     readonly property real cy: wheel.center.y
     readonly property real r: wheel.radius
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 
     // The ring: hue by direction. ConicalGradient runs counter-clockwise from
     // its start angle (3 o'clock is 0), so 90 starts at 12 and a stop for hue
@@ -33,7 +34,7 @@ Item {
         opacity: view.wheel.available ? 1 : 0.35
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            strokeColor: palette.mid
+            strokeColor: themePalette.mid
             strokeWidth: 1
             fillGradient: ConicalGradient {
                 centerX: view.cx; centerY: view.cy
@@ -83,10 +84,10 @@ Item {
         height: width
         radius: width / 2
         color: view.wheel.color
-        border.color: palette.window
+        border.color: themePalette.window
         border.width: 3
         visible: view.wheel.available
-        Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: palette.shadow; border.width: 1 }
+        Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
     }
 
     // The hub: the chosen color and its code.
@@ -96,9 +97,9 @@ Item {
         width: view.wheel.hubRadius * 2
         height: width
         radius: width / 2
-        color: view.wheel.available ? view.wheel.color : palette.window
+        color: view.wheel.available ? view.wheel.color : themePalette.window
         Behavior on color { enabled: view.motionScale > 0; ColorAnimation { duration: 50 * view.motionScale } }
-        border.color: palette.mid
+        border.color: themePalette.mid
         border.width: 2
         Column {
             anchors.centerIn: parent
@@ -110,14 +111,14 @@ Item {
                 text: view.wheel.available ? view.wheel.code : "—"
                 font.bold: true
                 font.pixelSize: Math.max(10, view.wheel.hubRadius * 0.3)
-                color: view.wheel.available ? parent.ink : palette.windowText
+                color: view.wheel.available ? parent.ink : themePalette.windowText
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: view.wheel.label !== "" ? view.wheel.label : view.wheel.title
                 font.pixelSize: Math.max(9, view.wheel.hubRadius * 0.2)
-                color: view.wheel.available ? parent.ink : palette.placeholderText
+                color: view.wheel.available ? parent.ink : themePalette.placeholderText
                 elide: Text.ElideRight
             }
         }
@@ -134,8 +135,8 @@ Item {
         width: view.wheel.backRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: palette.windowText }
+        color: themePalette.window
+        border.color: themePalette.highlight
+        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
     }
 }

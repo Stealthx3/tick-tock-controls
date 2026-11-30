@@ -13,7 +13,9 @@ target_link_libraries(tick_tock_controls_valuebinding PUBLIC Qt6::Core Qt6::Gui 
 # Renderer layer: QML module org.ticktock.controls. Depends on Qt and the core,
 # never on Plasma. The pie engine and the input layer are used through their
 # QObject interfaces, so there is no link to them.
-ecm_add_qml_module(TickTockControlsQml URI "org.ticktock.controls" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
+# The views draw in the active theme's colors (ThemePalette, tick-tock-themes).
+ecm_add_qml_module(TickTockControlsQml URI "org.ticktock.controls" VERSION 0.1 GENERATE_PLUGIN_SOURCE
+    DEPENDENCIES "QtQuick" "org.ticktock.themes")
 target_sources(TickTockControlsQml PRIVATE
     moduleinfo.cpp moduleinfo.h
     memorybinding.cpp memorybinding.h

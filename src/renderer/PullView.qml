@@ -13,6 +13,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: view
@@ -37,15 +38,15 @@ Item {
     function px(angle, r) { return cx + r * Math.sin(angle * Math.PI / 180) }
     function py(angle, r) { return cy - r * Math.cos(angle * Math.PI / 180) }
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 
     // The stretched slice: from its inner edge out to where it is pulled.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            fillColor: Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.35 + 0.5 * view.pull.progress)
-            strokeColor: palette.highlight
+            fillColor: Qt.rgba(themePalette.highlight.r, themePalette.highlight.g, themePalette.highlight.b, 0.35 + 0.5 * view.pull.progress)
+            strokeColor: themePalette.highlight
             strokeWidth: 1
             PathAngleArc {
                 centerX: view.cx; centerY: view.cy
@@ -72,7 +73,7 @@ Item {
         property real flash: 0
         ShapePath {
             fillColor: "transparent"
-            strokeColor: view.pull.locked ? palette.highlight : palette.text
+            strokeColor: view.pull.locked ? themePalette.highlight : themePalette.text
             strokeWidth: 3 + 4 * notch.flash
             capStyle: ShapePath.RoundCap
             PathAngleArc {
@@ -94,7 +95,7 @@ Item {
         x: view.px(view.pull.angle, view.outer + 18) - width / 2
         y: view.py(view.pull.angle, view.outer + 18) - height / 2
         text: view.pull.label
-        color: palette.text
+        color: themePalette.text
         font.bold: view.pull.locked
         opacity: view.pull.held ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 360 * view.motionScale } }

@@ -13,6 +13,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: view
@@ -20,7 +21,7 @@ Item {
     required property DialController dial
     property real motionScale: 1
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 
     // The disc and its tick marks, turning with the value.
     Item {
@@ -35,8 +36,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: palette.button
-            border.color: palette.mid
+            color: themePalette.button
+            border.color: themePalette.mid
             border.width: 1
         }
         Repeater {
@@ -45,7 +46,7 @@ Item {
                 required property int index
                 width: index % 5 === 0 ? 3 : 1.5
                 height: index % 5 === 0 ? 14 : 8
-                color: palette.mid
+                color: themePalette.mid
                 x: disc.width / 2 - width / 2
                 y: 4
                 transform: Rotation { origin.x: width / 2; origin.y: disc.height / 2 - 4; angle: index * 6 }
@@ -61,8 +62,8 @@ Item {
         width: view.dial.hubRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
+        color: themePalette.window
+        border.color: themePalette.highlight
         border.width: 2
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -74,7 +75,7 @@ Item {
                 text: view.dial.valueText
                 font.bold: true
                 font.pixelSize: Math.max(11, view.dial.hubRadius * 0.38)
-                color: palette.windowText
+                color: themePalette.windowText
                 elide: Text.ElideRight
             }
             Text {
@@ -82,7 +83,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: view.dial.label
                 font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
-                color: palette.placeholderText
+                color: themePalette.placeholderText
                 elide: Text.ElideRight
             }
         }
@@ -93,14 +94,14 @@ Item {
         width: view.dial.barRight - view.dial.barLeft
         height: 4
         radius: 2
-        color: palette.highlight
+        color: themePalette.highlight
         opacity: view.dial.available ? 1 : 0.35
         Rectangle { // its handle
             width: 12; height: 12; radius: 6
             x: view.dial.fraction * parent.width - width / 2
             y: parent.height / 2 - height / 2
-            color: palette.window
-            border.color: palette.highlight
+            color: themePalette.window
+            border.color: themePalette.highlight
             border.width: 2
         }
     }
@@ -113,8 +114,8 @@ Item {
         width: view.dial.muteRadius * 2
         height: width
         radius: width / 2
-        color: view.dial.muted ? palette.highlight : palette.window
-        border.color: palette.mid
+        color: view.dial.muted ? themePalette.highlight : themePalette.window
+        border.color: themePalette.mid
         Text {
             anchors.centerIn: parent
             text: view.dial.muted ? "🔇" : "🔈"
@@ -134,8 +135,8 @@ Item {
         width: view.dial.backRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: palette.windowText }
+        color: themePalette.window
+        border.color: themePalette.highlight
+        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
     }
 }

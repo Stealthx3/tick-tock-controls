@@ -8,6 +8,7 @@
 // palette only; tick-tock-themes owns the look.
 
 import QtQuick
+import org.ticktock.themes
 
 Item {
     id: view
@@ -15,7 +16,7 @@ Item {
     required property ReelController reel
     property real motionScale: 1
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
     readonly property real nameRadius: reel.radius - 24
@@ -26,8 +27,8 @@ Item {
         width: view.reel.radius * 2
         height: width
         radius: width / 2
-        color: palette.button
-        border.color: palette.mid
+        color: themePalette.button
+        border.color: themePalette.mid
     }
 
     // The marker band at its fixed place.
@@ -39,7 +40,7 @@ Item {
         x: view.reel.center.x + view.nameRadius * Math.cos(a) - width / 2
         y: view.reel.center.y + view.nameRadius * Math.sin(a) - height / 2
         rotation: view.reel.markerAngle - 90
-        color: palette.highlight
+        color: themePalette.highlight
         opacity: 0.85
     }
 
@@ -58,7 +59,7 @@ Item {
             text: modelData.label
             opacity: modelData.enabled ? 1 : 0.35
             font.bold: modelData.atMarker
-            color: modelData.atMarker ? palette.highlightedText : palette.buttonText
+            color: modelData.atMarker ? themePalette.highlightedText : themePalette.buttonText
         }
     }
 
@@ -72,7 +73,7 @@ Item {
             text: modelData.letter
             opacity: modelData.present ? 1 : 0.3
             font.pixelSize: 11
-            color: palette.buttonText
+            color: themePalette.buttonText
         }
     }
 
@@ -83,8 +84,8 @@ Item {
         width: view.reel.hubRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
+        color: themePalette.window
+        border.color: themePalette.highlight
         border.width: 2
         Column {
             anchors.centerIn: parent
@@ -95,7 +96,7 @@ Item {
                 elide: Text.ElideRight
                 text: view.reel.markerLabel
                 font.bold: true
-                color: palette.windowText
+                color: themePalette.windowText
                 opacity: view.reel.markerEnabled ? 1 : 0.4
             }
             Text {
@@ -103,7 +104,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: view.reel.count
                 font.pixelSize: 10
-                color: palette.placeholderText
+                color: themePalette.placeholderText
             }
         }
     }
@@ -115,8 +116,8 @@ Item {
         width: view.reel.backRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: palette.windowText }
+        color: themePalette.window
+        border.color: themePalette.highlight
+        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
     }
 }

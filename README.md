@@ -6,7 +6,7 @@ The seven control types (dial, detent dial, flip slices, color wheel, pull past 
 
 | | |
 |---|---|
-| Depends on | tick-tock-pie-engine, tick-tock-input. |
+| Depends on | tick-tock-pie-engine, tick-tock-input, tick-tock-themes (the views' colors). |
 | Builds on | PipeWire, PowerDevil's `org.kde.ScreenBrightness`, KWin's `org.kde.KWin.NightLight`, KConfig and plasma-workspace's `plasma-apply-colorscheme`; later MPRIS, D-Bus and an xdg-desktop-portal backend. |
 | First prototype | The dial bound to output volume, turned with a wheel, a finger and a two-finger twist. |
 | Done when | One binding works unchanged with every release 1 input row, and each control matches its artbook plate. |

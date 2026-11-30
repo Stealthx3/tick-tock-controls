@@ -33,7 +33,7 @@ What this project adds:
 - **Flip slices** (rule 2.12): the engine shows and flips them (pie-engine pull request); `ControlHost` keeps each in step with its bound value both ways; a click or key flips and stays open, a stroke flips and closes (rule 2.26); the hub counts what is on.
 - **The A to Z reel** (`src/core/reel.h`, rules 2.15 and 2.21): every level of more than eight items, down to the third, opens as a reel in the pie's place instead of the engine's list. Names sorted A to Z spin along the rim past a marker; letters on the inner ring jump; the wheel, keys, twist and a flick with decaying momentum spin it; the hub or Enter picks at the marker; Back restores the previous pie.
 - **`ControlHost`** (renderer): sits between the input layer and the pie, passes intents to the pie or to the control open in its place (each control runs its own input until a selection or Back, rule 2.7), and makes long levels and control slices possible by setting the engine's `controlsAvailable`. A host without it keeps version 1 behaviour.
-- **Placeholder views** (`ControlLayer`, `DialView`, `ReelView`): system palette only; the look belongs to tick-tock-themes.
+- **Placeholder views** (`ControlLayer`, `DialView`, `ReelView`): system palette only (since 2026-11-30 the active theme's colors through `ThemePalette`); the look belongs to tick-tock-themes.
 - **`tick-tock-controls-demo`** (host): the case study's prototype, the dial bound to output volume, with brightness, flips and a long menu.
 - **Tests**: the binding model and the dial (`core.dial`, including one binding turned the same by every input), the reel (`core.reel`), `ControlHost` with the real engine (`renderer.controlhost`), the brightness binding against a stand-in PowerDevil (`host.screen-brightness`) and the end-to-end exit check (`e2e.dial-volume`).
 
@@ -202,7 +202,7 @@ tick-tock-input#8 (merged) adds three intents for open controls. `PieInputArea` 
   - The Arch integration build with tick-tock-input and the engine at their main: 18 of 18, including the input layer's tests and `e2e.dial-volume`.
   - Ubuntu (Plasma 6.6.7): 10 of 10, and 18 of 18 in its integration build.
 
-## `ControlHost.pullAimed` for matrix format version 4 (in review)
+## `ControlHost.pullAimed` for matrix format version 4 (merged 2026-11-30)
 
 tick-tock-input#11 (matrix format version 4) has `PieInputArea` read `pullAimed` by name for its `when: pull-slice` bindings. On an open pie the release 2 draft's right trigger then pulls an aimed pull slice instead of zooming (open point 22).
 
@@ -214,10 +214,18 @@ tick-tock-input#11 (matrix format version 4) has `PieInputArea` read `pullAimed`
   - Arch: 12 of 12.
   - Arch integration build with tick-tock-input#11's branch: 18 of 18, the trigger case included.
 
+## Views draw in the active theme's colors (in review)
+
+On real hardware the maintainer saw blue highlights where Ember's amber belongs: the views drew in the desktop's `SystemPalette`. tick-tock-themes#7 adds `ThemePalette`, which has the same properties filled from the active theme.
+
+- **The seven placeholder views** (`ColorWheelView`, `ControlLayer`, `DetentDialView`, `DialView`, `HubPadView`, `PullView`, `ReelView`) import `org.ticktock.themes` and use `ThemePalette { id: themePalette }` in place of `SystemPalette { id: palette }`, with every `palette.<role>` read as `themePalette.<role>` (an outer `id: palette` is shadowed by Qt 6's `Item.palette` inside nested components). Nothing else changes; the controls' real look still comes from tick-tock-themes.
+- **The module** `org.ticktock.controls` now depends on `org.ticktock.themes`, a run-time dependency only: there is no link.
+- **The `renderer.controlhost` test** finds the themes module in the same build or at `TICKTOCK_THEMES_QML_DIR` (new). In the integration build, themes is added after this project, so the dependency is added once the whole build is configured.
+
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
-- **Matrix format version 3 is wired** (merged), and `pullAimed` for version 4 is in review, so a trigger can pull on an open pie (tick-tock-input#11).
+- **Matrix format version 3 is wired** and `pullAimed` for version 4 is merged, so a trigger can pull on an open pie (tick-tock-input#11).
 - **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11), the night light binding (#12), the WirePlumber init fix (#13) and the edition 5.13 layouts (#14) are merged.
 - **With hardware:** the checks under "Needs real hardware".
 
@@ -292,7 +300,8 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 ## Interface needs
 
 - **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
-- **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. Version 4 (tick-tock-input#11) reads `ControlHost.pullAimed` by name; this project provides it (in review).
+- **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. Version 4 (tick-tock-input#11) reads `ControlHost.pullAimed` by name; this project provides it (merged).
+- **tick-tock-themes**: `ThemePalette` (tick-tock-themes#7) is used by every view here. A standalone build of this project's renderer test needs the themes module beside the engine's or at `TICKTOCK_THEMES_QML_DIR`.
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
 - **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics.
 - **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.
