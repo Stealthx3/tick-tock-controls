@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The color wheel (rule 2.13; plate p. 42): hue around the ring, softer tints
+// toward the hub, the chosen color and its code in the hub. It opens in the
+// pie's place (rule 2.7) and is bound to a color binding (BindingKind::Color).
+//
+// A pointer, pen or finger anywhere outside the hub sets the color absolutely:
+// its direction is the hue (red at 12 o'clock, clockwise: PLACEHOLDER) and its
+// distance from the hub the saturation, full at the rim and beyond (the
+// targets reach the screen edge, rule 1.12). The wheel, keys and a twist turn
+// the hue. The color's brightness (HSV value) is kept. Back orbits as on the
+// dial.
+
+#pragma once
+
+#include "binding.h"
+#include "geometry.h"
+
+#include <functional>
+#include <optional>
+#include <string>
+
+namespace ticktock::controls
+{
+
+struct ColorWheelMetrics {
+    double hueStep = 5; ///< GUESS: one wheel notch, key or tick turns the hue this far.
+    double huePage = 30; ///< GUESS: Page Up and Page Down.
+    double backAngle = 225; ///< As on the dial (decision log, open).
+    double backOrbit = 26; ///< PLACEHOLDER.
+    double backRadius = 16; ///< PLACEHOLDER.
+};
+
+class ColorWheelModel
+{
+public:
+    enum class Part { None, Hub, Ring, Back };
+    enum class Outcome { None, Back };
+
+    explicit ColorWheelModel(Binding &binding, ColorWheelMetrics metrics = {});
+    ~ColorWheelModel();
+    ColorWheelModel(const ColorWheelModel &) = delete;
+    ColorWheelModel &operator=(const ColorWheelModel &) = delete;
+
+    void setGeometry(Point center, double hubRadius, double radius, double zoom);
+    Point center() const
+    {
+        return m_center;
+    }
+    double hubRadius() const
+    {
+        return m_hubRadius;
+    }
+    double radius() const
+    {
+        return m_radius;
+    }
+
+    /// The color being set: the last request until the source confirms it.
+    Hsv color() const;
+    std::string code() const
+    {
+        return colorCode(color());
+    }
+    /// Where the knob sits: the hue's direction, the saturation's distance.
+    Point knob() const;
+    Point backCenter() const;
+    double backRadius() const;
+    Part partAt(Point p) const;
+
+    // Inputs. Each returns the hue steps crossed.
+    int turn(double notches); ///< The scroll wheel: one hue step per notch.
+    int twist(double degrees); ///< The hue turns with the fingers.
+    int step(int steps); ///< Keys, D-pad.
+    int jump(int pages); ///< Page Up and Page Down.
+    void press(Point p);
+    int move(Point p);
+    Outcome release(Point p);
+    Part pressedPart() const
+    {
+        return m_pressed;
+    }
+
+    /// One call per hue step crossed (+1 clockwise, -1 back): the tick.
+    std::function<void(int direction)> ticked;
+    std::function<void()> changed;
+
+private:
+    /// `hueTurned`: how far the hue turned, in its direction, for the ticks
+    /// (the short way round when not given, as a pointer jumps).
+    int setColor(Hsv next, std::optional<double> hueTurned = std::nullopt);
+    int setFromPoint(Point p);
+    void notify();
+
+    Binding &m_binding;
+    ColorWheelMetrics m_metrics;
+    std::size_t m_subscription = 0;
+    Point m_center;
+    double m_hubRadius = 48;
+    double m_radius = 150;
+    double m_zoom = 1;
+    std::optional<Hsv> m_target;
+    double m_hueTurned = 0; ///< Hue turned in total, unwrapped, for ticks.
+    double m_notches = 0;
+    Part m_pressed = Part::None;
+};
+
+} // namespace ticktock::controls

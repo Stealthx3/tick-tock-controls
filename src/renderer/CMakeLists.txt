@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# A helper base for bindings written in C++, on Qt Core and the core. Static,
+# A helper base for bindings written in C++, on Qt Core, Qt Gui (QColor, for
+# color bindings) and the core. Static,
 # so the renderer and the host layer each link their own copy: ControlHost
 # reads bindings by name (docs/bindings.md), never by type.
 add_library(tick_tock_controls_valuebinding STATIC valuebinding.cpp valuebinding.h)
 set_target_properties(tick_tock_controls_valuebinding PROPERTIES POSITION_INDEPENDENT_CODE ON AUTOMOC ON)
 target_include_directories(tick_tock_controls_valuebinding PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>")
-target_link_libraries(tick_tock_controls_valuebinding PUBLIC Qt6::Core TickTock::ControlsCore)
+target_link_libraries(tick_tock_controls_valuebinding PUBLIC Qt6::Core Qt6::Gui TickTock::ControlsCore)
 
 # Renderer layer: QML module org.ticktock.controls. Depends on Qt and the core,
 # never on Plasma. The pie engine and the input layer are used through their
@@ -20,8 +21,9 @@ target_sources(TickTockControlsQml PRIVATE
     dialcontroller.cpp dialcontroller.h
     reelcontroller.cpp reelcontroller.h
     pullcontroller.cpp pullcontroller.h
+    colorwheelcontroller.cpp colorwheelcontroller.h
     controlhost.cpp controlhost.h
 )
-ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml DialView.qml ReelView.qml PullView.qml DetentDialView.qml)
+ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml DialView.qml ReelView.qml PullView.qml DetentDialView.qml ColorWheelView.qml)
 target_link_libraries(TickTockControlsQml PRIVATE Qt6::Qml Qt6::Quick TickTock::ControlsCore tick_tock_controls_valuebinding)
 ecm_finalize_qml_module(TickTockControlsQml DESTINATION ${KDE_INSTALL_QMLDIR})

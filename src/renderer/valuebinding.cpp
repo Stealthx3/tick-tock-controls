@@ -3,6 +3,9 @@
 
 #include "valuebinding.h"
 
+#include <algorithm>
+#include <cmath>
+
 using ticktock::controls::BindingDescription;
 
 ValueBinding::ValueBinding(QObject *parent)
@@ -126,6 +129,66 @@ void ValueBinding::setCurrentToggled(bool on)
         m_toggled = on;
         publish();
     }
+}
+
+ticktock::controls::Hsv ValueBinding::color() const
+{
+    return m_color;
+}
+
+void ValueBinding::requestColor(const ticktock::controls::Hsv &color)
+{
+    if (m_available) {
+        doRequestColor(color);
+    }
+}
+
+void ValueBinding::doRequestColor(const ticktock::controls::Hsv &color)
+{
+    (void)color;
+}
+
+void ValueBinding::setCurrentColor(const ticktock::controls::Hsv &color)
+{
+    if (!(color == m_color)) {
+        m_color = color;
+        publish();
+    }
+}
+
+QString ValueBinding::kindName() const
+{
+    return m_description.kind == ticktock::controls::BindingKind::Color ? QStringLiteral("color") : QStringLiteral("value");
+}
+
+void ValueBinding::setKindName(const QString &kind)
+{
+    const auto k = kind == QLatin1String("color") ? ticktock::controls::BindingKind::Color : ticktock::controls::BindingKind::Value;
+    if (k != m_description.kind) {
+        m_description.kind = k;
+        publish();
+    }
+}
+
+QColor ValueBinding::qcolor() const
+{
+    return toQColor(m_color);
+}
+
+QColor ValueBinding::toQColor(const ticktock::controls::Hsv &c)
+{
+    double h = std::fmod(c.h, 360);
+    if (h < 0) {
+        h += 360;
+    }
+    return QColor::fromHsvF(float(h / 360), float(std::clamp(c.s, 0.0, 1.0)), float(std::clamp(c.v, 0.0, 1.0)));
+}
+
+ticktock::controls::Hsv ValueBinding::fromQColor(const QColor &color)
+{
+    float h = 0, s = 0, v = 0;
+    color.toHsv().getHsvF(&h, &s, &v);
+    return {h < 0 ? 0.0 : double(h) * 360, double(s), double(v)}; // a grey has no hue (-1)
 }
 
 void ValueBinding::publish()

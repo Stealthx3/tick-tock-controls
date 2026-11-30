@@ -27,6 +27,7 @@
 #include <QQmlListProperty>
 #include <qqmlregistration.h>
 
+#include "colorwheelcontroller.h"
 #include "dialcontroller.h"
 #include "objectbinding.h"
 #include "pullcontroller.h"
@@ -60,6 +61,7 @@ class ControlHost : public QObject
     Q_PROPERTY(QString activeTitle READ activeTitle NOTIFY changed)
     Q_PROPERTY(DialController *dial READ dial NOTIFY changed)
     Q_PROPERTY(ReelController *reel READ reel NOTIFY changed)
+    Q_PROPERTY(ColorWheelController *colorWheel READ colorWheel NOTIFY changed)
     /// A pull slice being pulled past the rim, or springing back (rule 2.14).
     /// Unlike the other controls it is not in the pie's place: the pie stays.
     Q_PROPERTY(PullController *pull READ pull NOTIFY changed)
@@ -87,6 +89,7 @@ public:
     QString activeTitle() const;
     DialController *dial() const;
     ReelController *reel() const;
+    ColorWheelController *colorWheel() const;
     PullController *pull() const;
     QPointF origin() const;
     int tickCount() const;
@@ -145,6 +148,7 @@ private:
     QString m_title;
     QPointer<DialController> m_dial;
     QPointer<ReelController> m_reel;
+    QPointer<ColorWheelController> m_color;
     QPointer<PullController> m_pull; ///< Held, or springing back.
     bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.
     QPointF m_origin;

@@ -52,9 +52,9 @@ Merged as tick-tock-controls#4, with tick-tock-pie-engine#6. Rule 2.14: a destru
 - **`PullView`** (placeholder look, in `ControlLayer`): the slice stretched out to the pointer, the notch, a spring back (360 ms), a snap past the notch that settles (280 ms) with a flash, and a tremble with each pulse.
 - **Tests**: `core.pull` (grab, stretch, lock, give, pulses, zoom, screen edge) and five cases in `renderer.controlhost` with the real engine (a click only aims; a pull past the notch runs the action and closes the pie; an early release over another slice only cancels; dragged back out unlocks; a stroke out of the hub grabs at the rim). Results: the integration build passes on Plasma 6.8.3 on Arch (13 of the controls and engine tests, the M3 end-to-end test included) and on Plasma 6.6.7 on Ubuntu (27 of 27).
 
-## Milestone M5: the detent dial (in review)
+## Milestone M5: the detent dial (merged 2026-11-30)
 
-Branch `m5-detent`. Rule 2.11 and plate p. 40: stepped values such as a timer, a brush size or a zoom level.
+Merged as tick-tock-controls#5. Rule 2.11 and plate p. 40: stepped values such as a timer, a brush size or a zoom level.
 
 - **The core**: `DialModel` in detent mode (`DialMetrics::detent`).
   - A full turn spans the range, like a kitchen timer's face: 0 at 12 o'clock, one detent per step (360° divided by the number of steps), an arc filling to the value.
@@ -67,11 +67,34 @@ Branch `m5-detent`. Rule 2.11 and plate p. 40: stepped values such as a timer, a
   - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
   - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
 
+## Milestone M5: the color wheel (in review)
+
+Branch `m5-color`. Rule 2.13 and plate p. 42: hue around the ring, softer tints toward the hub, the chosen color and its code in the hub.
+
+- **Color bindings** (`docs/bindings.md`, interface version 2): a binding's description has a `kind`, either a number or a color. A color binding reads and requests a color (`Hsv` in the core; `kind: "color"`, a `color` property and `requestColor(QColor)` between modules; `MemoryBinding` has `kind` and `currentColor`). Additive: bindings without `kind` are numbers, as before.
+- **The core** (`src/core/colorwheel.h`, `ColorWheelModel`):
+  - A pointer, pen or finger anywhere outside the hub sets the color. Its direction is the hue, red at 12 o'clock and running clockwise. Its distance from the hub is the saturation: none at the hub's edge, full at the rim and beyond.
+  - The color's brightness is kept.
+  - The wheel, keys (5° a step) and Page Up and Down (30°) turn the hue round the step grid, ticking once per step in the direction turned; a twist turns it with the fingers.
+  - Like the dial, it keeps turning from its own last request until the source confirms.
+  - Back orbits as on the dial.
+- **The renderer**: ControlHost opens `color-wheel` slices as a `ColorWheelController` (the new `colorWheel` property) and routes the input to it. Each hue step crossed emits `ticked("color-wheel", ±1)`. A color-wheel slice bound to a number, or to nothing, shows as unavailable. `ColorWheelView` is the placeholder look:
+  - a conical hue ring with tints toward the hub, drawn at the color's brightness;
+  - a knob that follows with 50 ms of lag (the motion studies' 25 ms, doubled);
+  - the hub filled with the color and showing its code;
+  - Back.
+
+  The ring was rendered offscreen in the lab and sampled: hues 0, 90, 180 and 270 sit at 12, 3, 6 and 9 o'clock.
+- **Tests**:
+  - `core.colorwheel`: codes, point to hue and saturation, the hub, every input with its tick direction, greys, pending requests, unavailability, Back.
+  - `renderer.controlhost`: picking cyan at the rim keeps the brightness, the wheel turns the hue, Back; a wheel bound to a number is unavailable.
+
 ## Next
 
 
 
-- Milestone M5: the color wheel and the hub pad (each shows a placeholder with Back today). Context pies can use pull past the rim once both pull requests merge.
+
+- Milestone M5: the hub pad (each shows a placeholder with Back today). Context pies can use pull past the rim once both pull requests merge.
 - With hardware: the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -102,7 +125,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).
 14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
 15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
-16. **Controls not built yet** (color wheel, hub pad) open in place with their name and Back.
+16. **Controls not built yet** (hub pad) open in place with their name and Back.
 17. **Animations** of closing (the dial folding into the hub, the reel folding back, the slices blooming back) are not drawn yet; Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
 18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
@@ -114,6 +137,9 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 
 25. **The detent dial's scale**: a full turn spans the range and 0 sits at 12 o'clock (read from plate p. 40's timer). How many labels show (at most six) and their round numbers are placeholders. A detent dial has no precision by distance, so the arc stays under the finger (interpretation). Detent positions are the binding's step grid; a binding cannot yet list uneven detents, such as zoom levels of 33, 50, 67 and 100% (case study p. 40 lists "detent positions" in a binding's description: open).
 26. **Enter on the detent dial** keeps the value and closes the pie, as on the dial. The watch's "pressing the crown starts it" (plate p. 41) belongs to the timer's binding, not to the control (interpretation).
+27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Its brightness cannot be changed on the wheel (the plate shows none). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
+28. **The color wheel's steps**: 5° of hue a notch or key, 30° a page, and a tick every 5° (guesses). Keys cannot change saturation. The gamepad's "tilt the left stick to the hue" (motion studies) needs a stick-direction intent from tick-tock-input.
+29. **Color bindings**: no built-in color binding exists yet. The plate's accent color would be one (Plasma's `AccentColor` in kdeglobals); release 1 lists only volume and brightness (plan 5.4).
 
 ## Interface needs
 

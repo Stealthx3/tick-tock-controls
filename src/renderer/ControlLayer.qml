@@ -45,6 +45,16 @@ Item {
             }
         }
         Repeater {
+            model: root.host.colorWheel ? [root.host.colorWheel] : []
+            delegate: ColorWheelView {
+                required property var modelData
+                width: root.width
+                height: root.height
+                wheel: modelData
+                motionScale: root.motionScale
+            }
+        }
+        Repeater {
             model: root.host.reel ? [root.host.reel] : []
             delegate: ReelView {
                 required property var modelData
@@ -68,7 +78,7 @@ Item {
         // A control type that is not built yet (milestone M5): its name and Back.
         Rectangle {
             readonly property var lv: root.host.pie && root.host.pie.levels.length > 0 ? root.host.pie.levels[root.host.pie.levels.length - 1] : null
-            visible: root.host.controlActive && root.host.dial === null && root.host.reel === null && lv !== null
+            visible: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && lv !== null
             x: lv ? lv.x + root.host.origin.x - width / 2 : 0
             y: lv ? lv.y + root.host.origin.y - height / 2 : 0
             width: lv ? lv.radius * 2 : 0

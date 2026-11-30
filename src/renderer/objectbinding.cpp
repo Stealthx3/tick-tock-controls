@@ -3,7 +3,10 @@
 
 #include "objectbinding.h"
 
+#include <QColor>
 #include <QVariant>
+
+#include "valuebinding.h"
 
 using ticktock::controls::BindingDescription;
 
@@ -52,6 +55,9 @@ BindingDescription ObjectBinding::description() const
     }
     d.hasToggle = m_source->property("hasToggle").toBool();
     d.toggleLabel = m_source->property("toggleLabel").toString().toStdString();
+    if (m_source->property("kind").toString() == QLatin1String("color")) {
+        d.kind = ticktock::controls::BindingKind::Color;
+    }
     return d;
 }
 
@@ -86,6 +92,18 @@ void ObjectBinding::requestToggled(bool on)
 {
     if (m_source) {
         QMetaObject::invokeMethod(m_source, "requestSwitch", Q_ARG(bool, on));
+    }
+}
+
+ticktock::controls::Hsv ObjectBinding::color() const
+{
+    return m_source ? ValueBinding::fromQColor(m_source->property("color").value<QColor>()) : ticktock::controls::Hsv{};
+}
+
+void ObjectBinding::requestColor(const ticktock::controls::Hsv &color)
+{
+    if (m_source) {
+        QMetaObject::invokeMethod(m_source, "requestColor", Q_ARG(QColor, ValueBinding::toQColor(color)));
     }
 }
 

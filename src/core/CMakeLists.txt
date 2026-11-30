@@ -9,6 +9,7 @@ add_library(tick_tock_controls_core STATIC
     dial.cpp dial.h
     reel.cpp reel.h
     pull.cpp pull.h
+    colorwheel.cpp colorwheel.h
 )
 add_library(TickTock::ControlsCore ALIAS tick_tock_controls_core)
 set_target_properties(tick_tock_controls_core PROPERTIES
@@ -30,6 +31,7 @@ install(FILES
     dial.h
     reel.h
     pull.h
+    colorwheel.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_controls_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Controls"
 )

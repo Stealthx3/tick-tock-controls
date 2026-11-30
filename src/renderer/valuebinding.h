@@ -6,9 +6,10 @@
 // its QObject interface, read by name (docs/bindings.md):
 //
 //   properties  bindingId, toggleBindingId, value, minimum, maximum, step,
-//               page, unit, label, available, hasToggle, toggled, toggleLabel
+//               page, unit, label, available, hasToggle, toggled, toggleLabel,
+//               kind ("value" or "color"), color (a QColor, for color bindings)
 //   signal      changed()
-//   methods     request(double), requestSwitch(bool)
+//   methods     request(double), requestSwitch(bool), requestColor(QColor)
 //
 // A menu's control slice names a binding by `bindingId` (menu format version
 // 2, `control.binding`), and a flip slice may name a binding's switch by
@@ -18,6 +19,7 @@
 
 #pragma once
 
+#include <QColor>
 #include <QObject>
 #include <QString>
 
@@ -41,6 +43,10 @@ class ValueBinding : public QObject, public ticktock::controls::Binding
     Q_PROPERTY(QString unit READ unit NOTIFY changed)
     Q_PROPERTY(bool hasToggle READ hasToggle NOTIFY changed)
     Q_PROPERTY(QString toggleLabel READ toggleLabel NOTIFY changed)
+    /// "value" (a number) or "color" (the color wheel's, rule 2.13).
+    Q_PROPERTY(QString kind READ kindName WRITE setKindName NOTIFY changed)
+    /// A color binding's value.
+    Q_PROPERTY(QColor color READ qcolor NOTIFY changed)
 
 public:
     explicit ValueBinding(QObject *parent = nullptr);
@@ -53,6 +59,14 @@ public:
     std::string label() const override;
     bool toggled() const override;
     void requestToggled(bool on) override;
+    ticktock::controls::Hsv color() const override;
+    void requestColor(const ticktock::controls::Hsv &color) override;
+
+    QString kindName() const;
+    void setKindName(const QString &kind);
+    QColor qcolor() const;
+    static QColor toQColor(const ticktock::controls::Hsv &color);
+    static ticktock::controls::Hsv fromQColor(const QColor &color);
 
     QString bindingId() const;
     void setBindingId(const QString &id);
@@ -76,6 +90,10 @@ public:
     {
         requestToggled(on);
     }
+    Q_INVOKABLE void requestColor(const QColor &color)
+    {
+        requestColor(fromQColor(color));
+    }
 
 Q_SIGNALS:
     void changed();
@@ -85,6 +103,7 @@ protected:
     /// when the source confirms, through setCurrent*().
     virtual void doRequestValue(double value) = 0;
     virtual void doRequestToggled(bool on);
+    virtual void doRequestColor(const ticktock::controls::Hsv &color);
 
     void setDescription(const ticktock::controls::BindingDescription &description);
     ticktock::controls::BindingDescription &descriptionRef()
@@ -95,6 +114,7 @@ protected:
     void setCurrentAvailable(bool available);
     void setCurrentLabel(const QString &label);
     void setCurrentToggled(bool on);
+    void setCurrentColor(const ticktock::controls::Hsv &color);
     /// Tell listeners (core and QML) that something changed.
     void publish();
 
@@ -104,6 +124,7 @@ private:
     bool m_available = false;
     QString m_label;
     bool m_toggled = false;
+    ticktock::controls::Hsv m_color;
     QString m_toggleId;
 };
 

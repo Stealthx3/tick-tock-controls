@@ -43,7 +43,7 @@ add_subdirectory(src/core)
 
 # Renderer layer: a QML module on Qt 6 (KDE Frameworks join as they are needed).
 if(TICKTOCK_BUILD_RENDERER)
-    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Gui Qml Quick)
     add_subdirectory(src/renderer)
 endif()
 
