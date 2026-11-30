@@ -15,8 +15,8 @@ The seven control types (dial, detent dial, flip slices, color wheel, pull past 
 
 ## What is here (milestone M3)
 
-- **Core** (`src/core`, C++ standard library): the binding model (`binding.h`), the endless dial (`dial.h`), the A to Z reel (`reel.h`) and pull past the rim (`pull.h`).
-- **Renderer** (`src/renderer`, QML module `org.ticktock.controls`): `ControlHost`, which sits between the input layer and the pie engine and runs the control open in the pie's place; `MemoryBinding`; `ControlLayer` with placeholder views of the dial, the reel and a slice pulled past the rim.
+- **Core** (`src/core`, C++ standard library): the binding model (`binding.h`), the endless dial and the detent dial (`dial.h`), the A to Z reel (`reel.h`) and pull past the rim (`pull.h`).
+- **Renderer** (`src/renderer`, QML module `org.ticktock.controls`): `ControlHost`, which sits between the input layer and the pie engine and runs the control open in the pie's place; `MemoryBinding`; `ControlLayer` with placeholder views of the dial, the detent dial, the reel and a slice pulled past the rim.
 - **Host** (`src/host`, QML module `org.ticktock.controls.desktop`): the built-in bindings `OutputVolume` (PipeWire through WirePlumber) and `ScreenBrightness` (PowerDevil), and `tick-tock-controls-demo`.
 - The binding model and the built-in bindings: `docs/bindings.md`. Status, open points and interface needs: `docs/status.md`.
 

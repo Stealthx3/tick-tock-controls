@@ -266,13 +266,26 @@ private Q_SLOTS:
         QCOMPARE(pie->property("aimedIndex").toInt(), 3);
     }
 
-    void unbuiltControlShowsAndGoesBack()
+    void detentDialClicksAtEachStep()
     {
+        QObject *timer = root->property("timer").value<QObject *>();
+        timer->setProperty("current", 25);
+        QSignalSpy ticked(host, SIGNAL(ticked(QString, int)));
         click(sliceCentre(pie, 4));
         QCOMPARE(host->property("activeType").toString(), QStringLiteral("detent-dial"));
-        QVERIFY(!dial() && !reel());
+        QVERIFY(dial());
+        QVERIFY(dial()->property("detent").toBool());
+        QCOMPARE(dial()->property("valueText").toString(), QStringLiteral("25 min"));
+        QCOMPARE(dial()->property("arcAngle").toDouble(), 150.0);
+        QCOMPARE(dial()->property("labels").toList().size(), 6);
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 3));
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+        QCOMPARE(timer->property("current").toDouble(), 27.0);
+        QCOMPARE(ticked.count(), 4);
+        QCOMPARE(ticked.first().at(0).toString(), QStringLiteral("detent-dial"));
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!host->property("controlActive").toBool());
+        QVERIFY(!dial());
     }
 
     void pullOnlyAimsOnAClick()

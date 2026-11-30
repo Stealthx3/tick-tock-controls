@@ -353,17 +353,18 @@ void ControlHost::syncFromPie()
                 m_type = QStringLiteral("reel");
             } else if (form == formControl) {
                 m_type = control.value(QStringLiteral("type")).toString();
-                if (m_type == QLatin1String("dial")) {
+                if (m_type == QLatin1String("dial") || m_type == QLatin1String("detent-dial")) {
+                    // The detent dial (rule 2.11) is the dial in detent mode.
                     const QString id = control.value(QStringLiteral("binding")).toString();
-                    m_dial = new DialController(find(id), id, m_title, this);
-                    connect(m_dial, &DialController::ticked, this, [this](int d) {
+                    const QString type = m_type;
+                    m_dial = new DialController(find(id), id, m_title, m_type == QLatin1String("detent-dial"), this);
+                    connect(m_dial, &DialController::ticked, this, [this, type](int d) {
                         ++m_ticks;
-                        Q_EMIT ticked(QStringLiteral("dial"), d);
+                        Q_EMIT ticked(type, d);
                     });
                 }
-                // PLACEHOLDER: the detent dial, color wheel and hub pad come
-                // with milestone M5; until then ControlLayer shows their name
-                // and Back.
+                // PLACEHOLDER: the color wheel and hub pad come with milestone
+                // M5; until then ControlLayer shows their name and Back.
             }
             qCDebug(lcControls) << "control opened" << m_type << m_title;
         }

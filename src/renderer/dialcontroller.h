@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: Tick-Tock contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The dial (core dial.h) for QML: what DialView draws. ControlHost makes one
-// when a dial slice opens and feeds it the input.
+// The dial (core dial.h) for QML: what DialView, or DetentDialView for the
+// detent dial (rule 2.11), draws. ControlHost makes one when a dial or a
+// detent dial slice opens and feeds it the input.
 
 #pragma once
 
 #include <QObject>
 #include <QPointF>
 #include <QString>
+#include <QVariantList>
 #include <qqmlregistration.h>
 
 #include <dial.h>
@@ -43,12 +45,20 @@ class DialController : public QObject
     Q_PROPERTY(double barRight READ barRight NOTIFY changed)
     Q_PROPERTY(double barY READ barY NOTIFY changed)
     Q_PROPERTY(bool dragging READ dragging NOTIFY changed)
+    /// The detent dial (rule 2.11): a scale round the ring, an arc to the value.
+    Q_PROPERTY(bool detent READ detent CONSTANT)
+    /// Detent dial: where the arc ends, degrees clockwise from 12.
+    Q_PROPERTY(double arcAngle READ arcAngle NOTIFY changed)
+    /// Detent dial: the labelled detents, each {angle, text}.
+    Q_PROPERTY(QVariantList labels READ labels NOTIFY changed)
+    /// Detent dial: the angle between detents (a tick mark each).
+    Q_PROPERTY(double degreesPerStep READ degreesPerStep NOTIFY changed)
     Q_PROPERTY(QString bindingId READ bindingId CONSTANT)
 
 public:
     /// `binding` may be null when the menu names a binding no host provides:
     /// the dial then shows the value as unavailable.
-    DialController(ticktock::controls::Binding *binding, const QString &bindingId, const QString &title, QObject *parent = nullptr);
+    DialController(ticktock::controls::Binding *binding, const QString &bindingId, const QString &title, bool detent = false, QObject *parent = nullptr);
     ~DialController() override;
 
     ticktock::controls::DialModel &model()
@@ -78,6 +88,10 @@ public:
     double barY() const;
     bool dragging() const;
     QString bindingId() const;
+    bool detent() const;
+    double arcAngle() const;
+    QVariantList labels() const;
+    double degreesPerStep() const;
 
 Q_SIGNALS:
     void changed();
