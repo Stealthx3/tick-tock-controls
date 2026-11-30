@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: Tick-Tock contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// PLACEHOLDER LOOK (milestone M5): the detent dial (rule 2.11; plate p. 40).
-// A scale round the ring, a tick mark per detent and a label every few; an
-// arc fills from 12 o'clock to the value like a kitchen timer; the hub shows
-// the value with its unit and what it belongs to; Back orbits just outside
-// the rim. System palette only; tick-tock-themes owns the look.
+// PLACEHOLDER LOOK (milestone M5): the detent dial (rule 2.11; plates p. 40
+// and p. 42). The stops spread over five sixths of the ring, a tick mark
+// each, with the gap at the bottom marking both ends; labels as the model
+// gives them, the current one marked; an arc fills from the first stop to
+// the value; the hub shows the value with its unit and what it belongs to;
+// Back orbits just outside the rim. System palette only; tick-tock-themes
+// owns the look.
 //
 // Timings at the default half-speed look (motion studies, "Detent dial"):
 // the arc snaps to each detent with a slight overshoot, 240 ms (120 ms
@@ -38,35 +40,47 @@ Item {
         border.width: 1
     }
 
-    // A tick mark per detent, when they are far enough apart to draw.
+    // A tick mark per stop, when they are far enough apart to draw; those
+    // the arc has reached are lit.
     Repeater {
-        model: view.dial.degreesPerStep >= 3 ? Math.round(360 / view.dial.degreesPerStep) : 0
+        model: view.dial.degreesPerStep >= 3 ? view.dial.stopCount : 0
         delegate: Rectangle {
             required property int index
+            readonly property real along: index * view.dial.degreesPerStep
             width: 1.5
             height: 6
-            color: palette.mid
+            color: along <= view.dial.arcAngle + 0.01 ? palette.highlight : palette.mid
             x: view.cx - width / 2
             y: view.cy - view.dial.radius + 3
-            transform: Rotation { origin.x: 0.75; origin.y: view.dial.radius - 3; angle: index * view.dial.degreesPerStep }
+            transform: Rotation { origin.x: 0.75; origin.y: view.dial.radius - 3; angle: view.dial.arcStart + along }
         }
     }
 
     // The labels round the ring.
     Repeater {
         model: view.dial.labels
-        delegate: Text {
+        delegate: Rectangle {
             required property var modelData
             readonly property real r: view.dial.radius - 28
+            // The current stop's label sits on a highlight disc (plate p. 42).
+            width: Math.max(label.implicitWidth, label.implicitHeight) + (modelData.current ? 10 : 0)
+            height: modelData.current ? width : label.implicitHeight
+            radius: width / 2
+            color: modelData.current ? palette.highlight : "transparent"
             x: view.cx + r * Math.sin(modelData.angle * Math.PI / 180) - width / 2
             y: view.cy - r * Math.cos(modelData.angle * Math.PI / 180) - height / 2
-            text: modelData.text
-            color: palette.buttonText
-            font.pixelSize: Math.max(10, view.dial.hubRadius * 0.26)
+            Text {
+                id: label
+                anchors.centerIn: parent
+                text: modelData.text
+                font.bold: modelData.current
+                color: modelData.current ? palette.highlightedText : palette.buttonText
+                font.pixelSize: Math.max(10, view.dial.hubRadius * 0.26)
+            }
         }
     }
 
-    // The arc, from 12 o'clock to the value.
+    // The arc, from the first stop to the value.
     Shape {
         id: arc
         anchors.fill: parent
@@ -84,7 +98,7 @@ Item {
             PathAngleArc {
                 centerX: view.cx; centerY: view.cy
                 radiusX: view.arcRadius; radiusY: view.arcRadius
-                startAngle: -90
+                startAngle: view.dial.arcStart - 90
                 sweepAngle: Math.max(0.01, arc.sweep)
             }
         }

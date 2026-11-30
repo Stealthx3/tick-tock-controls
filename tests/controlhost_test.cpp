@@ -279,8 +279,14 @@ private Q_SLOTS:
         QVERIFY(dial());
         QVERIFY(dial()->property("detent").toBool());
         QCOMPARE(dial()->property("valueText").toString(), QStringLiteral("25 min"));
-        QCOMPARE(dial()->property("arcAngle").toDouble(), 150.0);
-        QCOMPARE(dial()->property("labels").toList().size(), 6);
+        QCOMPARE(dial()->property("arcStart").toDouble(), 210.0);
+        QCOMPARE(dial()->property("arcAngle").toDouble(), 125.0);
+        QCOMPARE(dial()->property("stopCount").toInt(), 61);
+        // 0, 10, ..., 60 and the current 25 (rule 2.11, plate p. 42).
+        const QVariantList labels = dial()->property("labels").toList();
+        QCOMPARE(labels.size(), 8);
+        QCOMPARE(labels[3].toMap().value(QStringLiteral("text")).toString(), QStringLiteral("25"));
+        QVERIFY(labels[3].toMap().value(QStringLiteral("current")).toBool());
         QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 3));
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
         QCOMPARE(timer->property("current").toDouble(), 27.0);
@@ -299,11 +305,11 @@ private Q_SLOTS:
         timer->setProperty("current", 5);
         click(sliceCentre(pie, 4));
         QVERIFY(dial());
-        QCOMPARE(dial()->property("degreesPerStep").toDouble(), 60.0);
-        QCOMPARE(dial()->property("labels").toList().size(), 6);
+        QCOMPARE(dial()->property("degreesPerStep").toDouble(), 50.0);
+        QCOMPARE(dial()->property("labels").toList().size(), 7);
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, 2));
         QCOMPARE(timer->property("current").toDouble(), 15.0);
-        QCOMPARE(dial()->property("arcAngle").toDouble(), 240.0);
+        QCOMPARE(dial()->property("arcAngle").toDouble(), 200.0);
         QMetaObject::invokeMethod(host, "back");
         timer->setProperty("detents", QVariantList{});
     }
@@ -439,7 +445,7 @@ private Q_SLOTS:
         QCOMPARE(pad->property("padTop").toString(), QStringLiteral("brighter"));
         const QVariantMap lv = newest(pie);
         const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
-        const double half = pad->property("padHalf").toDouble();
+        const double half = pad->property("padRadius").toDouble();
         // Drag the puck to the top right corner: brightest and warmest.
         call("pointerPressed", c);
         call("pointerMoved", c + QPointF(half, -half));

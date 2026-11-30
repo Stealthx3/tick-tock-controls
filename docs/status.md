@@ -67,7 +67,7 @@ Merged as tick-tock-controls#5. Rule 2.11 and plate p. 40: stepped values such a
   - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
   - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
 
-## After M5: the night light binding (in review)
+## After M5: the night light binding (merged 2026-11-30)
 
 Maintainer decision 2026-11-30 (former open point 32).
 
@@ -75,11 +75,11 @@ Maintainer decision 2026-11-30 (former open point 32).
   - Up is brightness: PowerDevil, through a `ScreenBrightness` inside it. Right is warmth: KWin's night light colour temperature, from 0 (6500 K, no tint) to 1 (1000 K), linear (the Night Light settings page's range; placeholder mapping).
   - A warmth change is applied as the settings page applies its sliders. KWin's `preview()` tints the screen at once. Once the turning pauses (600 ms, placeholder) the temperature is saved to kwinrc's `[NightColor]` with Notify, which KWin reloads, and the preview stops.
   - Which temperature is saved: open point 34.
-  - Presets Day, Reading, Evening and Night (plate p. 46) with placeholder values (1, 0), (0.8, 0.3), (0.6, 0.6), (0.3, 0.85); edge words "brighter", "cool" and "warm".
+  - Presets Day, Reading, Evening and Night (plate p. 46) with placeholder values; edge words "brighter", "cool" and "warm". Steps and presets changed with edition 5.13 (below).
   - Available while either service is there. Without PowerDevil (the lab, desktops without a backlight) only warmth moves.
 - **Tests**: `host.night-light` with stand-ins for both services: the pad's description, the preview then save, fast turning saving once, the day temperature by day, turning night light on, brightness and a preset at once. `host.night-light-kwin` runs the binding against **a real KWin** (nested `kwin_wayland --virtual`, `tests/host/nightlight-real.sh`). KWin 6.8.3 (Arch) and 6.6.7 (Ubuntu) both reload the saved temperature as their own `targetTemperature`. PowerDevil is not in the lab containers: brightness is tested with the stand-in only.
 
-## After M5: the accent color binding (in review)
+## After M5: the accent color binding (merged 2026-11-30)
 
 Maintainer decision 2026-11-30 (former open point 29).
 
@@ -93,7 +93,7 @@ Maintainer decision 2026-11-30 (former open point 29).
 - **Tests**: `host.accent-color` on a private bus and config folder, with a stand-in tool (the test program itself): reading, the fallback, a request confirmed exactly as asked, the wallpaper flag, coalescing, live changes both ways, no tool; and **the real `plasma-apply-colorscheme`** where installed (it runs in the lab on Arch and Ubuntu 6.6).
 - Not in the demo menu yet: a seventh slice would move the end-to-end test's slice positions.
 
-## After M5: uneven detents, binding interface version 4 (in review)
+## After M5: uneven detents, binding interface version 4 (merged 2026-11-30)
 
 Maintainer decision 2026-11-30 (former open point 25).
 
@@ -145,15 +145,33 @@ Merged as tick-tock-controls#8. Rule 2.16 and plate p. 46: two linked values, su
 
 All seven control types now exist; ControlLayer's "not built yet" placeholder is kept only for a control type this host does not know.
 
-## WirePlumber init shares the process (in review)
+## WirePlumber init shares the process (merged 2026-11-30)
 
 `OutputVolume` now calls `wp_init(WP_INIT_ALL & ~WP_INIT_SET_GLIB_LOG)`. With `WP_INIT_ALL`, GLib aborted when another WirePlumber user in the same process (the Timepiece host's MicrophoneStatus) set GLib's log writer a second time (found by the Timepiece thread). WirePlumber's messages now go through GLib's default log writer.
+
+## Artbook edition 5.13: the layout answers (in review)
+
+The integration session passed on the maintainer's final values (`ed5.12-for-code.md`, `ed5.13-for-code.md` and plate p. 42 in tick-tock-shell; Decision log). One pull request.
+
+- **The detent dial (rule 2.11, plate p. 42)**:
+  - The stops, uneven ones included, sit evenly over five sixths of the dial (300°, `DialMetrics::detentSweep`), with the gap at the bottom marking both ends. The first stop is at 7 o'clock and the last at 5 o'clock. The arc fills from the first stop. A full turn no longer spans the range.
+  - With twelve stops or fewer every stop is labeled; with more, labels fall on round values about a sixth of a turn apart, plus the current one. How "round" is chosen: from the first stop, each next label is the roundest value between half and one and a half sixths of a turn further on, the nearest to a sixth when equally round (rounder: a multiple of a larger 1, 2 or 5 times a power of ten). The plate's timer gets 0, 10, ..., 60 and the current 25. Labels are bare numbers, as the plate draws them; the hub keeps the unit. A `%` binding's labels show its share of the range, as its hub does.
+  - New in `DialModel`: `arcStart()`, `stopAngle(i)` and `DialLabel::current`. `arcAngle()` is now measured from `arcStart()`. `DialController` gains `arcStart` and `stopCount`, and each label a `current` flag. `DetentDialView` draws the ticks over the sweep, lights those the arc has reached, and puts the current label on a highlight disc.
+- **The hub pad (rule 2.16)**: the pad is round. Both ranges are spread over the disc with the elliptical grid mapping of a square onto a disc: the middle of each range's edge is the rim at 12, 3, 6 and 9 o'clock, and the corners (brightest and warmest) are the rim on the diagonals, so every pair can still be reached (interpretation). Past the rim the puck holds to it. `HubPadModel::padHalf` is now `padRadius` (also the controller's property).
+- **Night light (rule 2.16)**: up brighter and right warmer, as before. A step is now 5% of brightness or 100 K of warmth (the second axis's step is 100 / 5500 of the range; page 1000 K, placeholder). The presets keep the plate's order, so they sit at 12, 3, 6 and 9 o'clock, and their warmths are on the 100 K grid: Day 6500 K, Reading 4900 K, Evening 3200 K and Night 1800 K (values still placeholders).
+- **The color wheel (rule 2.13)**: no change in behavior. It already sets hue and softness only, keeps brightness with the theme, and steps 5° with a 30° page. The comments now cite the rule.
+- **Flip slices (rule 2.12)**: "turns over like a card" is a look of the flip slice, which tick-tock-pie-engine draws (see Interface needs); nothing changes here.
+- **Tests**:
+  - `core.dial`: the timer over 300°, its labels with the current one, and the plate's two dials (nine uneven zoom stops, all labeled, 75 at 12 o'clock; thirteen uneven stops).
+  - `core.hubpad`: the round pad, its rim and diagonals.
+  - `renderer.controlhost`: the detent dial's start, stops and labels.
+  - `host.night-light`: the new steps and presets on the 100 K grid; `host.night-light-kwin` against a real KWin at 3700 K.
 
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
-- **Waiting on tick-tock-input's matrix format version 3** (see Interface needs). The integration session routes it to an input thread. When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
-- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11) and the night light binding, all in review, one pull request each.
+- **Waiting on tick-tock-input's matrix format version 3** (tick-tock-input#8, in review; see Interface needs). When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
+- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11), the night light binding (#12) and the WirePlumber init fix (#13) are merged. The edition 5.13 layout answers are in review.
 - **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -173,6 +191,11 @@ Answers to former open points; the numbers are kept free.
 
 - **25, uneven detents** (maintainer decision, 2026-11-30): yes. A binding may list explicit detent stops (zoom 33, 50, 67, 100%); the detent dial snaps to those, spaced evenly round the arc. The even step grid stays the default when no list is given. An additive binding interface change: version 4.
 - **29, a built-in color binding** (maintainer decision, 2026-11-30): release 1 ships the **accent color** on the color wheel: Plasma's `AccentColor` in kdeglobals, applied the way System Settings does, so apps pick it up live. Tested with stand-in services, and against the real ones in the lab where they exist.
+- **Artbook edition 5.13** (maintainer-approved final values, 2026-11-30; passed on by the integration session):
+  - **2.11, the detent dial (open point 33 in part)**: stops, uneven ones included, sit evenly over 300°, and a gap at the bottom marks both ends. With twelve stops or fewer every stop is labeled; with more, labels fall on round values about a sixth of a turn apart, plus the current one.
+  - **2.12, flip slices**: a flip slice turns over like a card to show its new state.
+  - **2.13, the color wheel (open points 27 and 28)**: hue and softness only, brightness stays with the theme; hue step 5°, page 30°.
+  - **2.16, the hub pad (open points 30 and 31)**: the pad is round. Night light: up brighter, right warmer; presets Day, Reading, Evening and Night at 12, 3, 6 and 9 o'clock; a step is 5% of brightness or 100 K of warmth.
 - **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
 
 ## Open points
@@ -205,17 +228,17 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
 
 26. **Enter on the detent dial** keeps the value and closes the pie, as on the dial. The watch's "pressing the crown starts it" (plate p. 41) belongs to the timer's binding, not to the control (interpretation).
-27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Its brightness cannot be changed on the wheel (the plate shows none). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
-28. **The color wheel's steps**: 5° of hue a notch or key, 30° a page, and a tick every 5° (guesses). Keys cannot change saturation. The gamepad's "tilt the left stick to the hue" (motion studies) needs a stick-direction intent from tick-tock-input.
+27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Hue and softness only (rule 2.13, settled). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
+28. **The color wheel's keys**: the steps are settled (5° and 30°, rule 2.13). Keys cannot change saturation. The gamepad's "tilt the left stick to the hue" (motion studies) waits for the `aim` intent (tick-tock-input#8).
 
-30. **The hub pad's layout**: the pad is a square whose half side is half the rim radius (placeholder; the plate shows a round hub). Up is the first value and right the second, as the plate's "brighter" and "warm" say. Presets are equal slices from 12 o'clock in the binding's order (placeholder; the plate's four fall at 12, 3, 6 and 9).
-31. **The hub pad's keys**: the wheel and Up and Down step the first value, and a twist steps the second, 6° a step (guess). Keys cannot reach the second value, because the input layer sends Left and Right as the same step intent; a horizontal step intent from tick-tock-input would fix this. The motion studies' "screen tint follows the values live" belongs to the binding.
-33. **Listed detents**: a page (Page Up and Down) is one stop, and the last stop shares 12 o'clock with the first, as on the even grid (placeholders).
+30. **The hub pad's layout**: round, up the first value and right the second, presets at 12, 3, 6 and 9 (rule 2.16, settled). Still placeholders: the pad's radius (half the rim radius), and how the two ranges spread over the disc (the elliptical grid mapping, so the corners of both ranges are on the rim's diagonals: interpretation). Presets are equal slices from 12 o'clock in the binding's order, so a binding with other than four presets spaces them evenly (interpretation).
+31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value, and a twist steps the second, 6° a step (guess). Keys cannot reach the second value until the `step2` intent lands (tick-tock-input#8). The motion studies' "screen tint follows the values live" belongs to the binding.
+33. **Listed detents**: a page (Page Up and Down) is one stop (placeholder). Their spacing and labels are settled (rule 2.11, edition 5.13). Which values count as "round" over twelve stops, and that labels start from the first stop, are this project's reading of the rule.
 34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
 
 ## Interface needs
 
-- **tick-tock-pie-engine**: nothing open. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
+- **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
 - **tick-tock-input: proposed matrix format version 3** (the integration session is starting an input thread for it). Matrix format version 2 is merged (tick-tock-input#3). Three additive intents for open controls, all under `when: control`:
   - `aim` (a direction, 0 to 360° clockwise from 12, plus a tilt from 0 to 1): the left stick tilted. The color wheel takes it as hue and saturation, as the motion studies' gamepad row says ("tilt the left stick to the hue"; open point 28). The control decides what a direction means, so other controls may use it later.
   - `pull` (an amount from 0 to 1): an analog trigger, here the right trigger. Pull past the rim follows it to the notch; easing it back unlocks and letting go releases (motion studies' gamepad row; open point 22).

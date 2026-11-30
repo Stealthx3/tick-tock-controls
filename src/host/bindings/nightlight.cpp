@@ -44,21 +44,23 @@ NightLightBinding::NightLightBinding(QObject *parent)
     // Brightness, as ScreenBrightness describes it.
     desc.minimum = 0;
     desc.maximum = 1;
-    desc.step = 0.05; // PLACEHOLDER, as ScreenBrightness
+    desc.step = 0.05; // Rule 2.16 (edition 5.13): 5% of brightness a step
     desc.page = 0.2; // PLACEHOLDER
     desc.unit = "%";
     // Warmth.
     desc.minimum2 = 0;
     desc.maximum2 = 1;
-    desc.step2 = 0.05; // PLACEHOLDER: 275 K a step
-    desc.page2 = 0.2; // PLACEHOLDER
+    desc.step2 = 100.0 / (coolest - warmest); // Rule 2.16 (edition 5.13): 100 K a step
+    desc.page2 = 1000.0 / (coolest - warmest); // PLACEHOLDER: 1000 K
     desc.unit2 = "%";
     // The pad's words (plate p. 46).
     desc.padTop = "brighter";
     desc.padLeft = "cool";
     desc.padRight = "warm";
-    // The plate's presets; PLACEHOLDER values (brightness, warmth).
-    desc.presets = {{"Day", 1.0, 0.0}, {"Reading", 0.8, 0.3}, {"Evening", 0.6, 0.6}, {"Night", 0.3, 0.85}};
+    // The plate's presets at 12, 3, 6 and 9 o'clock (rule 2.16, edition
+    // 5.13); their values are PLACEHOLDERS: brightness, and warmth on the
+    // 100 K grid (6500, 4900, 3200 and 1800 K).
+    desc.presets = {{"Day", 1.0, warmthFor(6500)}, {"Reading", 0.8, warmthFor(4900)}, {"Evening", 0.6, warmthFor(3200)}, {"Night", 0.3, warmthFor(1800)}};
     setDescription(desc);
     setCurrentLabel(QStringLiteral("Night light")); // PLACEHOLDER: English until the shell has translations
 

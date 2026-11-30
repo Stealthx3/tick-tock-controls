@@ -89,13 +89,24 @@ int DialModel::detentCount() const
     return std::max(1, int(std::lround((d.maximum - d.minimum) / d.step)));
 }
 
+double DialModel::arcStart() const
+{
+    // Centred on 12 o'clock, the gap at the bottom.
+    return 180 + (360 - m_metrics.detentSweep) / 2;
+}
+
 double DialModel::arcAngle() const
 {
     const BindingDescription d = m_binding.description();
     if (!d.detents.empty()) {
-        return 360.0 * double(d.nearestStop(value())) / detentCount();
+        return m_metrics.detentSweep * double(d.nearestStop(value())) / detentCount();
     }
-    return fraction() * 360;
+    return fraction() * m_metrics.detentSweep;
+}
+
+double DialModel::stopAngle(int index) const
+{
+    return std::fmod(arcStart() + index * degreesPerStep(), 360.0);
 }
 
 int DialModel::stepsBetween(double from, double to) const
@@ -112,7 +123,7 @@ int DialModel::stepsBetween(double from, double to) const
 
 double DialModel::degreesPerStep() const
 {
-    return m_metrics.detent ? 360.0 / detentCount() : m_metrics.degreesPerTick;
+    return m_metrics.detent ? m_metrics.detentSweep / detentCount() : m_metrics.degreesPerTick;
 }
 
 std::vector<DialLabel> DialModel::labels() const
@@ -123,27 +134,82 @@ std::vector<DialLabel> DialModel::labels() const
     }
     const BindingDescription d = m_binding.description();
     const int count = detentCount();
-    // Every n-th detent, n a round number (1, 2, 5, 10, 20, 50, ...), so at
-    // most maxLabels show (PLACEHOLDER).
-    const int most = std::max(1, m_metrics.maxLabels);
-    int every = 1;
-    for (int scale = 1; (count + every - 1) / every > most; scale *= 10) {
-        for (int m : {1, 2, 5}) {
-            every = m * scale;
-            if ((count + every - 1) / every <= most) {
-                break;
-            }
+    std::vector<double> stops = d.stops();
+    if (stops.empty()) {
+        for (int i = 0; i <= count; ++i) {
+            stops.push_back(d.minimum + i * d.step);
         }
     }
-    // A full turn: the maximum shares 12 o'clock with the minimum, which is labelled.
-    const std::vector<double> stops = d.stops();
-    for (int i = 0; i < count; i += every) {
+    // The number a label shows: the share of the range for "%", else the
+    // value; bare, as the plate draws them (the hub shows the unit).
+    const auto shown = [&](double v) {
+        if (d.unit == "%") {
+            const double range = d.maximum - d.minimum;
+            return range != 0 ? double(std::lround((v - d.minimum) / range * 100)) : 0.0;
+        }
+        return v;
+    };
+    const int current = stepsBetween(stops.front(), value());
+    const int n = int(stops.size());
+
+    std::vector<bool> labeled(std::size_t(n), n <= m_metrics.labelEveryStopUpTo);
+    if (n > m_metrics.labelEveryStopUpTo) {
+        // Rule 2.11: round values about a sixth of a turn apart. From the
+        // first stop, each next label is the roundest value between half and
+        // one and a half sixths of a turn further on (the nearest to a sixth
+        // when equally round), so uneven stops are labeled as evenly as they
+        // allow. Rounder: a multiple of a larger 1, 2 or 5 times a power of ten.
+        const double wanted = m_metrics.labelSpacing / degreesPerStep(); // in stops
+        const auto roundness = [](double v) {
+            if (std::abs(v) < 1e-9) {
+                return 1e300;
+            }
+            for (int e = 12; e >= -9; --e) {
+                for (double m : {5.0, 2.0, 1.0}) {
+                    const double of = m * std::pow(10.0, e);
+                    const double q = v / of;
+                    if (std::abs(q) >= 1 - 1e-9 && std::abs(q - std::round(q)) < 1e-6 * std::abs(q)) {
+                        return of;
+                    }
+                }
+            }
+            return 0.0;
+        };
+        int last = 0;
+        labeled[0] = true;
+        for (;;) {
+            const int lo = last + std::max(1, int(std::ceil(wanted * 0.5)));
+            const int hi = std::min(n - 1, std::max(lo, last + int(std::floor(wanted * 1.5))));
+            if (lo > n - 1) {
+                break;
+            }
+            int pick = lo;
+            for (int i = lo + 1; i <= hi; ++i) {
+                const double r = roundness(shown(stops[std::size_t(i)]));
+                const double rp = roundness(shown(stops[std::size_t(pick)]));
+                if (r > rp || (r == rp && std::abs(i - last - wanted) < std::abs(pick - last - wanted))) {
+                    pick = i;
+                }
+            }
+            labeled[std::size_t(pick)] = true;
+            last = pick;
+        }
+    }
+    if (current >= 0 && current < n) {
+        labeled[std::size_t(current)] = true; // plus the current one
+    }
+
+    BindingDescription plain = d;
+    plain.unit.clear();
+    for (int i = 0; i < n; ++i) {
+        if (!labeled[std::size_t(i)]) {
+            continue;
+        }
         DialLabel l;
-        l.value = stops.empty() ? d.minimum + i * d.step : stops[std::size_t(i)];
-        l.angle = 360.0 * i / count;
-        BindingDescription plain = d;
-        plain.unit = d.unit == "%" ? "%" : "";
-        l.text = formatValue(plain, l.value);
+        l.value = stops[std::size_t(i)];
+        l.angle = stopAngle(i);
+        l.text = formatValue(plain, shown(l.value));
+        l.current = i == current;
         out.push_back(l);
     }
     return out;

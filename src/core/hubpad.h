@@ -7,8 +7,13 @@
 // both at once. It opens in the pie's place (rule 2.7) and is bound to a pair
 // binding (BindingKind::Pair), whose description carries the presets.
 //
-// The pad is the hub grown to a square (PLACEHOLDER size). A pointer pressed
-// on it sets both values absolutely and drags the puck; pressed on a preset
+// The pad is round, the hub grown (artbook edition 5.13, rule 2.16; its size
+// is a PLACEHOLDER). Its two ranges are spread over the disc so that every
+// pair can be reached: the middle of each edge of the ranges is the rim
+// straight up, down, left or right, and the corners (brightest and warmest)
+// lie on the diagonals at the rim (the elliptical grid mapping of a square
+// onto a disc; interpretation). A pointer pressed on the pad sets both values
+// absolutely and drags the puck; pressed on a preset
 // slice (each an equal sector from 12 o'clock, out to the screen edge) and
 // released there, it applies the preset. The wheel and keys step the first
 // value, a twist the second. Back orbits as on the dial.
@@ -26,7 +31,7 @@ namespace ticktock::controls
 {
 
 struct HubPadMetrics {
-    double padShare = 0.5; ///< PLACEHOLDER: the pad's half side, as a share of the rim radius.
+    double padShare = 0.5; ///< PLACEHOLDER: the pad's radius, as a share of the rim radius.
     double degreesPerStep = 6; ///< GUESS: a twist turns the second value a step per 6°, as the dial.
     double backAngle = 225; ///< As on the dial (decision log, open).
     double backOrbit = 26; ///< PLACEHOLDER.
@@ -53,8 +58,8 @@ public:
     {
         return m_radius;
     }
-    /// Half the pad's side: the pad spans center ± this both ways.
-    double padHalf() const;
+    /// The round pad's radius, about center().
+    double padRadius() const;
 
     /// The values being set: the last request until the source confirms.
     double value() const;
@@ -62,7 +67,8 @@ public:
     /// Their shares of their ranges, 0 to 1.
     double fraction() const;
     double fraction2() const;
-    /// Where the puck sits: right for the second value, up for the first.
+    /// Where the puck sits: right for the second value, up for the first,
+    /// within the round pad.
     Point puck() const;
 
     std::size_t presetCount() const;

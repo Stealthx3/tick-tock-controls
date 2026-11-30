@@ -9,8 +9,9 @@
 // its direction is the hue (red at 12 o'clock, clockwise: PLACEHOLDER) and its
 // distance from the hub the saturation, full at the rim and beyond (the
 // targets reach the screen edge, rule 1.12). The wheel, keys and a twist turn
-// the hue. The color's brightness (HSV value) is kept. Back orbits as on the
-// dial.
+// the hue. It sets hue and softness (saturation) only: the color's
+// brightness (HSV value) stays with the theme (artbook edition 5.13, rule
+// 2.13). Back orbits as on the dial.
 
 #pragma once
 
@@ -25,8 +26,8 @@ namespace ticktock::controls
 {
 
 struct ColorWheelMetrics {
-    double hueStep = 5; ///< GUESS: one wheel notch, key or tick turns the hue this far.
-    double huePage = 30; ///< GUESS: Page Up and Page Down.
+    double hueStep = 5; ///< Rule 2.13 (edition 5.13): one wheel notch, key or tick turns the hue this far.
+    double huePage = 30; ///< Rule 2.13 (edition 5.13): Page Up and Page Down.
     double backAngle = 225; ///< As on the dial (decision log, open).
     double backOrbit = 26; ///< PLACEHOLDER.
     double backRadius = 16; ///< PLACEHOLDER.

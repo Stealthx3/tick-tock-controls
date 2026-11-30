@@ -279,9 +279,10 @@ private Q_SLOTS:
         QCOMPARE(d.model.valueText(), std::string("60%"));
     }
 
-    void detentDialSpansTheRangeInAFullTurn()
+    void detentDialSpansFiveSixthsOfATurn()
     {
-        // Rule 2.11, plate p. 40: a timer, 0 to 60 minutes, a click a minute.
+        // Rule 2.11, plates pp. 40 and 42: a timer, 0 to 60 minutes, a click
+        // a minute; 61 stops over 300°, the gap at the bottom.
         BindingDescription d;
         d.id = "timer";
         d.maximum = 60;
@@ -298,15 +299,24 @@ private Q_SLOTS:
             ticks.push_back(dir);
         };
         QCOMPARE(dial.detentCount(), 60);
-        QCOMPARE(dial.degreesPerStep(), 6.0);
-        QCOMPARE(dial.arcAngle(), 150.0);
+        QCOMPARE(dial.degreesPerStep(), 5.0);
+        QCOMPARE(dial.arcStart(), 210.0); // 0 at 7 o'clock
+        QCOMPARE(dial.stopAngle(30), 0.0); // 30 at 12
+        QCOMPARE(dial.stopAngle(60), 150.0); // 60 at 5 o'clock
+        QCOMPARE(dial.arcAngle(), 125.0);
         QCOMPARE(dial.valueText(), std::string("25 min"));
         QVERIFY(!dial.hasMute());
-        // Labels every 10 (at most six), bare numbers: 0 at 12, 20 at 4 o'clock.
-        const auto labels = dial.labels();
-        QCOMPARE(labels.size(), std::size_t(6));
-        QCOMPARE(labels[2].text, std::string("20"));
-        QCOMPARE(labels[2].angle, 120.0);
+        // Over twelve stops: round values a sixth of a turn apart (every 10,
+        // 50°), bare numbers, plus the current one (plate p. 42).
+        auto labels = dial.labels();
+        std::vector<std::string> texts;
+        for (const DialLabel &l : labels) {
+            texts.push_back(l.text);
+        }
+        QCOMPARE(texts, (std::vector<std::string>{"0", "10", "20", "25", "30", "40", "50", "60"}));
+        QCOMPARE(labels[2].angle, 310.0);
+        QVERIFY(labels[3].current);
+        QVERIFY(!labels[4].current);
         // Every input steps one detent at a time and clicks each.
         dial.turn(2);
         dial.step(-1);
@@ -321,15 +331,18 @@ private Q_SLOTS:
             dial.move(pointAt({500, 400}, 198 + 3 * i, 300));
         }
         dial.release(pointAt({500, 400}, 228, 300));
-        QCOMPARE(timer.value(), 38.0);
+        QCOMPARE(timer.value(), 39.0); // 30° at 5° a stop
+        // The current one is labeled wherever it is; 30 is round anyway.
+        QCOMPARE(dial.labels().size(), std::size_t(8));
         // End stops: no wrap past 60 or below 0, and no click there.
         ticks.clear();
         dial.turn(100);
         QCOMPARE(timer.value(), 60.0);
-        QCOMPARE(dial.arcAngle(), 360.0);
-        QCOMPARE(ticks.size(), std::size_t(22));
+        QCOMPARE(dial.arcAngle(), 300.0);
+        QCOMPARE(dial.labels().size(), std::size_t(7));
+        QCOMPARE(ticks.size(), std::size_t(21));
         QCOMPARE(dial.turn(1), 0);
-        QCOMPARE(ticks.size(), std::size_t(22));
+        QCOMPARE(ticks.size(), std::size_t(21));
         dial.turn(-100);
         QCOMPARE(timer.value(), 0.0);
         // A press on the hub's middle is not a bar on the detent dial.
@@ -338,7 +351,7 @@ private Q_SLOTS:
 
     void detentDialWithFewSteps()
     {
-        // A zoom level: five detents, each a fifth of the turn, all labelled.
+        // A zoom level: six stops, 60° apart, all labeled.
         BindingDescription d;
         d.id = "zoom";
         d.minimum = 50;
@@ -349,9 +362,11 @@ private Q_SLOTS:
         DialMetrics m;
         m.detent = true;
         DialModel dial(zoom, m);
-        QCOMPARE(dial.degreesPerStep(), 72.0);
-        QCOMPARE(dial.labels().size(), std::size_t(5));
-        dial.twist(70);
+        QCOMPARE(dial.degreesPerStep(), 60.0);
+        QCOMPARE(dial.labels().size(), std::size_t(6));
+        QCOMPARE(dial.labels()[1].text, std::string("20")); // the current one, as the hub's 20%
+        QVERIFY(dial.labels()[1].current);
+        dial.twist(58);
         QCOMPARE(zoom.value(), 100.0);
         dial.twist(3);
         QCOMPARE(zoom.value(), 150.0);
@@ -360,7 +375,7 @@ private Q_SLOTS:
     void detentDialWithListedStops()
     {
         // Binding interface version 4 (maintainer decision 2026-11-30): uneven
-        // stops, spaced evenly round the turn; the even grid is not used.
+        // stops, spaced evenly over the sweep; the even grid is not used.
         BindingDescription d;
         d.id = "zoom";
         d.minimum = 0;
@@ -378,26 +393,28 @@ private Q_SLOTS:
             ticks.push_back(dir);
         };
         QCOMPARE(dial.detentCount(), 3);
-        QCOMPARE(dial.degreesPerStep(), 120.0);
-        QCOMPARE(dial.arcAngle(), 120.0);
+        QCOMPARE(dial.degreesPerStep(), 100.0);
+        QCOMPARE(dial.arcAngle(), 100.0);
         QCOMPARE(dial.valueText(), std::string("50%"));
         const auto labels = dial.labels();
-        QCOMPARE(labels.size(), std::size_t(3)); // 100% shares 12 o'clock with 33%
-        QCOMPARE(labels[0].text, std::string("33%"));
-        QCOMPARE(labels[1].text, std::string("50%"));
-        QCOMPARE(labels[2].angle, 240.0);
+        QCOMPARE(labels.size(), std::size_t(4)); // every stop: twelve or fewer
+        QCOMPARE(labels[0].text, std::string("33"));
+        QCOMPARE(labels[1].text, std::string("50"));
+        QVERIFY(labels[1].current);
+        QCOMPARE(labels[3].text, std::string("100"));
+        QCOMPARE(labels[3].angle, 150.0);
         // A step is one stop; a page is one stop too (placeholder).
         dial.turn(1);
         QCOMPARE(zoom.value(), 0.67);
         dial.jump(1);
         QCOMPARE(zoom.value(), 1.0);
-        QCOMPARE(dial.arcAngle(), 360.0);
+        QCOMPARE(dial.arcAngle(), 300.0);
         QCOMPARE(dial.turn(1), 0); // end stop
         dial.step(-5);
         QCOMPARE(zoom.value(), 0.33);
         QCOMPARE(ticks.size(), std::size_t(5));
-        // A twist of a third of a turn is one stop.
-        dial.twist(119);
+        // A twist of a third of the sweep is one stop.
+        dial.twist(99);
         QCOMPARE(zoom.value(), 0.33);
         dial.twist(2);
         QCOMPARE(zoom.value(), 0.5);
@@ -411,6 +428,40 @@ private Q_SLOTS:
         QCOMPARE(dial.value(), 0.33);
         zoom.deliver();
         QCOMPARE(zoom.value(), 0.33);
+    }
+
+    void detentLabelsAsThePlateDraws()
+    {
+        // Plate p. 42 (edition 5.13): zoom, 9 uneven stops, all labeled, 75 at 12 o'clock.
+        BindingDescription z;
+        z.minimum = 25;
+        z.maximum = 200;
+        z.unit = "";
+        z.detents = {25, 33, 50, 67, 75, 100, 125, 150, 200};
+        MemoryBinding zoom(z, 100);
+        DialMetrics m;
+        m.detent = true;
+        DialModel zd(zoom, m);
+        const auto zl = zd.labels();
+        QCOMPARE(zl.size(), std::size_t(9));
+        QCOMPARE(zl[0].angle, 210.0);
+        QCOMPARE(zl[4].text, std::string("75"));
+        QCOMPARE(zl[4].angle, 0.0);
+        QCOMPARE(zl[8].angle, 150.0);
+        QVERIFY(zl[5].current);
+
+        // Over twelve uneven stops: the roundest values about 60° apart, from the first.
+        BindingDescription u;
+        u.unit = "";
+        u.detents = {10, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 500};
+        MemoryBinding big(u, 33);
+        DialModel ud(big, m);
+        QCOMPARE(ud.degreesPerStep(), 25.0);
+        std::vector<std::string> texts;
+        for (const DialLabel &l : ud.labels()) {
+            texts.push_back(l.text);
+        }
+        QCOMPARE(texts, (std::vector<std::string>{"10", "33", "50", "100", "200", "500"}));
     }
 
     void endlessDialWithListedStops()

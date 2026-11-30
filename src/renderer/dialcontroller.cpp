@@ -68,6 +68,16 @@ bool DialController::detent() const
     return m_model->detent();
 }
 
+double DialController::arcStart() const
+{
+    return m_model->arcStart();
+}
+
+int DialController::stopCount() const
+{
+    return m_model->detentCount() + 1;
+}
+
 double DialController::arcAngle() const
 {
     return m_model->arcAngle();
@@ -77,7 +87,9 @@ QVariantList DialController::labels() const
 {
     QVariantList out;
     for (const DialLabel &l : m_model->labels()) {
-        out << QVariantMap{{QStringLiteral("angle"), l.angle}, {QStringLiteral("text"), QString::fromStdString(l.text)}};
+        out << QVariantMap{{QStringLiteral("angle"), l.angle},
+                           {QStringLiteral("text"), QString::fromStdString(l.text)},
+                           {QStringLiteral("current"), l.current}};
     }
     return out;
 }

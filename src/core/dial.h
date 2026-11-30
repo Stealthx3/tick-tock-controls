@@ -9,14 +9,16 @@
 // (rule 2.7).
 //
 // The detent dial (rule 2.11) is the same model in detent mode: stepped
-// values such as a timer, a brush size or a zoom level. A full turn spans the
-// range, like a kitchen timer's face (plate p. 40: 0 at 12 o'clock, the
-// labels 20, 30 and 40 round the ring, "clicks each minute"); an amber arc
-// fills from 12 o'clock to the value, it clicks at each step and stops at
-// both ends. It has no bar in the hub and no Mute; Back orbits as on the dial.
-// A binding may list its detents (uneven stops such as zoom levels of 33, 50,
-// 67 and 100%, maintainer decision 2026-11-30): the dial then steps through
-// them, spaced evenly round the turn, instead of the even step grid.
+// values such as a timer, a brush size or a zoom level. Its stops sit evenly
+// over five sixths of the dial (300°), and the gap at the bottom marks both
+// ends (artbook edition 5.13, plate p. 42): the first stop at 7 o'clock, the
+// last at 5 o'clock. An amber arc fills from the first stop to the value; it
+// clicks at each stop and stops at both ends. It has no bar in the hub and no
+// Mute; Back orbits as on the dial. A binding may list its stops (uneven ones
+// such as zoom levels of 33, 50, 67 and 100%, maintainer decision 2026-11-30):
+// the dial then steps through them instead of the even step grid. With twelve
+// stops or fewer every stop is labeled; with more, labels fall on round
+// values about a sixth of a turn apart, plus the current one.
 //
 // The model holds no look: it says where its parts are and what each input
 // does to the bound value. The renderer draws it (a placeholder until
@@ -47,11 +49,12 @@ struct DialMetrics {
     double barLength = 1.3; ///< PLACEHOLDER: the hub's bar is this many hub radii long ("a short amber bar", rule 2.9).
     double barDrop = 0.4; ///< PLACEHOLDER: the bar sits this share of the hub radius below the hub's centre.
     double barGrip = 12; ///< PLACEHOLDER: how far above and below the bar a press still grabs it.
-    /// The detent dial (rule 2.11): a full turn spans the range, one detent
-    /// per step (degreesPerTick is ignored), no bar, no Mute.
+    /// The detent dial (rule 2.11): the range spread over `detentSweep`, one
+    /// detent per step (degreesPerTick is ignored), no bar, no Mute.
     bool detent = false;
-    /// PLACEHOLDER: at most this many labels round a detent dial's ring.
-    int maxLabels = 6;
+    double detentSweep = 300; ///< Artbook ed. 5.13, rule 2.11: five sixths of the dial; the gap is at the bottom.
+    int labelEveryStopUpTo = 12; ///< Rule 2.11: with this many stops or fewer, every stop is labeled.
+    double labelSpacing = 60; ///< Rule 2.11: otherwise, round values about a sixth of a turn apart.
 };
 
 /// A label on a detent dial's ring.
@@ -59,6 +62,7 @@ struct DialLabel {
     double angle = 0; ///< Clockwise from 12 o'clock.
     double value = 0;
     std::string text; ///< The number alone; the hub shows it with its unit.
+    bool current = false; ///< The stop the dial is at (rule 2.11: always labeled).
 };
 
 enum class DialPart {
@@ -118,16 +122,22 @@ public:
     }
 
     /// Degrees the dial turns for one step: the metrics' tick mark on the
-    /// endless dial, the range spread over a full turn on the detent dial.
+    /// endless dial, the range spread over the sweep on the detent dial.
     double degreesPerStep() const;
     bool detent() const
     {
         return m_metrics.detent;
     }
-    /// Detent dial: where the amber arc ends, 0 to 360 clockwise from 12.
-    /// With listed detents, by the stop's place in the list, not its value.
+    /// Detent dial: where the first stop sits, clockwise from 12 o'clock
+    /// (210°, 7 o'clock: the sweep centred on 12 with its gap at the bottom).
+    double arcStart() const;
+    /// Detent dial: how far the amber arc reaches from arcStart(), 0 to the
+    /// sweep. With listed detents, by the stop's place in the list, not its value.
     double arcAngle() const;
-    /// Detent dial: the labelled detents round the ring (empty on the dial).
+    /// Detent dial: where stop `index` sits, clockwise from 12 o'clock, 0 to 360.
+    double stopAngle(int index) const;
+    /// Detent dial: the labeled stops round the ring (empty on the dial),
+    /// in the order of the stops; the current stop is always among them.
     std::vector<DialLabel> labels() const;
     /// Detent dial: the number of steps across the range (with listed
     /// detents, one fewer than the stops).
