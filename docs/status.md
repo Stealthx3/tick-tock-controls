@@ -67,6 +67,18 @@ Merged as tick-tock-controls#5. Rule 2.11 and plate p. 40: stepped values such a
   - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
   - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
 
+## After M5: the night light binding (in review)
+
+Maintainer decision 2026-11-30 (former open point 32).
+
+- **The host layer**: `NightLight` (binding id `night-light`, a pair binding for the hub pad), in `src/host/bindings/nightlight.*`.
+  - Up is brightness: PowerDevil, through a `ScreenBrightness` inside it. Right is warmth: KWin's night light colour temperature, from 0 (6500 K, no tint) to 1 (1000 K), linear (the Night Light settings page's range; placeholder mapping).
+  - A warmth change is applied as the settings page applies its sliders. KWin's `preview()` tints the screen at once. Once the turning pauses (600 ms, placeholder) the temperature is saved to kwinrc's `[NightColor]` with Notify, which KWin reloads, and the preview stops.
+  - Which temperature is saved: open point 34.
+  - Presets Day, Reading, Evening and Night (plate p. 46) with placeholder values (1, 0), (0.8, 0.3), (0.6, 0.6), (0.3, 0.85); edge words "brighter", "cool" and "warm".
+  - Available while either service is there. Without PowerDevil (the lab, desktops without a backlight) only warmth moves.
+- **Tests**: `host.night-light` with stand-ins for both services: the pad's description, the preview then save, fast turning saving once, the day temperature by day, turning night light on, brightness and a preset at once. `host.night-light-kwin` runs the binding against **a real KWin** (nested `kwin_wayland --virtual`, `tests/host/nightlight-real.sh`). KWin 6.8.3 (Arch) and 6.6.7 (Ubuntu) both reload the saved temperature as their own `targetTemperature`. PowerDevil is not in the lab containers: brightness is tested with the stand-in only.
+
 ## After M5: the accent color binding (in review)
 
 Maintainer decision 2026-11-30 (former open point 29).
@@ -137,7 +149,7 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
 - **Waiting on tick-tock-input's matrix format version 3** (see Interface needs). The integration session routes it to an input thread. When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
-- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10, in review), the accent color binding (in review), then the night light binding, one pull request each.
+- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11) and the night light binding, all in review, one pull request each.
 - **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -147,7 +159,8 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 - **A real mouse wheel**: one notch should be one tick (value120 of 120); KWin's fake axis carries no value120, which the end-to-end test calibrates for.
 - **A touch screen** for the twist on real panels, and **a pen** (its row drives the dial through the same pointer calls; not tested end to end).
 - **A real backlight with PowerDevil**: the display chosen, the indicator flag, the step.
-- **A live Plasma session**: running apps restyling as the accent color wheel turns (the lab checks kdeglobals and the tool, not apps on screen), and how fast the tool's runs feel while turning.
+- **A live Plasma session**: the screen tint following the night light pad on a real display (the lab checks KWin's values, not gamma on screen), and brightness through a real PowerDevil;
+  running apps restyling as the accent color wheel turns (the lab checks kdeglobals and the tool, not apps on screen), and how fast the tool's runs feel while turning.
 - **Real audio hardware**: volume through a device's route (WirePlumber's mixer API handles it; only a null sink is tested).
 
 ## Decision log
@@ -194,6 +207,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 30. **The hub pad's layout**: the pad is a square whose half side is half the rim radius (placeholder; the plate shows a round hub). Up is the first value and right the second, as the plate's "brighter" and "warm" say. Presets are equal slices from 12 o'clock in the binding's order (placeholder; the plate's four fall at 12, 3, 6 and 9).
 31. **The hub pad's keys**: the wheel and Up and Down step the first value, and a twist steps the second, 6° a step (guess). Keys cannot reach the second value, because the input layer sends Left and Right as the same step intent; a horizontal step intent from tick-tock-input would fix this. The motion studies' "screen tint follows the values live" belongs to the binding.
 33. **Listed detents**: a page (Page Up and Down) is one stop, and the last stop shares 12 o'clock with the first, as on the even grid (placeholders).
+34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
 
 ## Interface needs
 

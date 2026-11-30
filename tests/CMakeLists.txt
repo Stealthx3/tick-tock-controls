@@ -58,6 +58,20 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_accentcolor_test>)
         # plasma-apply-colorscheme, run by the last case, needs a display.
         set_tests_properties(tick-tock-controls.host.accent-color PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        add_executable(controls_nightlight_test host/nightlight_test.cpp
+            ${PROJECT_SOURCE_DIR}/src/host/bindings/nightlight.cpp ${PROJECT_SOURCE_DIR}/src/host/bindings/screenbrightness.cpp)
+        target_include_directories(controls_nightlight_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host ${PROJECT_SOURCE_DIR}/src/host/bindings)
+        target_link_libraries(controls_nightlight_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test KF6::ConfigCore tick_tock_controls_valuebinding)
+        add_test(NAME tick-tock-controls.host.night-light
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_nightlight_test>)
+        # The same binding against a real KWin's night light, where kwin_wayland is installed.
+        find_program(KWIN_WAYLAND_FOR_NIGHTLIGHT kwin_wayland)
+        if(KWIN_WAYLAND_FOR_NIGHTLIGHT)
+            add_test(NAME tick-tock-controls.host.night-light-kwin
+                COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/host/nightlight-real.sh $<TARGET_FILE:controls_nightlight_test>)
+            set_tests_properties(tick-tock-controls.host.night-light-kwin PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+        endif()
     endif()
 endif()
 
