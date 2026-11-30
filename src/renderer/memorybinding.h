@@ -27,6 +27,8 @@ class MemoryValueBinding : public ValueBinding
     Q_PROPERTY(bool on READ toggled WRITE setOn NOTIFY changed)
     /// A color binding's value (with kind: "color").
     Q_PROPERTY(QColor currentColor READ qcolor WRITE setCurrentColorValue NOTIFY changed)
+    /// A pair binding's second value (with kind: "pair").
+    Q_PROPERTY(double current2 READ value2 WRITE setCurrent2 NOTIFY changed)
 
 public:
     explicit MemoryValueBinding(QObject *parent = nullptr);
@@ -42,9 +44,11 @@ public:
     void setHasToggle(bool t);
     void setOn(bool on);
     void setCurrentColorValue(const QColor &color);
+    void setCurrent2(double v);
 
 protected:
     void doRequestValue(double value) override;
     void doRequestToggled(bool on) override;
     void doRequestColor(const ticktock::controls::Hsv &color) override;
+    void doRequestPair(double value, double value2) override;
 };

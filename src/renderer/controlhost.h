@@ -29,6 +29,7 @@
 
 #include "colorwheelcontroller.h"
 #include "dialcontroller.h"
+#include "hubpadcontroller.h"
 #include "objectbinding.h"
 #include "pullcontroller.h"
 #include "reelcontroller.h"
@@ -62,6 +63,7 @@ class ControlHost : public QObject
     Q_PROPERTY(DialController *dial READ dial NOTIFY changed)
     Q_PROPERTY(ReelController *reel READ reel NOTIFY changed)
     Q_PROPERTY(ColorWheelController *colorWheel READ colorWheel NOTIFY changed)
+    Q_PROPERTY(HubPadController *hubPad READ hubPad NOTIFY changed)
     /// A pull slice being pulled past the rim, or springing back (rule 2.14).
     /// Unlike the other controls it is not in the pie's place: the pie stays.
     Q_PROPERTY(PullController *pull READ pull NOTIFY changed)
@@ -90,6 +92,7 @@ public:
     DialController *dial() const;
     ReelController *reel() const;
     ColorWheelController *colorWheel() const;
+    HubPadController *hubPad() const;
     PullController *pull() const;
     QPointF origin() const;
     int tickCount() const;
@@ -149,6 +152,7 @@ private:
     QPointer<DialController> m_dial;
     QPointer<ReelController> m_reel;
     QPointer<ColorWheelController> m_color;
+    QPointer<HubPadController> m_pad;
     QPointer<PullController> m_pull; ///< Held, or springing back.
     bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.
     QPointF m_origin;

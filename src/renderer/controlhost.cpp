@@ -11,6 +11,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 
 // QT_LOGGING_RULES="org.ticktock.controls.debug=true" logs what opens and turns.
 Q_LOGGING_CATEGORY(lcControls, "org.ticktock.controls", QtWarningMsg)
@@ -126,7 +127,7 @@ void ControlHost::addBinding(QObject *binding)
         connect(binding, SIGNAL(changed()), this, SLOT(syncFromPie()));
     }
     connect(binding, &QObject::destroyed, this, [this, binding] {
-        if (m_dial || m_color) {
+        if (m_dial || m_color || m_pad) {
             clearControl(); // it may be turning this one
         }
         m_bindings.removeAll(binding);
@@ -215,6 +216,11 @@ int ControlHost::tickCount() const
 ColorWheelController *ControlHost::colorWheel() const
 {
     return m_color;
+}
+
+HubPadController *ControlHost::hubPad() const
+{
+    return m_pad;
 }
 
 PullController *ControlHost::pull() const
@@ -313,6 +319,10 @@ void ControlHost::clearControl()
         m_color->deleteLater();
         m_color = nullptr;
     }
+    if (m_pad) {
+        m_pad->deleteLater();
+        m_pad = nullptr;
+    }
 }
 
 void ControlHost::syncFromPie()
@@ -379,8 +389,15 @@ void ControlHost::syncFromPie()
                         Q_EMIT ticked(QStringLiteral("color-wheel"), d);
                     });
                 }
-                // PLACEHOLDER: the hub pad comes with milestone M5; until then
-                // ControlLayer shows its name and Back.
+                if (m_type == QLatin1String("hub-pad")) {
+                    m_pad = new HubPadController(find(control.value(QStringLiteral("binding")).toString()), m_title, this);
+                    connect(m_pad, &HubPadController::ticked, this, [this](int d) {
+                        ++m_ticks;
+                        Q_EMIT ticked(QStringLiteral("hub-pad"), d);
+                    });
+                }
+                // A control type this host does not know (a newer menu): its
+                // name and Back (ControlLayer).
             }
             qCDebug(lcControls) << "control opened" << m_type << m_title;
         }
@@ -396,6 +413,9 @@ void ControlHost::syncFromPie()
         }
         if (m_color) {
             m_color->model().setGeometry(c, hub, radius, zoom);
+        }
+        if (m_pad) {
+            m_pad->model().setGeometry(c, hub, radius, zoom);
         }
     }
     if (!levels.isEmpty()) {
@@ -452,7 +472,9 @@ void ControlHost::invokePie(const char *method)
 
 void ControlHost::pointerMoved(qreal x, qreal y)
 {
-    if (m_color && m_pointerDown) {
+    if (m_pad && m_pointerDown) {
+        m_pad->model().move(pt(x, y));
+    } else if (m_color && m_pointerDown) {
         m_color->model().move(pt(x, y));
     } else if (m_dial && m_pointerDown) {
         m_dial->model().move(pt(x, y));
@@ -482,7 +504,10 @@ void ControlHost::pointerMoved(qreal x, qreal y)
 
 void ControlHost::pointerPressed(qreal x, qreal y)
 {
-    if (m_color) {
+    if (m_pad) {
+        m_pointerDown = true;
+        m_pad->model().press(pt(x, y));
+    } else if (m_color) {
         m_pointerDown = true;
         m_color->model().press(pt(x, y));
     } else if (m_dial) {
@@ -499,6 +524,25 @@ void ControlHost::pointerPressed(qreal x, qreal y)
 
 void ControlHost::pointerReleased(qreal x, qreal y)
 {
+    if (m_pad) {
+        const bool wasDown = m_pointerDown;
+        m_pointerDown = false;
+        if (!wasDown) {
+            return;
+        }
+        const std::optional<std::size_t> preset = m_pad->model().pressedPreset();
+        switch (m_pad->model().release(pt(x, y))) {
+        case ticktock::controls::HubPadModel::Outcome::Back:
+            back();
+            break;
+        case ticktock::controls::HubPadModel::Outcome::Preset:
+            Q_EMIT m_pad->presetApplied(int(preset.value_or(0)));
+            break;
+        case ticktock::controls::HubPadModel::Outcome::None:
+            break;
+        }
+        return;
+    }
     if (m_color) {
         const bool wasDown = m_pointerDown;
         m_pointerDown = false;
@@ -567,7 +611,9 @@ void ControlHost::pointerReleased(qreal x, qreal y)
 
 void ControlHost::step(int delta)
 {
-    if (m_color) {
+    if (m_pad) {
+        m_pad->model().step(delta);
+    } else if (m_color) {
         m_color->model().step(delta);
     } else if (m_dial) {
         m_dial->model().step(delta);
@@ -581,9 +627,9 @@ void ControlHost::step(int delta)
 
 void ControlHost::select()
 {
-    if (m_dial || m_color) {
-        // PLACEHOLDER (open point): Enter on the dial or the color wheel keeps
-        // the value and closes the pie, as a selection ends a control (rule 2.7).
+    if (m_dial || m_color || m_pad) {
+        // PLACEHOLDER (open point): Enter on the dial, the color wheel or the
+        // hub pad keeps the value and closes the pie, as a selection ends a control (rule 2.7).
         invokePie("done");
     } else if (m_reel) {
         // The hub picks the name at the marker (rule 2.15).
@@ -632,7 +678,9 @@ void ControlHost::dismiss()
 
 void ControlHost::turn(qreal notches)
 {
-    if (m_color) {
+    if (m_pad) {
+        m_pad->model().turn(notches);
+    } else if (m_color) {
         m_color->model().turn(notches);
     } else if (m_dial) {
         m_dial->model().turn(notches);
@@ -644,7 +692,9 @@ void ControlHost::turn(qreal notches)
 
 void ControlHost::twist(qreal degrees)
 {
-    if (m_color) {
+    if (m_pad) {
+        m_pad->model().twist(degrees);
+    } else if (m_color) {
         m_color->model().twist(degrees);
     } else if (m_dial) {
         m_dial->model().twist(degrees);
@@ -656,7 +706,9 @@ void ControlHost::twist(qreal degrees)
 
 void ControlHost::jump(int delta)
 {
-    if (m_color) {
+    if (m_pad) {
+        m_pad->model().jump(delta);
+    } else if (m_color) {
         m_color->model().jump(delta);
     } else if (m_dial) {
         m_dial->model().jump(delta);

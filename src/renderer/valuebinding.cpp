@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QVariantMap>
+
 using ticktock::controls::BindingDescription;
 
 ValueBinding::ValueBinding(QObject *parent)
@@ -158,16 +160,119 @@ void ValueBinding::setCurrentColor(const ticktock::controls::Hsv &color)
 
 QString ValueBinding::kindName() const
 {
-    return m_description.kind == ticktock::controls::BindingKind::Color ? QStringLiteral("color") : QStringLiteral("value");
+    switch (m_description.kind) {
+    case ticktock::controls::BindingKind::Color:
+        return QStringLiteral("color");
+    case ticktock::controls::BindingKind::Pair:
+        return QStringLiteral("pair");
+    case ticktock::controls::BindingKind::Value:
+        break;
+    }
+    return QStringLiteral("value");
 }
 
 void ValueBinding::setKindName(const QString &kind)
 {
-    const auto k = kind == QLatin1String("color") ? ticktock::controls::BindingKind::Color : ticktock::controls::BindingKind::Value;
+    const auto k = kind == QLatin1String("color") ? ticktock::controls::BindingKind::Color
+        : kind == QLatin1String("pair")           ? ticktock::controls::BindingKind::Pair
+                                                  : ticktock::controls::BindingKind::Value;
     if (k != m_description.kind) {
         m_description.kind = k;
         publish();
     }
+}
+
+double ValueBinding::value2() const
+{
+    return m_value2;
+}
+
+void ValueBinding::requestPair(double v, double v2)
+{
+    if (m_available) {
+        doRequestPair(clamped(v), clamped2(v2));
+    }
+}
+
+void ValueBinding::doRequestPair(double v, double v2)
+{
+    doRequestValue(v);
+    (void)v2;
+}
+
+void ValueBinding::setCurrentPair(double v, double v2)
+{
+    if (v != m_value || v2 != m_value2) {
+        m_value = v;
+        m_value2 = v2;
+        publish();
+    }
+}
+
+#define TT_DESCRIPTION_FIELD(Type, getter, setter, field) \
+    Type ValueBinding::getter() const \
+    { \
+        return m_description.field; \
+    } \
+    void ValueBinding::setter(Type v) \
+    { \
+        if (!(m_description.field == v)) { \
+            m_description.field = v; \
+            publish(); \
+        } \
+    }
+TT_DESCRIPTION_FIELD(double, minimum2, setMinimum2, minimum2)
+TT_DESCRIPTION_FIELD(double, maximum2, setMaximum2, maximum2)
+TT_DESCRIPTION_FIELD(double, step2, setStep2, step2)
+TT_DESCRIPTION_FIELD(double, page2, setPage2, page2)
+#undef TT_DESCRIPTION_FIELD
+
+#define TT_DESCRIPTION_TEXT(getter, setter, field) \
+    QString ValueBinding::getter() const \
+    { \
+        return QString::fromStdString(m_description.field); \
+    } \
+    void ValueBinding::setter(const QString &v) \
+    { \
+        if (m_description.field != v.toStdString()) { \
+            m_description.field = v.toStdString(); \
+            publish(); \
+        } \
+    }
+TT_DESCRIPTION_TEXT(unit2, setUnit2, unit2)
+TT_DESCRIPTION_TEXT(padTop, setPadTop, padTop)
+TT_DESCRIPTION_TEXT(padBottom, setPadBottom, padBottom)
+TT_DESCRIPTION_TEXT(padLeft, setPadLeft, padLeft)
+TT_DESCRIPTION_TEXT(padRight, setPadRight, padRight)
+#undef TT_DESCRIPTION_TEXT
+
+QVariantList ValueBinding::presets() const
+{
+    QVariantList out;
+    for (const auto &p : m_description.presets) {
+        out << QVariantMap{{QStringLiteral("label"), QString::fromStdString(p.label)}, {QStringLiteral("value"), p.value}, {QStringLiteral("value2"), p.value2}};
+    }
+    return out;
+}
+
+void ValueBinding::setPresets(const QVariantList &list)
+{
+    const auto presets = presetsFrom(list);
+    if (presets != m_description.presets) {
+        m_description.presets = presets;
+        publish();
+    }
+}
+
+std::vector<ticktock::controls::BindingPreset> ValueBinding::presetsFrom(const QVariantList &list)
+{
+    std::vector<ticktock::controls::BindingPreset> out;
+    for (const QVariant &v : list) {
+        const QVariantMap m = v.toMap();
+        out.push_back({m.value(QStringLiteral("label")).toString().toStdString(), m.value(QStringLiteral("value")).toDouble(),
+                       m.value(QStringLiteral("value2")).toDouble()});
+    }
+    return out;
 }
 
 QColor ValueBinding::qcolor() const

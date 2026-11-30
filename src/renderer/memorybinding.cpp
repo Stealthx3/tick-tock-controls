@@ -66,6 +66,14 @@ void MemoryValueBinding::doRequestColor(const ticktock::controls::Hsv &color)
 {
     setCurrentColor(color);
 }
+void MemoryValueBinding::setCurrent2(double v)
+{
+    setCurrentPair(value(), v);
+}
+void MemoryValueBinding::doRequestPair(double v, double v2)
+{
+    setCurrentPair(v, v2);
+}
 void MemoryValueBinding::doRequestValue(double v)
 {
     setCurrentValue(v);

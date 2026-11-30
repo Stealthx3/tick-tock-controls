@@ -17,6 +17,7 @@ Item {
     property alias wifi: wifi
     property alias timer: timer
     property alias accent: accent
+    property alias nightLight: nightLight
     property alias controlLayer: controlLayer
 
     function summon(json) {
@@ -30,6 +31,13 @@ Item {
         MemoryBinding { id: volume; bindingId: "output-volume"; toggleBindingId: "output-mute"; current: 0.5; step: 0.02; page: 0.1; hasToggle: true; text: "Speakers" }
         MemoryBinding { id: wifi; bindingId: "wifi"; hasToggle: true; on: true }
         MemoryBinding { id: accent; bindingId: "accent"; kind: "color"; currentColor: Qt.hsva(200 / 360, 0.5, 0.8, 1); text: "Accent" }
+        MemoryBinding {
+            id: nightLight; bindingId: "night-light"; kind: "pair"; text: "Night light"
+            current: 0.5; current2: 0.5; step: 0.05; page: 0.2; step2: 0.05
+            padTop: "brighter"; padLeft: "cool"; padRight: "warm"
+            presets: [{ label: "Day", value: 1, value2: 0 }, { label: "Reading", value: 0.8, value2: 0.4 },
+                      { label: "Evening", value: 0.6, value2: 0.7 }, { label: "Night", value: 0.3, value2: 1 }]
+        }
         MemoryBinding { id: timer; bindingId: "timer"; maximum: 60; step: 1; page: 5; unit: "min"; current: 25; text: "Tea" }
     }
     PieView { anchors.fill: parent; controller: pie; motionScale: 0 }

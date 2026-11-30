@@ -35,9 +35,37 @@ void Binding::notifyChanged()
     }
 }
 
+namespace
+{
+double clampTo(const BindingDescription &d, double v);
+}
+
 double Binding::clamped(double v) const
 {
-    const BindingDescription d = description();
+    return clampTo(description(), v);
+}
+
+double Binding::clamped2(double v) const
+{
+    return clampTo(description().secondAxis(), v);
+}
+
+BindingDescription BindingDescription::secondAxis() const
+{
+    BindingDescription d;
+    d.id = id;
+    d.minimum = minimum2;
+    d.maximum = maximum2;
+    d.step = step2;
+    d.page = page2;
+    d.unit = unit2;
+    return d;
+}
+
+namespace
+{
+double clampTo(const BindingDescription &d, double v)
+{
     v = std::clamp(v, std::min(d.minimum, d.maximum), std::max(d.minimum, d.maximum));
     if (d.step > 0) {
         v = d.minimum + std::round((v - d.minimum) / d.step) * d.step;
@@ -45,6 +73,7 @@ double Binding::clamped(double v) const
     }
     return v;
 }
+} // namespace
 
 MemoryBinding::MemoryBinding(BindingDescription description, double value)
     : m_description(std::move(description))
@@ -152,6 +181,37 @@ void MemoryBinding::setColor(const Hsv &color)
     }
 }
 
+double MemoryBinding::value2() const
+{
+    return m_value2;
+}
+
+void MemoryBinding::requestPair(double v, double v2)
+{
+    ++m_requests;
+    v = clamped(v);
+    v2 = clamped2(v2);
+    if (m_deferred) {
+        m_pendingPair[0] = v;
+        m_pendingPair[1] = v2;
+        m_hasPendingPair = true;
+        return;
+    }
+    if (v != m_value || v2 != m_value2) {
+        m_value = v;
+        m_value2 = v2;
+        notifyChanged();
+    }
+}
+
+void MemoryBinding::setValue2(double v)
+{
+    if (v != m_value2) {
+        m_value2 = v;
+        notifyChanged();
+    }
+}
+
 void MemoryBinding::setDeferred(bool deferred)
 {
     m_deferred = deferred;
@@ -163,6 +223,13 @@ std::size_t MemoryBinding::deliver()
     if (m_hasPending) {
         m_hasPending = false;
         setValue(m_pending);
+        ++n;
+    }
+    if (m_hasPendingPair) {
+        m_hasPendingPair = false;
+        m_value = m_pendingPair[0];
+        m_value2 = m_pendingPair[1];
+        notifyChanged();
         ++n;
     }
     if (m_hasPendingColor) {
