@@ -71,6 +71,10 @@ class ControlHost : public QObject
     /// Unlike the other controls it is not in the pie's place: the pie stays.
     /// (Named pullSlice so that pull(amount), the input layer's intent, is free.)
     Q_PROPERTY(PullController *pullSlice READ pullSlice NOTIFY changed)
+    /// True while the open pie's aimed slice is an enabled pull slice (and no
+    /// control is open): a trigger then pulls it instead of zooming
+    /// (tick-tock-input's matrix format version 4, `when: pull-slice`).
+    Q_PROPERTY(bool pullAimed READ pullAimed NOTIFY changed)
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
     Q_PROPERTY(int tickCount READ tickCount NOTIFY ticked)
@@ -98,6 +102,7 @@ public:
     ColorWheelController *colorWheel() const;
     HubPadController *hubPad() const;
     PullController *pullSlice() const;
+    bool pullAimed() const;
     QPointF origin() const;
     int tickCount() const;
 
@@ -161,6 +166,9 @@ private:
     /// Let go of a pulled slice: at the notch its action runs, else it
     /// springs back. `pointer`: the pie then takes the release on the slice.
     void finishPull(bool pointer);
+    /// The newest level and its aimed slice when that is an enabled pull
+    /// slice on a ring (not a list) with no control open; else empty maps.
+    QVariantMap aimedPullSlice(QVariantMap *level = nullptr) const;
     void moveTriggerPull(double amount);
     /// Let go of the pull slice; `springBack` keeps it drawn while it returns.
     void dropPull(bool springBack = false);

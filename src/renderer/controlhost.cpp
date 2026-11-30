@@ -272,24 +272,44 @@ void ControlHost::dropPull(bool springBack)
     pull->deleteLater();
 }
 
+QVariantMap ControlHost::aimedPullSlice(QVariantMap *level) const
+{
+    const QVariantList levels = m_pie && !controlActive() && m_pie->property("open").toBool() ? m_pie->property("levels").toList() : QVariantList();
+    const QVariantMap lv = levels.isEmpty() ? QVariantMap() : levels.last().toMap();
+    const int aimed = lv.value(QStringLiteral("aimedIndex"), -1).toInt();
+    if (level) {
+        *level = lv;
+    }
+    if (aimed < 0 || lv.value(QStringLiteral("form")).toInt() == formList) {
+        return {};
+    }
+    for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
+        const QVariantMap s = v.toMap();
+        if (s.value(QStringLiteral("index")).toInt() == aimed) {
+            if (s.value(QStringLiteral("control")).toString() == QLatin1String("pull") && s.value(QStringLiteral("enabled")).toBool()) {
+                return s;
+            }
+            break;
+        }
+    }
+    return {};
+}
+
+bool ControlHost::pullAimed() const
+{
+    return !aimedPullSlice().isEmpty();
+}
+
 bool ControlHost::watchPull(QPointF p, bool byTrigger)
 {
     if (m_pulling) {
         return false;
     }
-    const QVariantList levels = m_pie && !controlActive() ? m_pie->property("levels").toList() : QVariantList();
     const bool held = m_pie && m_pie->property("held").toBool();
-    const QVariantMap lv = levels.isEmpty() ? QVariantMap() : levels.last().toMap();
-    const int aimed = lv.value(QStringLiteral("aimedIndex"), -1).toInt();
-    QVariantMap slice;
-    if ((held || byTrigger) && aimed >= 0 && lv.value(QStringLiteral("form")).toInt() != formList) {
-        for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
-            if (v.toMap().value(QStringLiteral("index")).toInt() == aimed) {
-                slice = v.toMap();
-            }
-        }
-    }
-    if (slice.value(QStringLiteral("control")).toString() != QLatin1String("pull") || !slice.value(QStringLiteral("enabled")).toBool()) {
+    QVariantMap lv;
+    const QVariantMap slice = (held || byTrigger) ? aimedPullSlice(&lv) : QVariantMap();
+    const int aimed = slice.value(QStringLiteral("index"), -1).toInt();
+    if (slice.isEmpty()) {
         if (m_pull && m_pull->held()) {
             dropPull();
         }
