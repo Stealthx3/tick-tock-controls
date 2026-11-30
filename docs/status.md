@@ -145,6 +145,10 @@ Merged as tick-tock-controls#8. Rule 2.16 and plate p. 46: two linked values, su
 
 All seven control types now exist; ControlLayer's "not built yet" placeholder is kept only for a control type this host does not know.
 
+## WirePlumber init shares the process (in review)
+
+`OutputVolume` now calls `wp_init(WP_INIT_ALL & ~WP_INIT_SET_GLIB_LOG)`. With `WP_INIT_ALL`, GLib aborted when another WirePlumber user in the same process (the Timepiece host's MicrophoneStatus) set GLib's log writer a second time (found by the Timepiece thread). WirePlumber's messages now go through GLib's default log writer.
+
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
