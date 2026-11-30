@@ -278,6 +278,84 @@ private Q_SLOTS:
         QCOMPARE(d.binding.value(), 0.6);
         QCOMPARE(d.model.valueText(), std::string("60%"));
     }
+
+    void detentDialSpansTheRangeInAFullTurn()
+    {
+        // Rule 2.11, plate p. 40: a timer, 0 to 60 minutes, a click a minute.
+        BindingDescription d;
+        d.id = "timer";
+        d.maximum = 60;
+        d.step = 1;
+        d.page = 5;
+        d.unit = "min";
+        MemoryBinding timer(d, 25);
+        DialMetrics m;
+        m.detent = true;
+        DialModel dial(timer, m);
+        dial.setGeometry({500, 400}, 48, 150, 1);
+        std::vector<int> ticks;
+        dial.ticked = [&](int dir) {
+            ticks.push_back(dir);
+        };
+        QCOMPARE(dial.detentCount(), 60);
+        QCOMPARE(dial.degreesPerStep(), 6.0);
+        QCOMPARE(dial.arcAngle(), 150.0);
+        QCOMPARE(dial.valueText(), std::string("25 min"));
+        QVERIFY(!dial.hasMute());
+        // Labels every 10 (at most six), bare numbers: 0 at 12, 20 at 4 o'clock.
+        const auto labels = dial.labels();
+        QCOMPARE(labels.size(), std::size_t(6));
+        QCOMPARE(labels[2].text, std::string("20"));
+        QCOMPARE(labels[2].angle, 120.0);
+        // Every input steps one detent at a time and clicks each.
+        dial.turn(2);
+        dial.step(-1);
+        dial.jump(1);
+        QCOMPARE(timer.value(), 31.0);
+        QCOMPARE(ticks.size(), std::size_t(8));
+        dial.twist(12); // two detents of 6 degrees
+        QCOMPARE(timer.value(), 33.0);
+        // The arc follows a finger round the ring, whatever the distance.
+        dial.press(pointAt({500, 400}, 198, 300));
+        for (int i = 1; i <= 10; ++i) {
+            dial.move(pointAt({500, 400}, 198 + 3 * i, 300));
+        }
+        dial.release(pointAt({500, 400}, 228, 300));
+        QCOMPARE(timer.value(), 38.0);
+        // End stops: no wrap past 60 or below 0, and no click there.
+        ticks.clear();
+        dial.turn(100);
+        QCOMPARE(timer.value(), 60.0);
+        QCOMPARE(dial.arcAngle(), 360.0);
+        QCOMPARE(ticks.size(), std::size_t(22));
+        QCOMPARE(dial.turn(1), 0);
+        QCOMPARE(ticks.size(), std::size_t(22));
+        dial.turn(-100);
+        QCOMPARE(timer.value(), 0.0);
+        // A press on the hub's middle is not a bar on the detent dial.
+        QCOMPARE(dial.partAt({500, 400 + 48 * 0.4}), DialPart::Hub);
+    }
+
+    void detentDialWithFewSteps()
+    {
+        // A zoom level: five detents, each a fifth of the turn, all labelled.
+        BindingDescription d;
+        d.id = "zoom";
+        d.minimum = 50;
+        d.maximum = 300;
+        d.step = 50;
+        d.unit = "%";
+        MemoryBinding zoom(d, 100);
+        DialMetrics m;
+        m.detent = true;
+        DialModel dial(zoom, m);
+        QCOMPARE(dial.degreesPerStep(), 72.0);
+        QCOMPARE(dial.labels().size(), std::size_t(5));
+        dial.twist(70);
+        QCOMPARE(zoom.value(), 100.0);
+        dial.twist(3);
+        QCOMPARE(zoom.value(), 150.0);
+    }
 };
 
 QTEST_GUILESS_MAIN(DialTest)

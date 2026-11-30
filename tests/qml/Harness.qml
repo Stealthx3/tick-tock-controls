@@ -15,6 +15,7 @@ Item {
     property alias host: host
     property alias volume: volume
     property alias wifi: wifi
+    property alias timer: timer
     property alias controlLayer: controlLayer
 
     function summon(json) {
@@ -27,6 +28,7 @@ Item {
         pie: pie
         MemoryBinding { id: volume; bindingId: "output-volume"; toggleBindingId: "output-mute"; current: 0.5; step: 0.02; page: 0.1; hasToggle: true; text: "Speakers" }
         MemoryBinding { id: wifi; bindingId: "wifi"; hasToggle: true; on: true }
+        MemoryBinding { id: timer; bindingId: "timer"; maximum: 60; step: 1; page: 5; unit: "min"; current: 25; text: "Tea" }
     }
     PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
     ControlLayer { id: controlLayer; anchors.fill: parent; host: host; motionScale: 0 }

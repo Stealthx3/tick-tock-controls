@@ -22,6 +22,6 @@ target_sources(TickTockControlsQml PRIVATE
     pullcontroller.cpp pullcontroller.h
     controlhost.cpp controlhost.h
 )
-ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml DialView.qml ReelView.qml PullView.qml)
+ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml DialView.qml ReelView.qml PullView.qml DetentDialView.qml)
 target_link_libraries(TickTockControlsQml PRIVATE Qt6::Qml Qt6::Quick TickTock::ControlsCore tick_tock_controls_valuebinding)
 ecm_finalize_qml_module(TickTockControlsQml DESTINATION ${KDE_INSTALL_QMLDIR})

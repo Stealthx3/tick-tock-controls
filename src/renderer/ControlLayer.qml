@@ -25,8 +25,18 @@ Item {
         // A model of the one open control: its view goes with it, and is never
         // left looking at a control that has closed.
         Repeater {
-            model: root.host.dial ? [root.host.dial] : []
+            model: root.host.dial && !root.host.dial.detent ? [root.host.dial] : []
             delegate: DialView {
+                required property var modelData
+                width: root.width
+                height: root.height
+                dial: modelData
+                motionScale: root.motionScale
+            }
+        }
+        Repeater {
+            model: root.host.dial && root.host.dial.detent ? [root.host.dial] : []
+            delegate: DetentDialView {
                 required property var modelData
                 width: root.width
                 height: root.height

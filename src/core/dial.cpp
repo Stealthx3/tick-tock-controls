@@ -75,7 +75,54 @@ double DialModel::backRadius() const
 
 bool DialModel::hasMute() const
 {
-    return m_binding.description().hasToggle;
+    return !m_metrics.detent && m_binding.description().hasToggle;
+}
+
+int DialModel::detentCount() const
+{
+    const BindingDescription d = m_binding.description();
+    if (d.step <= 0 || d.maximum <= d.minimum) {
+        return 1;
+    }
+    return std::max(1, int(std::lround((d.maximum - d.minimum) / d.step)));
+}
+
+double DialModel::degreesPerStep() const
+{
+    return m_metrics.detent ? 360.0 / detentCount() : m_metrics.degreesPerTick;
+}
+
+std::vector<DialLabel> DialModel::labels() const
+{
+    std::vector<DialLabel> out;
+    if (!m_metrics.detent) {
+        return out;
+    }
+    const BindingDescription d = m_binding.description();
+    const int count = detentCount();
+    // Every n-th detent, n a round number (1, 2, 5, 10, 20, 50, ...), so at
+    // most maxLabels show (PLACEHOLDER).
+    const int most = std::max(1, m_metrics.maxLabels);
+    int every = 1;
+    for (int scale = 1; (count + every - 1) / every > most; scale *= 10) {
+        for (int m : {1, 2, 5}) {
+            every = m * scale;
+            if ((count + every - 1) / every <= most) {
+                break;
+            }
+        }
+    }
+    // A full turn: the maximum shares 12 o'clock with the minimum, which is labelled.
+    for (int i = 0; i < count; i += every) {
+        DialLabel l;
+        l.value = d.minimum + i * d.step;
+        l.angle = 360.0 * i / count;
+        BindingDescription plain = d;
+        plain.unit = d.unit == "%" ? "%" : "";
+        l.text = formatValue(plain, l.value);
+        out.push_back(l);
+    }
+    return out;
 }
 
 Point DialModel::muteCenter() const
@@ -112,7 +159,7 @@ DialPart DialModel::partAt(Point p) const
         return DialPart::Mute;
     }
     const double grip = m_metrics.barGrip * m_zoom;
-    if (p.x >= barLeft() - grip && p.x <= barRight() + grip && std::abs(p.y - barY()) <= grip) {
+    if (!m_metrics.detent && p.x >= barLeft() - grip && p.x <= barRight() + grip && std::abs(p.y - barY()) <= grip) {
         return DialPart::Bar;
     }
     if (distance(p, m_center) < m_hubRadius) {
@@ -138,7 +185,7 @@ int DialModel::applyTicks(int ticks)
     }
     m_target = next;
     m_binding.requestValue(next);
-    m_rotation += double(moved) * m_metrics.degreesPerTick;
+    m_rotation += double(moved) * degreesPerStep();
     if (ticked) {
         for (int i = 0; i < std::abs(moved); ++i) {
             ticked(moved > 0 ? 1 : -1);
@@ -159,8 +206,8 @@ int DialModel::turn(double notches)
 int DialModel::twist(double degrees)
 {
     m_degrees += degrees;
-    const int ticks = wholeTicks(m_degrees / m_metrics.degreesPerTick);
-    m_degrees -= ticks * m_metrics.degreesPerTick;
+    const int ticks = wholeTicks(m_degrees / degreesPerStep());
+    m_degrees -= ticks * degreesPerStep();
     return applyTicks(ticks);
 }
 
@@ -206,7 +253,10 @@ int DialModel::move(Point p)
         const double a = angleOf(m_center, p);
         m_swept += wrapDelta(a - m_lastAngle);
         m_lastAngle = a;
-        const double perTick = m_metrics.degreesPerTick * std::max(1.0, distance(p, m_center) / std::max(m_radius, 1.0));
+        // The detent dial's arc follows the finger round its scale (no
+        // precision by distance: interpretation).
+        const double perTick = m_metrics.detent ? degreesPerStep()
+                                                : m_metrics.degreesPerTick * std::max(1.0, distance(p, m_center) / std::max(m_radius, 1.0));
         const int ticks = wholeTicks(m_swept / perTick);
         m_swept -= ticks * perTick;
         return applyTicks(ticks);

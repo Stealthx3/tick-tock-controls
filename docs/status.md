@@ -52,10 +52,26 @@ Branch `m5-pull` here, with tick-tock-pie-engine branch `pull-past-the-rim` (mer
 - **`PullView`** (placeholder look, in `ControlLayer`): the slice stretched out to the pointer, the notch, a spring back (360 ms), a snap past the notch that settles (280 ms) with a flash, and a tremble with each pulse.
 - **Tests**: `core.pull` (grab, stretch, lock, give, pulses, zoom, screen edge) and five cases in `renderer.controlhost` with the real engine (a click only aims; a pull past the notch runs the action and closes the pie; an early release over another slice only cancels; dragged back out unlocks; a stroke out of the hub grabs at the rim). Results: the integration build passes on Plasma 6.8.3 on Arch (13 of the controls and engine tests, the M3 end-to-end test included) and on Plasma 6.6.7 on Ubuntu (27 of 27).
 
+## Milestone M5: the detent dial (in review)
+
+Branch `m5-detent`, built on `m5-pull`. Rule 2.11 and plate p. 40: stepped values such as a timer, a brush size or a zoom level.
+
+- **The core**: `DialModel` in detent mode (`DialMetrics::detent`).
+  - A full turn spans the range, like a kitchen timer's face: 0 at 12 o'clock, one detent per step (360° divided by the number of steps), an arc filling to the value.
+  - It clicks at each step and stops at both ends with no wrap.
+  - Labels round the ring every round number of detents, at most six (a timer of 0 to 60 gets 0, 10, ..., 50).
+  - Every dial input works the same: wheel, keys, Page Up and Down, twist, and a finger round the ring. The arc follows the finger at any distance.
+  - No bar in the hub and no Mute; Back orbits as on the dial.
+- **The renderer**: ControlHost opens `detent-dial` slices as a `DialController` with `detent` set; `ticked("detent-dial", ±1)` per click. New properties `detent`, `arcAngle`, `labels`, `degreesPerStep`. `DetentDialView` is the placeholder look: the scale and labels, the arc (a 240 ms snap with overshoot, the motion studies' 120 ms doubled), the value with its unit in the hub, and Back.
+- **Tests**:
+  - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
+  - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
+
 ## Next
 
 
-- Milestone M5: the detent dial, the color wheel and the hub pad (each shows a placeholder with Back today). Context pies can use pull past the rim once both pull requests merge.
+
+- Milestone M5: the color wheel and the hub pad (each shows a placeholder with Back today). Context pies can use pull past the rim once both pull requests merge.
 - With hardware: the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -86,7 +102,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).
 14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
 15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
-16. **Controls not built yet** (detent dial, color wheel, hub pad) open in place with their name and Back.
+16. **Controls not built yet** (color wheel, hub pad) open in place with their name and Back.
 17. **Animations** of closing (the dial folding into the hub, the reel folding back, the slices blooming back) are not drawn yet; Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
 18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
@@ -95,6 +111,9 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 22. **Pulling without a pointer**: keys, a D-pad and a stick have no way to pull yet, and a pull slice only aims. The motion studies give a gamepad the right trigger (pulled to the notch, eased back, let go), which needs an analog trigger intent from tick-tock-input. The keyboard has none in the documents.
 23. **Pull in a list** (below the third level, rule 2.23): a list has no rim, so a pull item there can be aimed but not pulled (placeholder).
 24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
+
+25. **The detent dial's scale**: a full turn spans the range and 0 sits at 12 o'clock (read from plate p. 40's timer). How many labels show (at most six) and their round numbers are placeholders. A detent dial has no precision by distance, so the arc stays under the finger (interpretation). Detent positions are the binding's step grid; a binding cannot yet list uneven detents, such as zoom levels of 33, 50, 67 and 100% (case study p. 40 lists "detent positions" in a binding's description: open).
+26. **Enter on the detent dial** keeps the value and closes the pie, as on the dial. The watch's "pressing the crown starts it" (plate p. 41) belongs to the timer's binding, not to the control (interpretation).
 
 ## Interface needs
 

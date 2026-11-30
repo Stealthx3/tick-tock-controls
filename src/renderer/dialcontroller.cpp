@@ -3,9 +3,11 @@
 
 #include "dialcontroller.h"
 
+#include <QVariantMap>
+
 using namespace ticktock::controls;
 
-DialController::DialController(Binding *binding, const QString &bindingId, const QString &title, QObject *parent)
+DialController::DialController(Binding *binding, const QString &bindingId, const QString &title, bool detent, QObject *parent)
     : QObject(parent)
     , m_bindingId(bindingId)
     , m_title(title)
@@ -19,7 +21,9 @@ DialController::DialController(Binding *binding, const QString &bindingId, const
         m_missing->setAvailable(false);
         m_binding = m_missing.get();
     }
-    m_model = std::make_unique<DialModel>(*m_binding);
+    DialMetrics metrics;
+    metrics.detent = detent;
+    m_model = std::make_unique<DialModel>(*m_binding, metrics);
     m_model->changed = [this] {
         Q_EMIT changed();
     };
@@ -59,6 +63,30 @@ double DialController::fraction() const
 {
     return m_model->fraction();
 }
+bool DialController::detent() const
+{
+    return m_model->detent();
+}
+
+double DialController::arcAngle() const
+{
+    return m_model->arcAngle();
+}
+
+QVariantList DialController::labels() const
+{
+    QVariantList out;
+    for (const DialLabel &l : m_model->labels()) {
+        out << QVariantMap{{QStringLiteral("angle"), l.angle}, {QStringLiteral("text"), QString::fromStdString(l.text)}};
+    }
+    return out;
+}
+
+double DialController::degreesPerStep() const
+{
+    return m_model->degreesPerStep();
+}
+
 double DialController::rotation() const
 {
     return m_model->rotation();

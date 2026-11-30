@@ -8,6 +8,13 @@
 // sits on the rim at the bottom, and the Back button orbits just outside it
 // (rule 2.7).
 //
+// The detent dial (rule 2.11) is the same model in detent mode: stepped
+// values such as a timer, a brush size or a zoom level. A full turn spans the
+// range, like a kitchen timer's face (plate p. 40: 0 at 12 o'clock, the
+// labels 20, 30 and 40 round the ring, "clicks each minute"); an amber arc
+// fills from 12 o'clock to the value, it clicks at each step and stops at
+// both ends. It has no bar in the hub and no Mute; Back orbits as on the dial.
+//
 // The model holds no look: it says where its parts are and what each input
 // does to the bound value. The renderer draws it (a placeholder until
 // tick-tock-themes).
@@ -20,6 +27,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ticktock::controls
 {
@@ -36,6 +44,18 @@ struct DialMetrics {
     double barLength = 1.3; ///< PLACEHOLDER: the hub's bar is this many hub radii long ("a short amber bar", rule 2.9).
     double barDrop = 0.4; ///< PLACEHOLDER: the bar sits this share of the hub radius below the hub's centre.
     double barGrip = 12; ///< PLACEHOLDER: how far above and below the bar a press still grabs it.
+    /// The detent dial (rule 2.11): a full turn spans the range, one detent
+    /// per step (degreesPerTick is ignored), no bar, no Mute.
+    bool detent = false;
+    /// PLACEHOLDER: at most this many labels round a detent dial's ring.
+    int maxLabels = 6;
+};
+
+/// A label on a detent dial's ring.
+struct DialLabel {
+    double angle = 0; ///< Clockwise from 12 o'clock.
+    double value = 0;
+    std::string text; ///< The number alone; the hub shows it with its unit.
 };
 
 enum class DialPart {
@@ -93,6 +113,23 @@ public:
     {
         return m_rotation;
     }
+
+    /// Degrees the dial turns for one step: the metrics' tick mark on the
+    /// endless dial, the range spread over a full turn on the detent dial.
+    double degreesPerStep() const;
+    bool detent() const
+    {
+        return m_metrics.detent;
+    }
+    /// Detent dial: where the amber arc ends, 0 to 360 clockwise from 12.
+    double arcAngle() const
+    {
+        return fraction() * 360;
+    }
+    /// Detent dial: the labelled detents round the ring (empty on the dial).
+    std::vector<DialLabel> labels() const;
+    /// Detent dial: the number of steps across the range.
+    int detentCount() const;
 
     // Where the parts are.
     Point backCenter() const;
