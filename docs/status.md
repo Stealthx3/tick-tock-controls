@@ -89,9 +89,9 @@ Merged as tick-tock-controls#6. Rule 2.13 and plate p. 42: hue around the ring, 
   - `core.colorwheel`: codes, point to hue and saturation, the hub, every input with its tick direction, greys, pending requests, unavailability, Back.
   - `renderer.controlhost`: picking cyan at the rim keeps the brightness, the wheel turns the hue, Back; a wheel bound to a number is unavailable.
 
-## Milestone M5: the hub pad (in review)
+## Milestone M5: the hub pad (merged 2026-11-30)
 
-Branch `m5-hubpad`. Rule 2.16 and plate p. 46: two linked values, such as brightness and warmth, share the hub as a pad, with presets as slices around it.
+Merged as tick-tock-controls#8. Rule 2.16 and plate p. 46: two linked values, such as brightness and warmth, share the hub as a pad, with presets as slices around it.
 
 - **Pair bindings** (`docs/bindings.md`, interface version 3, additive): a second value with its own range, step, page and unit, plus the words on the pad's edges and named presets.
 - **The core** (`src/core/hubpad.h`, `HubPadModel`):
@@ -112,12 +112,10 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 
 ## Next
 
-
-
-
-
-- Milestone M5 for this project is built once the hub pad pull request merges. Context pies can use pull past the rim now.
-- With hardware: the checks under "Needs real hardware".
+- **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
+- **Waiting on tick-tock-input's matrix format version 3** (see Interface needs). The integration session routes it to an input thread. When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
+- **Open point 25** (uneven detents) is with the maintainer, through the integration session.
+- **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
 
@@ -169,7 +167,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 ## Interface needs
 
 - **tick-tock-pie-engine**: nothing open. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
-- **tick-tock-input: proposed matrix format version 3** (the integration session routes it to the input thread when one exists). Matrix format version 2 is merged (tick-tock-input#3). Three additive intents for open controls, all under `when: control`:
+- **tick-tock-input: proposed matrix format version 3** (the integration session is starting an input thread for it). Matrix format version 2 is merged (tick-tock-input#3). Three additive intents for open controls, all under `when: control`:
   - `aim` (a direction, 0 to 360° clockwise from 12, plus a tilt from 0 to 1): the left stick tilted. The color wheel takes it as hue and saturation, as the motion studies' gamepad row says ("tilt the left stick to the hue"; open point 28). The control decides what a direction means, so other controls may use it later.
   - `pull` (an amount from 0 to 1): an analog trigger, here the right trigger. Pull past the rim follows it to the notch; easing it back unlocks and letting go releases (motion studies' gamepad row; open point 22).
   - `step2` (±1): a step on a control's second axis, from Left and Right while Up and Down keep `step`. The hub pad takes it for its second value (open point 31). This changes which intent Left and Right send on an open control, from `step` to `step2`. Controls with one axis treat `step2` as `step`, so the dial and the reel behave as they do now.
