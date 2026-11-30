@@ -6,6 +6,7 @@
 #   OutputVolume      PipeWire through WirePlumber (libwireplumber-0.5)
 #   ScreenBrightness  PowerDevil's org.kde.ScreenBrightness over D-Bus
 #   AccentColor       Plasma's accent color (kdeglobals, plasma-apply-colorscheme)
+#   NightLight        brightness (PowerDevil) with KWin's night light, a pair
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Qml Quick)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
 find_package(PkgConfig)
@@ -16,7 +17,7 @@ add_feature_info(WirePlumber WIREPLUMBER_FOUND "the output volume binding (libwi
 
 ecm_add_qml_module(TickTockControlsDesktopQml URI "org.ticktock.controls.desktop" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
 target_sources(TickTockControlsDesktopQml PRIVATE bindings/screenbrightness.cpp bindings/screenbrightness.h
-    bindings/accentcolor.cpp bindings/accentcolor.h)
+    bindings/accentcolor.cpp bindings/accentcolor.h bindings/nightlight.cpp bindings/nightlight.h)
 if(WIREPLUMBER_FOUND)
     target_sources(TickTockControlsDesktopQml PRIVATE bindings/outputvolume.cpp bindings/outputvolume.h)
     target_link_libraries(TickTockControlsDesktopQml PRIVATE PkgConfig::WIREPLUMBER)
