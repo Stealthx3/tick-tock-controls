@@ -67,6 +67,20 @@ Merged as tick-tock-controls#5. Rule 2.11 and plate p. 40: stepped values such a
   - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
   - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
 
+## After M5: the accent color binding (in review)
+
+Maintainer decision 2026-11-30 (former open point 29).
+
+- **The host layer**: `AccentColor` (binding id `accent-color`, a color binding), in `src/host/bindings/accentcolor.*`; it adds KConfig (Core) to the host layer's dependencies.
+  - It reads `AccentColor` from kdeglobals' `[General]` group (with none, the scheme's selection color).
+  - It applies a color the way System Settings' Colors page does. It runs plasma-workspace's `plasma-apply-colorscheme --accent-color`, the same `applyScheme()` over kdeglobals with KWin's blend and KGlobalSettings' PaletteChanged, so apps restyle live. The tool does not store the setting, so the binding then writes `AccentColor` as the page does after the colors (found in the lab: the tool alone leaves `[General]` without it).
+  - Picking turns "accent color from wallpaper" off, as a custom color on the Colors page does (interpretation).
+  - The tool runs once at a time; requests meanwhile are coalesced to the latest. Without the tool the binding is unavailable.
+  - Changes from elsewhere show live: kdeglobals written with Notify (KConfigWatcher), or PaletteChanged.
+  - Colors are read and written in KConfig's `r,g,b` text form, so the binding needs no KConfigGui (whose QColor support Ubuntu's linker drops as unused).
+- **Tests**: `host.accent-color` on a private bus and config folder, with a stand-in tool (the test program itself): reading, the fallback, a request confirmed exactly as asked, the wallpaper flag, coalescing, live changes both ways, no tool; and **the real `plasma-apply-colorscheme`** where installed (it runs in the lab on Arch and Ubuntu 6.6).
+- Not in the demo menu yet: a seventh slice would move the end-to-end test's slice positions.
+
 ## After M5: uneven detents, binding interface version 4 (in review)
 
 Maintainer decision 2026-11-30 (former open point 25).
@@ -123,7 +137,7 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
 - **Waiting on tick-tock-input's matrix format version 3** (see Interface needs). The integration session routes it to an input thread. When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
-- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents first (in review), then the accent color binding, then the night light binding, one pull request each.
+- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10, in review), the accent color binding (in review), then the night light binding, one pull request each.
 - **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -133,6 +147,7 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 - **A real mouse wheel**: one notch should be one tick (value120 of 120); KWin's fake axis carries no value120, which the end-to-end test calibrates for.
 - **A touch screen** for the twist on real panels, and **a pen** (its row drives the dial through the same pointer calls; not tested end to end).
 - **A real backlight with PowerDevil**: the display chosen, the indicator flag, the step.
+- **A live Plasma session**: running apps restyling as the accent color wheel turns (the lab checks kdeglobals and the tool, not apps on screen), and how fast the tool's runs feel while turning.
 - **Real audio hardware**: volume through a device's route (WirePlumber's mixer API handles it; only a null sink is tested).
 
 ## Decision log
