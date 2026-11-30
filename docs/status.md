@@ -17,9 +17,11 @@ What it would take (for the project, not built): a small Wayland protocol (or a 
 
 Merged (#1): the layered CMake skeleton, the exported package, CI and REUSE.
 
-## Milestone M3 (core interaction): built, in review
+## Milestone M3 (core interaction): done (merged 2026-11-29)
 
-Branch `m3-controls` here, with two interface pull requests it needs: tick-tock-pie-engine branch `controls-in-menu` (menu format version 2) and tick-tock-input branch `control-intents` (matrix format version 2). Merge those two first; the pins move in tick-tock-shell after all three.
+Merged as tick-tock-controls#2, with tick-tock-pie-engine#5 (menu format version 2) and tick-tock-input#3 (matrix format version 2).
+
+**Fix (2026-11-30):** the host layer did not configure on Ubuntu with Plasma 6.6.7 ("Unknown CMake command qt_add_resources" in `src/host/demo`): that setup does not define Qt's versionless CMake commands. The demo now uses `qt6_add_resources`; configure, build and tests pass on `ubuntu-plasma` and `arch-plasma`.
 
 **Exit check, our share of M3** (*the dial turns output volume from the mouse wheel, a touchpad and the keyboard in the nested session, flip slices toggle, and the reel replaces the engine's list for long menus; tests cover the binding model and each control's state*): **passed** in the lab on Plasma 6.8.3 (Arch), as `tick-tock-controls.e2e.dial-volume` in tick-tock-shell's integration build with the three branches as local sources. In a headless nested `kwin_wayland`, with PipeWire and WirePlumber running a null sink as the default output, the demo app's pie opens; a click on Volume opens the dial in the pie's place; three wheel notches, Up and Page Up, a finger circling the rim 30° (a touchpad's pointer with the button held) and a two-finger twist of 30° on the touch screen take `wpctl get-volume` from 0.50 through 0.56, 0.68 and 0.78 to 0.88, with one tick per step (19); Esc restores the pie; two clicks on the Mute flip slice mute and unmute with the pie open; a click on the twenty-item Apps submenu opens the A to Z reel, two Downs and Enter pick Discover. The whole integration suite passes there (28 tests, the M1 first test included), and on Ubuntu 26.04 with Plasma 6.6.7 (26 tests; the end-to-end test is skipped there, see Interface needs).
 
@@ -42,7 +44,6 @@ In the other projects (pull requests, reviewed by tick-tock-shell as shared-inte
 
 ## Next
 
-- Review and merge the three pull requests (engine and input first); tick-tock-shell moves the pins.
 - Milestone M5: the detent dial, the color wheel, pull past the rim and the hub pad (each shows a placeholder with Back today); context pies can start, since the reel and flip slices exist (pull past the rim is still to come).
 - With hardware: the checks under "Needs real hardware".
 

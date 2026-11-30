@@ -5,7 +5,7 @@
 # org.ticktock.controls.desktop, and a demo app for the end-to-end test.
 #   OutputVolume      PipeWire through WirePlumber (libwireplumber-0.5)
 #   ScreenBrightness  PowerDevil's org.kde.ScreenBrightness over D-Bus
-find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus Gui Qml Quick)
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Qml Quick)
 find_package(PkgConfig)
 if(PKG_CONFIG_FOUND)
     pkg_check_modules(WIREPLUMBER IMPORTED_TARGET wireplumber-0.5)
