@@ -7,6 +7,7 @@
 // input area.
 
 import QtQuick
+import org.ticktock.themes
 
 Item {
     id: root
@@ -94,16 +95,16 @@ Item {
             width: lv ? lv.radius * 2 : 0
             height: width
             radius: width / 2
-            color: palette.window
-            border.color: palette.mid
+            color: themePalette.window
+            border.color: themePalette.mid
             Text {
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
                 text: root.host.activeTitle + "\n(" + root.host.activeType + ": not known here; Esc goes back)"
-                color: palette.windowText
+                color: themePalette.windowText
             }
         }
     }
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 }

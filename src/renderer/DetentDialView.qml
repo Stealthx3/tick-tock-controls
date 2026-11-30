@@ -15,6 +15,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: view
@@ -26,7 +27,7 @@ Item {
     readonly property real cy: dial.center.y
     readonly property real arcRadius: dial.radius - 10
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 
     // The face.
     Rectangle {
@@ -35,8 +36,8 @@ Item {
         width: view.dial.radius * 2
         height: width
         radius: width / 2
-        color: palette.button
-        border.color: palette.mid
+        color: themePalette.button
+        border.color: themePalette.mid
         border.width: 1
     }
 
@@ -49,7 +50,7 @@ Item {
             readonly property real along: index * view.dial.degreesPerStep
             width: 1.5
             height: 6
-            color: along <= view.dial.arcAngle + 0.01 ? palette.highlight : palette.mid
+            color: along <= view.dial.arcAngle + 0.01 ? themePalette.highlight : themePalette.mid
             x: view.cx - width / 2
             y: view.cy - view.dial.radius + 3
             transform: Rotation { origin.x: 0.75; origin.y: view.dial.radius - 3; angle: view.dial.arcStart + along }
@@ -66,7 +67,7 @@ Item {
             width: Math.max(label.implicitWidth, label.implicitHeight) + (modelData.current ? 10 : 0)
             height: modelData.current ? width : label.implicitHeight
             radius: width / 2
-            color: modelData.current ? palette.highlight : "transparent"
+            color: modelData.current ? themePalette.highlight : "transparent"
             x: view.cx + r * Math.sin(modelData.angle * Math.PI / 180) - width / 2
             y: view.cy - r * Math.cos(modelData.angle * Math.PI / 180) - height / 2
             Text {
@@ -74,7 +75,7 @@ Item {
                 anchors.centerIn: parent
                 text: modelData.text
                 font.bold: modelData.current
-                color: modelData.current ? palette.highlightedText : palette.buttonText
+                color: modelData.current ? themePalette.highlightedText : themePalette.buttonText
                 font.pixelSize: Math.max(10, view.dial.hubRadius * 0.26)
             }
         }
@@ -92,7 +93,7 @@ Item {
         }
         ShapePath {
             fillColor: "transparent"
-            strokeColor: palette.highlight
+            strokeColor: themePalette.highlight
             strokeWidth: 6
             capStyle: ShapePath.RoundCap
             PathAngleArc {
@@ -111,8 +112,8 @@ Item {
         width: view.dial.hubRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
+        color: themePalette.window
+        border.color: themePalette.highlight
         border.width: 2
         Column {
             anchors.centerIn: parent
@@ -123,7 +124,7 @@ Item {
                 text: view.dial.valueText
                 font.bold: true
                 font.pixelSize: Math.max(11, view.dial.hubRadius * 0.38)
-                color: palette.windowText
+                color: themePalette.windowText
                 elide: Text.ElideRight
                 opacity: view.dial.available ? 1 : 0.35
             }
@@ -132,7 +133,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: view.dial.label !== "" ? view.dial.label : view.dial.title
                 font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
-                color: palette.placeholderText
+                color: themePalette.placeholderText
                 elide: Text.ElideRight
             }
         }
@@ -149,8 +150,8 @@ Item {
         width: view.dial.backRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: palette.windowText }
+        color: themePalette.window
+        border.color: themePalette.highlight
+        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
     }
 }

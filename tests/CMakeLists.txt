@@ -18,8 +18,11 @@ endforeach()
 
 # ControlHost with the real pie engine. Needs the engine's QML module in the
 # same build (the tick-tock-shell integration build) or at
-# TICKTOCK_PIEENGINE_QML_DIR.
+# TICKTOCK_PIEENGINE_QML_DIR, and the themes' (the views import
+# org.ticktock.themes) in the same build, beside the engine's or at
+# TICKTOCK_THEMES_QML_DIR.
 set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the renderer tests")
+set(TICKTOCK_THEMES_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.themes QML module, for the renderer tests")
 if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR))
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
     ecm_add_test(controlhost_test.cpp
@@ -27,13 +30,21 @@ if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGIN
         LINK_LIBRARIES Qt6::Quick Qt6::Test)
     target_compile_definitions(tick-tock-controls.renderer.controlhost PRIVATE
         QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
-        EXTRA_QML_DIRS="${TICKTOCK_PIEENGINE_QML_DIR}"
+        EXTRA_QML_DIRS="${TICKTOCK_PIEENGINE_QML_DIR}:${TICKTOCK_THEMES_QML_DIR}"
         HARNESS="${CMAKE_CURRENT_SOURCE_DIR}/qml/Harness.qml")
     set_tests_properties(tick-tock-controls.renderer.controlhost PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_dependencies(tick-tock-controls.renderer.controlhost TickTockControlsQml)
     if(TARGET TickTockPieEngineQml)
         add_dependencies(tick-tock-controls.renderer.controlhost TickTockPieEngineQml)
     endif()
+    # The integration build adds tick-tock-themes after this project: look
+    # for its module once the whole build is configured.
+    function(_ticktock_controls_test_needs_themes)
+        if(TARGET TickTockThemesQml)
+            add_dependencies(tick-tock-controls.renderer.controlhost TickTockThemesQml)
+        endif()
+    endfunction()
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ticktock_controls_test_needs_themes)
     # With tick-tock-input in the same build (the integration build), its
     # PieInputArea drives the host through the matrix rows (format version 3).
     if(TARGET TickTockInputQml AND TickTockInput_SOURCE_DIR)

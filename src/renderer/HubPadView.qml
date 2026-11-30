@@ -13,6 +13,7 @@
 
 import QtQuick
 import QtQuick.Shapes
+import org.ticktock.themes
 
 Item {
     id: view
@@ -24,7 +25,7 @@ Item {
     readonly property real cy: pad.center.y
     readonly property real inner: pad.padRadius + 6
 
-    SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+    ThemePalette { id: themePalette }
 
     // The disc.
     Rectangle {
@@ -33,8 +34,8 @@ Item {
         width: view.pad.radius * 2
         height: width
         radius: width / 2
-        color: palette.button
-        border.color: palette.mid
+        color: themePalette.button
+        border.color: themePalette.mid
     }
 
     // The preset slices round the pad.
@@ -53,8 +54,8 @@ Item {
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     fillColor: slice.modelData.current || slice.modelData.pressed || slice.flash > 0
-                               ? Qt.rgba(palette.highlight.r, palette.highlight.g, palette.highlight.b, 0.25 + 0.5 * slice.flash) : "transparent"
-                    strokeColor: palette.mid
+                               ? Qt.rgba(themePalette.highlight.r, themePalette.highlight.g, themePalette.highlight.b, 0.25 + 0.5 * slice.flash) : "transparent"
+                    strokeColor: themePalette.mid
                     strokeWidth: 1
                     PathAngleArc {
                         centerX: view.cx; centerY: view.cy
@@ -75,7 +76,7 @@ Item {
                 x: view.cx + slice.labelR * Math.sin(slice.mid * Math.PI / 180) - width / 2
                 y: view.cy - slice.labelR * Math.cos(slice.mid * Math.PI / 180) - height / 2
                 text: slice.modelData.label
-                color: palette.buttonText
+                color: themePalette.buttonText
                 font.bold: slice.modelData.current
             }
             SequentialAnimation {
@@ -102,19 +103,19 @@ Item {
         width: view.pad.padRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
+        color: themePalette.window
+        border.color: themePalette.highlight
         border.width: 2
         opacity: view.pad.available ? 1 : 0.35
 
-        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: palette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: palette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: palette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: palette.placeholderText; font.pixelSize: 11 }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: themePalette.placeholderText; font.pixelSize: 11 }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: themePalette.placeholderText; font.pixelSize: 11 }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: themePalette.placeholderText; font.pixelSize: 11 }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: themePalette.placeholderText; font.pixelSize: 11 }
         Column {
             anchors.centerIn: parent
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.label !== "" ? view.pad.label : view.pad.title; color: palette.windowText; font.bold: true }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.available ? view.pad.valueText + " · " + view.pad.valueText2 : "—"; color: palette.windowText }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.label !== "" ? view.pad.label : view.pad.title; color: themePalette.windowText; font.bold: true }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.available ? view.pad.valueText + " · " + view.pad.valueText2 : "—"; color: themePalette.windowText }
         }
     }
 
@@ -132,8 +133,8 @@ Item {
         width: view.pad.dragging ? 22 : 18
         height: width
         radius: width / 2
-        color: palette.highlight
-        border.color: palette.window
+        color: themePalette.highlight
+        border.color: themePalette.window
         border.width: 2
     }
 
@@ -148,8 +149,8 @@ Item {
         width: view.pad.backRadius * 2
         height: width
         radius: width / 2
-        color: palette.window
-        border.color: palette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: palette.windowText }
+        color: themePalette.window
+        border.color: themePalette.highlight
+        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
     }
 }
