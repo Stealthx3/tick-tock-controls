@@ -42,9 +42,20 @@ In the other projects (pull requests, reviewed by tick-tock-shell as shared-inte
 - **tick-tock-pie-engine, menu format version 2**: items gain `control` (type, binding, args) and `checked`. Control slices and long levels open in the pie's place as levels of their own (forms `Control` and `Reel`), reset held input and take no engine input; Back restores the pie; flip slices are switches; pull past the rim stays dimmed until it is built. Version 1 documents read unchanged.
 - **tick-tock-input, matrix format version 2**: `when: control`; the `rotate` event; the `turn`, `twist` and `jump` intents; bindings for the wheel, two-finger scroll and twist, Up and Down, Page Up and Page Down on an open control. `PieInputArea` passes twists from touchpad gestures and two touch points. The fake-input driver gains `scroll` and touch commands.
 
+## Milestone M5: pull past the rim (in review)
+
+Branch `m5-pull` here, with tick-tock-pie-engine branch `pull-past-the-rim` (merge that first). Rule 2.14: a destructive slice is pulled past the rim to a notch; let go there and its action runs, let go early and it springs back and nothing happens.
+
+- **The engine** (pull request): with `ControlHost` present a pull slice is no longer dimmed. A click, a stroke that ends on it, Enter or its shortcut only aims it (case study p. 27, interpretation); its action runs only through the new `confirmPull(index)`. The new `held` property tells the host a press or the summon's own press is down. The menu format does not change.
+- **The core** (`src/core/pull.h`, `PullModel`): the pull is measured along the slice's direction from where it was grabbed (the rim, if grabbed inside it), so sideways drift does not count. It locks at the notch with one click, holds still while locked, and unlocks when dragged back 25 px past the notch (motion studies). Pulses come every 120 ms at the rim, quickening to every 24 ms near the notch, and grow stronger with the pull. The notch distance and the give scale with pie zoom.
+- **`ControlHost`**: grabs a pull slice when a held press or stroke aims it, so a press on the slice and a stroke out of the hub both work. While the slice is pulled the pointer is the pull's and the pie does not see it. On release it calls `confirmPull` when locked; otherwise the pie takes the release on the slice itself and stays open. New: the `pull` property (a `PullController`) and the `pulsed(control, strength)` signal; the lock emits `ticked("pull", 1)`. Pull past the rim does not take the pie's place: the pie stays.
+- **`PullView`** (placeholder look, in `ControlLayer`): the slice stretched out to the pointer, the notch, a spring back (360 ms), a snap past the notch that settles (280 ms) with a flash, and a tremble with each pulse.
+- **Tests**: `core.pull` (grab, stretch, lock, give, pulses, zoom, screen edge) and five cases in `renderer.controlhost` with the real engine (a click only aims; a pull past the notch runs the action and closes the pie; an early release over another slice only cancels; dragged back out unlocks; a stroke out of the hub grabs at the rim). Results: the integration build passes on Plasma 6.8.3 on Arch (13 of the controls and engine tests, the M3 end-to-end test included) and on Plasma 6.6.7 on Ubuntu (27 of 27).
+
 ## Next
 
-- Milestone M5: the detent dial, the color wheel, pull past the rim and the hub pad (each shows a placeholder with Back today); context pies can start, since the reel and flip slices exist (pull past the rim is still to come).
+
+- Milestone M5: the detent dial, the color wheel and the hub pad (each shows a placeholder with Back today). Context pies can use pull past the rim once both pull requests merge.
 - With hardware: the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -75,15 +86,20 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).
 14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
 15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
-16. **Controls not built yet** (detent dial, color wheel, hub pad) open in place with their name and Back; **pull past the rim** stays dimmed (milestone M5).
+16. **Controls not built yet** (detent dial, color wheel, hub pad) open in place with their name and Back.
 17. **Animations** of closing (the dial folding into the hub, the reel folding back, the slices blooming back) are not drawn yet; Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
 18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
+20. **Pull past the rim: how far.** The notch sits 72 px past the grab at zoom 1 (placeholder; the decision log lists "how far a slice must be pulled" as open). The 25 px of give, the pulse rates and the 1.5 px tremble are the motion studies' guesses. The pulse rates are not doubled for the half-speed look, because they are haptics and not animation (interpretation).
+21. **Pull near a screen edge**: where the notch would lie past the screen edge it moves inward so it stays reachable, but never closer than 32 px to the grab (placeholder). This weakens the safety near edges, and destructive slices sit at the bottom slot (rule 2.29), so a pie near the bottom edge meets it first.
+22. **Pulling without a pointer**: keys, a D-pad and a stick have no way to pull yet, and a pull slice only aims. The motion studies give a gamepad the right trigger (pulled to the notch, eased back, let go), which needs an analog trigger intent from tick-tock-input. The keyboard has none in the documents.
+23. **Pull in a list** (below the third level, rule 2.23): a list has no rim, so a pull item there can be aimed but not pulled (placeholder).
+24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
 
 ## Interface needs
 
-- **tick-tock-pie-engine**: menu format version 2 (`control`, `checked`; forms `Reel` and `Control`; `controlsAvailable`, `controlActive`, `chooseItem`, `done`, `setChecked`, the `toggled` signal). Pull request on branch `controls-in-menu`.
-- **tick-tock-input**: matrix format version 2 (`when: control`, `rotate`, `turn`, `twist`, `jump`); `PieInputArea` reads the controller's `controlActive`. Pull request on branch `control-intents`.
+- **tick-tock-pie-engine**: pull past the rim (`confirmPull`, `held`; pull slices aimable with a control host). Pull request on branch `pull-past-the-rim`. Menu format version 2 is merged (tick-tock-pie-engine#5).
+- **tick-tock-input** (later): an analog trigger intent, for the gamepad's pull past the rim (open point 22). Matrix format version 2 is merged (tick-tock-input#3).
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
-- **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes.
+- **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics.
 - **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.

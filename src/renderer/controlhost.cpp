@@ -5,7 +5,12 @@
 
 #include <QLoggingCategory>
 #include <QRectF>
+#include <QTimer>
 #include <QVariantMap>
+
+#include <cmath>
+#include <limits>
+#include <numbers>
 
 // QT_LOGGING_RULES="org.ticktock.controls.debug=true" logs what opens and turns.
 Q_LOGGING_CATEGORY(lcControls, "org.ticktock.controls", QtWarningMsg)
@@ -13,8 +18,37 @@ Q_LOGGING_CATEGORY(lcControls, "org.ticktock.controls", QtWarningMsg)
 namespace
 {
 // PieController.Form (tick-tock-pie-engine, menu format version 2).
+constexpr int formList = 3;
 constexpr int formReel = 4;
 constexpr int formControl = 5;
+
+// Motion studies, "Pull past the rim": let go early, the slice springs back
+// to the rim in 180 ms, 360 ms at the default half-speed look.
+constexpr int pullSpringBackMs = 360;
+
+/// How far from `c`, in direction `angle` (clockwise from 12), the edge of
+/// `screen` lies; 0 if `c` is outside it.
+double reachTo(const QRectF &screen, QPointF c, double angle)
+{
+    if (screen.isEmpty() || !screen.contains(c)) {
+        return 0;
+    }
+    const double r = angle * std::numbers::pi / 180;
+    const double dx = std::sin(r);
+    const double dy = -std::cos(r);
+    double t = std::numeric_limits<double>::max();
+    if (dx > 1e-9) {
+        t = std::min(t, (screen.right() - c.x()) / dx);
+    } else if (dx < -1e-9) {
+        t = std::min(t, (screen.left() - c.x()) / dx);
+    }
+    if (dy > 1e-9) {
+        t = std::min(t, (screen.bottom() - c.y()) / dy);
+    } else if (dy < -1e-9) {
+        t = std::min(t, (screen.top() - c.y()) / dy);
+    }
+    return t;
+}
 
 ticktock::controls::Point pt(qreal x, qreal y)
 {
@@ -178,6 +212,83 @@ int ControlHost::tickCount() const
     return m_ticks;
 }
 
+PullController *ControlHost::pull() const
+{
+    return m_pull;
+}
+
+void ControlHost::dropPull(bool springBack)
+{
+    m_pulling = false;
+    if (!m_pull) {
+        return;
+    }
+    QPointer<PullController> pull = m_pull;
+    if (springBack) {
+        // Drawn while it springs back, unless a new pull replaces it.
+        QTimer::singleShot(pullSpringBackMs, this, [this, pull] {
+            if (pull && m_pull == pull) {
+                m_pull = nullptr;
+                pull->deleteLater();
+                Q_EMIT changed();
+            }
+        });
+        return;
+    }
+    m_pull = nullptr;
+    pull->deleteLater();
+}
+
+void ControlHost::watchPull(QPointF p)
+{
+    if (m_pulling) {
+        return;
+    }
+    const QVariantList levels = m_pie && !controlActive() ? m_pie->property("levels").toList() : QVariantList();
+    const bool held = m_pie && m_pie->property("held").toBool();
+    const QVariantMap lv = levels.isEmpty() ? QVariantMap() : levels.last().toMap();
+    const int aimed = lv.value(QStringLiteral("aimedIndex"), -1).toInt();
+    QVariantMap slice;
+    if (held && aimed >= 0 && lv.value(QStringLiteral("form")).toInt() != formList) {
+        for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
+            if (v.toMap().value(QStringLiteral("index")).toInt() == aimed) {
+                slice = v.toMap();
+            }
+        }
+    }
+    if (slice.value(QStringLiteral("control")).toString() != QLatin1String("pull") || !slice.value(QStringLiteral("enabled")).toBool()) {
+        if (m_pull && m_pull->held()) {
+            dropPull();
+        }
+        return;
+    }
+    if (m_pull && m_pull->held() && m_pull->index() == aimed) {
+        return; // already watching it
+    }
+    // Held on a pull slice: grabbed here (or at the rim, if inside it). It is
+    // pulled once the pointer moves outward past the grab.
+    const QPointF c(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
+    const double angle = slice.value(QStringLiteral("center")).toDouble();
+    const double rim = lv.value(QStringLiteral("radius")).toDouble();
+    const double zoom = m_pie->property("zoom").toDouble();
+    const double reach = reachTo(m_pie->property("screen").toRectF(), c, angle);
+    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(p.x(), p.y()), reach);
+    if (m_pull) {
+        m_pull->deleteLater();
+    }
+    m_pull = new PullController(aimed, slice.value(QStringLiteral("label")).toString(), slice.value(QStringLiteral("from")).toDouble(),
+                                slice.value(QStringLiteral("to")).toDouble(), lv.value(QStringLiteral("innerRadius")).toDouble(), std::move(model), this);
+    connect(m_pull, &PullController::pulsed, this, [this](double strength) {
+        Q_EMIT pulsed(QStringLiteral("pull"), strength);
+    });
+    connect(m_pull, &PullController::clicked, this, [this] {
+        ++m_ticks;
+        qCDebug(lcControls) << "pull locked";
+        Q_EMIT ticked(QStringLiteral("pull"), 1);
+    });
+    Q_EMIT changed();
+}
+
 void ControlHost::clearControl()
 {
     m_key.clear();
@@ -206,6 +317,9 @@ void ControlHost::syncFromPie()
     const QRectF screen = m_pie ? m_pie->property("screen").toRectF() : QRectF();
     m_origin = screen.topLeft();
 
+    if ((!m_pie || !m_pie->property("open").toBool() || active) && m_pull && m_pull->held()) {
+        dropPull(); // the pie closed or changed under the pull
+    }
     if (!active) {
         if (!m_type.isEmpty()) {
             qCDebug(lcControls) << "control closed" << m_type;
@@ -323,7 +437,24 @@ void ControlHost::pointerMoved(qreal x, qreal y)
     } else if (m_reel && m_pointerDown) {
         m_reel->model().move(pt(x, y), m_reel->now());
     } else if (!controlActive() && m_pie) {
+        if (m_pull && m_pull->held()) {
+            m_pull->move(QPointF(x, y));
+            if (m_pull->model().active()) {
+                if (!m_pulling) {
+                    m_pulling = true;
+                    qCDebug(lcControls) << "pull" << m_pull->label();
+                    Q_EMIT changed();
+                }
+                return; // the slice is held: the pie does not see the pointer
+            }
+            if (m_pulling) {
+                // Back inside the grab: the slice is let go, the pointer is the pie's again.
+                dropPull(true);
+                Q_EMIT changed();
+            }
+        }
         QMetaObject::invokeMethod(m_pie, "pointerMoved", Q_ARG(qreal, x), Q_ARG(qreal, y));
+        watchPull(QPointF(x, y));
     }
 }
 
@@ -337,6 +468,7 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_reel->model().press(pt(x, y), m_reel->now());
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
+        watchPull(QPointF(x, y));
     }
 }
 
@@ -369,6 +501,31 @@ void ControlHost::pointerReleased(qreal x, qreal y)
             return;
         }
         return;
+    }
+    if (m_pulling && m_pull) {
+        const int index = m_pull->index();
+        if (m_pull->release() == ticktock::controls::PullModel::Outcome::Confirm) {
+            // Let go at the notch: the action runs and the pie closes (rule 2.14).
+            qCDebug(lcControls) << "pull confirmed" << m_pull->label();
+            dropPull();
+            bool done = false;
+            QMetaObject::invokeMethod(m_pie, "confirmPull", Q_RETURN_ARG(bool, done), Q_ARG(int, index));
+            Q_EMIT changed();
+            return;
+        }
+        // Let go early: it springs back and nothing happens. The pie takes the
+        // release on the slice itself, which only aims it, so it stays open
+        // whatever lies under the pointer.
+        qCDebug(lcControls) << "pull cancelled" << m_pull->label();
+        const double mid = (m_pull->innerRadius() + m_pull->rim()) / 2;
+        const ticktock::controls::Point on = ticktock::controls::pointAt(pt(m_pull->center().x(), m_pull->center().y()), m_pull->angle(), mid);
+        dropPull(true);
+        Q_EMIT changed();
+        QMetaObject::invokeMethod(m_pie, "pointerReleased", Q_ARG(qreal, on.x), Q_ARG(qreal, on.y));
+        return;
+    }
+    if (m_pull && m_pull->held()) {
+        dropPull();
     }
     if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerReleased", Q_ARG(qreal, x), Q_ARG(qreal, y));

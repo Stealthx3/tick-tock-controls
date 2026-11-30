@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Pull past the rim (rule 2.14): a destructive slice is grabbed and pulled
+// outward past the rim to a notch. Let go at the notch and its action runs;
+// let go early and it springs back and nothing happens, so no confirmation
+// dialog is needed. Unlike the other controls it does not open in the pie's
+// place: the slice is pulled where it is.
+//
+// Motion studies, "Pull past the rim" (decided 29 Nov, rates and distances
+// guessed): pulses come faster and stronger as the slice nears the notch,
+// from one every 120 ms at the rim to one every 24 ms near it; past the notch
+// it locks with one strong click and holds still; dragged back out past the
+// notch by 25 px of give, it unlocks and the pulses resume.
+
+#pragma once
+
+#include "geometry.h"
+
+#include <functional>
+
+namespace ticktock::controls
+{
+
+struct PullSettings {
+    /// PLACEHOLDER (open point, decision log "Controls": how far a slice must
+    /// be pulled past the rim). Logical pixels at zoom 1; scaled with the pie
+    /// (case study p. 28: "scale the notch distance with pie zoom").
+    double notchDistance = 72;
+    /// GUESS (motion studies): dragged back this far inside the notch, it unlocks.
+    double give = 25;
+    /// GUESS (motion studies): pulse interval at the rim and at the notch, ms.
+    /// Haptic rates, not animation: not doubled for the half-speed look
+    /// (interpretation).
+    double slowPulseMs = 120;
+    double fastPulseMs = 24;
+    /// PLACEHOLDER: a notch that would lie past the screen edge moves inward
+    /// so it stays reachable, but never closer than this to the grab (px at zoom 1).
+    double minNotchDistance = 32;
+};
+
+class PullModel
+{
+public:
+    enum class Outcome {
+        Confirm, ///< Let go at the notch: run the action.
+        Cancel, ///< Let go early: spring back, nothing happens.
+    };
+
+    /// The slice points in `angle` (degrees clockwise from 12) from `center`;
+    /// `rim` is the pie's drawn rim. The pull is measured along the slice's
+    /// direction from where it was grabbed: `grabbedAt`, or the rim if that
+    /// lies inside it. `reach` is how far from the center the pointer can go
+    /// in that direction (the screen edge); 0 for no limit.
+    PullModel(Point center, double angle, double rim, double zoom, Point grabbedAt, double reach = 0, PullSettings settings = {});
+
+    /// The pointer moved, with the slice held.
+    void move(Point p);
+    /// Let go.
+    Outcome release();
+    /// Time passes: fires the pulses due (`pulsed`). Returns how many fired.
+    int advance(double ms);
+
+    Point center() const
+    {
+        return m_center;
+    }
+    double angle() const
+    {
+        return m_angle;
+    }
+    double rim() const
+    {
+        return m_rim;
+    }
+    /// Distance from the center where the slice was grabbed (at least the rim).
+    double grab() const
+    {
+        return m_grab;
+    }
+    /// How far past the grab the slice is pulled (px, never negative).
+    double stretch() const
+    {
+        return m_stretch;
+    }
+    /// The notch, measured from the grab.
+    double notch() const
+    {
+        return m_notch;
+    }
+    /// 0 at the grab, 1 at the notch (and while locked).
+    double progress() const;
+    bool locked() const
+    {
+        return m_locked;
+    }
+    /// The pull is under way: pulled out at all, or locked.
+    bool active() const
+    {
+        return m_locked || m_stretch > 0;
+    }
+    /// The interval between pulses now, in ms; 0 when none are due (not
+    /// pulled, or locked: it holds still).
+    double pulseInterval() const;
+
+    /// A pulse of the building vibration, strength 0 to 1 (no haptic route
+    /// exists yet; docs/status.md, "Check first").
+    std::function<void(double strength)> pulsed;
+    /// Locked into the notch (true: the one strong click) or unlocked (false).
+    std::function<void(bool locked)> lockChanged;
+
+private:
+    Point m_center;
+    double m_angle;
+    double m_rim;
+    double m_zoom;
+    double m_grab;
+    double m_notch;
+    PullSettings m_settings;
+    double m_stretch = 0;
+    bool m_locked = false;
+    double m_sincePulse = 0;
+};
+
+} // namespace ticktock::controls

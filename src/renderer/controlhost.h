@@ -29,6 +29,7 @@
 
 #include "dialcontroller.h"
 #include "objectbinding.h"
+#include "pullcontroller.h"
 #include "reelcontroller.h"
 
 #include <map>
@@ -59,6 +60,9 @@ class ControlHost : public QObject
     Q_PROPERTY(QString activeTitle READ activeTitle NOTIFY changed)
     Q_PROPERTY(DialController *dial READ dial NOTIFY changed)
     Q_PROPERTY(ReelController *reel READ reel NOTIFY changed)
+    /// A pull slice being pulled past the rim, or springing back (rule 2.14).
+    /// Unlike the other controls it is not in the pie's place: the pie stays.
+    Q_PROPERTY(PullController *pull READ pull NOTIFY changed)
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
     Q_PROPERTY(int tickCount READ tickCount NOTIFY ticked)
@@ -83,6 +87,7 @@ public:
     QString activeTitle() const;
     DialController *dial() const;
     ReelController *reel() const;
+    PullController *pull() const;
     QPointF origin() const;
     int tickCount() const;
 
@@ -109,6 +114,9 @@ Q_SIGNALS:
     /// and audible tick (rule 2.9). No haptic route exists yet (docs/status.md,
     /// "Check first"); a host may play a sound here.
     void ticked(const QString &control, int direction);
+    /// A pulse of the vibration that builds as a slice is pulled toward its
+    /// notch (rule 2.14), strength 0 to 1. A host may buzz or play it.
+    void pulsed(const QString &control, double strength);
     /// A flip slice flipped whose binding no ControlHost binding has: the
     /// host acts on it (for example by its action).
     void unboundToggled(const QStringList &path, bool checked, const QString &actionType, const QVariantMap &actionArgs);
@@ -123,6 +131,11 @@ private:
     void clearControl();
     void syncFlips(const QVariantMap &level);
     void invokePie(const char *method);
+    /// After the pie took a press or a move: a held press or stroke aiming a
+    /// pull slice may start pulling it.
+    void watchPull(QPointF p);
+    /// Let go of the pull slice; `springBack` keeps it drawn while it returns.
+    void dropPull(bool springBack = false);
 
     QPointer<QObject> m_pie;
     QList<QObject *> m_bindings;
@@ -132,6 +145,8 @@ private:
     QString m_title;
     QPointer<DialController> m_dial;
     QPointer<ReelController> m_reel;
+    QPointer<PullController> m_pull; ///< Held, or springing back.
+    bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.
     QPointF m_origin;
     bool m_syncing = false;
     bool m_pointerDown = false;
