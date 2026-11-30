@@ -48,7 +48,7 @@ Merged as tick-tock-controls#4, with tick-tock-pie-engine#6. Rule 2.14: a destru
 
 - **The engine** (pull request): with `ControlHost` present a pull slice is no longer dimmed. A click, a stroke that ends on it, Enter or its shortcut only aims it (case study p. 27, interpretation); its action runs only through the new `confirmPull(index)`. The new `held` property tells the host a press or the summon's own press is down. The menu format does not change.
 - **The core** (`src/core/pull.h`, `PullModel`): the pull is measured along the slice's direction from where it was grabbed (the rim, if grabbed inside it), so sideways drift does not count. It locks at the notch with one click, holds still while locked, and unlocks when dragged back 25 px past the notch (motion studies). Pulses come every 120 ms at the rim, quickening to every 24 ms near the notch, and grow stronger with the pull. The notch distance and the give scale with pie zoom.
-- **`ControlHost`**: grabs a pull slice when a held press or stroke aims it, so a press on the slice and a stroke out of the hub both work. While the slice is pulled the pointer is the pull's and the pie does not see it. On release it calls `confirmPull` when locked; otherwise the pie takes the release on the slice itself and stays open. New: the `pull` property (a `PullController`) and the `pulsed(control, strength)` signal; the lock emits `ticked("pull", 1)`. Pull past the rim does not take the pie's place: the pie stays.
+- **`ControlHost`**: grabs a pull slice when a held press or stroke aims it, so a press on the slice and a stroke out of the hub both work. While the slice is pulled the pointer is the pull's and the pie does not see it. On release it calls `confirmPull` when locked; otherwise the pie takes the release on the slice itself and stays open. New: the `pull` property (a `PullController`; renamed `pullSlice` with matrix format version 3, below) and the `pulsed(control, strength)` signal; the lock emits `ticked("pull", 1)`. Pull past the rim does not take the pie's place: the pie stays.
 - **`PullView`** (placeholder look, in `ControlLayer`): the slice stretched out to the pointer, the notch, a spring back (360 ms), a snap past the notch that settles (280 ms) with a flash, and a tremble with each pulse.
 - **Tests**: `core.pull` (grab, stretch, lock, give, pulses, zoom, screen edge) and five cases in `renderer.controlhost` with the real engine (a click only aims; a pull past the notch runs the action and closes the pie; an early release over another slice only cancels; dragged back out unlocks; a stroke out of the hub grabs at the rim). Results: the integration build passes on Plasma 6.8.3 on Arch (13 of the controls and engine tests, the M3 end-to-end test included) and on Plasma 6.6.7 on Ubuntu (27 of 27).
 
@@ -149,7 +149,7 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 
 `OutputVolume` now calls `wp_init(WP_INIT_ALL & ~WP_INIT_SET_GLIB_LOG)`. With `WP_INIT_ALL`, GLib aborted when another WirePlumber user in the same process (the Timepiece host's MicrophoneStatus) set GLib's log writer a second time (found by the Timepiece thread). WirePlumber's messages now go through GLib's default log writer.
 
-## Artbook edition 5.13: the layout answers (in review)
+## Artbook edition 5.13: the layout answers (merged 2026-11-30)
 
 The integration session passed on the maintainer's final values (`ed5.12-for-code.md`, `ed5.13-for-code.md` and plate p. 42 in tick-tock-shell; Decision log). One pull request.
 
@@ -167,11 +167,46 @@ The integration session passed on the maintainer's final values (`ed5.12-for-cod
   - `renderer.controlhost`: the detent dial's start, stops and labels.
   - `host.night-light`: the new steps and presets on the 100 K grid; `host.night-light-kwin` against a real KWin at 3700 K.
 
+## Matrix format version 3: aim, pull and step2 (in review)
+
+tick-tock-input#8 (merged) adds three intents for open controls. `PieInputArea` calls them by name on `ControlHost`. Keys come from `data/desktop-release1.json`. The gamepad is release 2: its draft row (`data/controller-release2-draft.json`) is loaded only in tests.
+
+- **`ControlHost.aim(angle, tilt)`**: a stick's direction (clockwise from 12) and tilt.
+  - **Color wheel**: the direction sets the hue, on the 5° grid, ticking per step crossed. The softness and the brightness are kept.
+  - **Dial, detent dial and reel**: turning the stick round turns them, as a twist (rule 2.10, "rotating it turns a dial").
+  - **Threshold**: the stick counts only while tilted past half way (PLACEHOLDER). Nearer the middle it is let go, so a stick springing back changes nothing.
+  - **Hub pad and an open pie**: ignored (open point 31; the pie's stick is release 2).
+- **`ControlHost.step2(delta)`**: Right and Left (and the D-pad's left and right).
+  - **Hub pad**: steps its second value (night light's warmth, 100 K).
+  - **Color wheel**: steps the softness, 10% a step (GUESS).
+  - **Controls with one axis**: a step, as before.
+- **`ControlHost.pull(amount)`**: an analog trigger, 0 to 1, on the pull slice the pie aims (aimed by keys, a pointer or a stroke; no press needed). It grabs the slice at the rim, and 1 is the notch.
+  - **Locking**: at the notch it locks with the one click.
+  - **Easing back**: eased back past the give, it unlocks as a pointer dragged back does.
+  - **Letting go**: let go from the notch (0 within 120 ms, PLACEHOLDER), the action runs and the pie closes. Before the notch, it springs back.
+  - **Pointer**: while the trigger pulls, the pointer waits.
+  - **With a control open**: ignored, since pull slices are on pies.
+  - **Not reachable yet**: the draft matrix sends `pull` only with a control open, so nothing calls this on a pie yet (Interface needs).
+- **Renamed**: `ControlHost`'s `pull` property is now `pullSlice`, so that `pull(amount)` is free. Hosts read it only through `ControlLayer`.
+- **Tests**:
+  - `core.colorwheel`: the stick's hue and the softness steps.
+  - `core.hubpad`: the second value's steps.
+  - `renderer.controlhost`, six cases: the stick on the color wheel and the dial, step2 on the hub pad, the trigger pulling to the notch and letting go, easing back, and a trigger over a control. In the integration build a seventh case drives the host through tick-tock-input's real `PieInputArea` with both matrix files:
+    - the stick aims the color wheel;
+    - Right and the D-pad step its softness;
+    - Right and Up step the hub pad's two values;
+    - B and Esc go back;
+    - Right steps the dial.
+- **Lab results**:
+  - Arch: 12 of 12.
+  - The Arch integration build with tick-tock-input and the engine at their main: 18 of 18, including the input layer's tests and `e2e.dial-volume`.
+  - Ubuntu (Plasma 6.6.7): 10 of 10, and 18 of 18 in its integration build.
+
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
-- **Waiting on tick-tock-input's matrix format version 3** (tick-tock-input#8, in review; see Interface needs). When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
-- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11), the night light binding (#12) and the WirePlumber init fix (#13) are merged. The edition 5.13 layout answers are in review.
+- **Matrix format version 3 is wired** (in review): `aim`, `pull` and `step2` on `ControlHost`. A trigger on an open pie needs a routing decision first (Interface needs).
+- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11), the night light binding (#12), the WirePlumber init fix (#13) and the edition 5.13 layouts (#14) are merged.
 - **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -223,28 +258,32 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
 20. **Pull past the rim: how far.** The notch sits 72 px past the grab at zoom 1 (placeholder; the decision log lists "how far a slice must be pulled" as open). The 25 px of give, the pulse rates and the 1.5 px tremble are the motion studies' guesses. The pulse rates are not doubled for the half-speed look, because they are haptics and not animation (interpretation).
 21. **Pull near a screen edge**: where the notch would lie past the screen edge it moves inward so it stays reachable, but never closer than 32 px to the grab (placeholder). This weakens the safety near edges, and destructive slices sit at the bottom slot (rule 2.29), so a pie near the bottom edge meets it first.
-22. **Pulling without a pointer**: keys, a D-pad and a stick have no way to pull yet, and a pull slice only aims. The motion studies give a gamepad the right trigger (pulled to the notch, eased back, let go), which needs an analog trigger intent from tick-tock-input. The keyboard has none in the documents.
+22. **Pulling without a pointer**: the trigger is wired: `ControlHost.pull(amount)` pulls the aimed pull slice, 1 being the notch (motion studies' gamepad row). Placeholders:
+    - a let-go is the trigger reaching 0 within 120 ms of leaving the notch; slower, it eases back and unlocks;
+    - the grab is at the rim.
+
+    Still open:
+    - The draft controller row routes the trigger to `pull` only with a control open, but a pull slice is on an open pie, where the row has the trigger zoom (rule 1.15) as a placeholder. A design answer is needed before a trigger can pull (Interface needs).
+    - The keyboard has no way to pull in the documents.
 23. **Pull in a list** (below the third level, rule 2.23): a list has no rim, so a pull item there can be aimed but not pulled (placeholder).
 24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
 
 26. **Enter on the detent dial** keeps the value and closes the pie, as on the dial. The watch's "pressing the crown starts it" (plate p. 41) belongs to the timer's binding, not to the control (interpretation).
 27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Hue and softness only (rule 2.13, settled). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
-28. **The color wheel's keys**: the steps are settled (5° and 30°, rule 2.13). Keys cannot change saturation. The gamepad's "tilt the left stick to the hue" (motion studies) waits for the `aim` intent (tick-tock-input#8).
+28. **The color wheel's keys and stick**: the hue steps are settled (5° and 30°, rule 2.13). Right and Left now step the softness, 10% a step (GUESS). The left stick's direction is the hue ("tilt the left stick to the hue", motion studies), counted while tilted past half way (PLACEHOLDER). The stick does not set the softness: a stick springs back through every tilt when let go, so the softness would fall to none each time (interpretation). Which control sets it from a gamepad is open; the D-pad's left and right do now.
 
 30. **The hub pad's layout**: round, up the first value and right the second, presets at 12, 3, 6 and 9 (rule 2.16, settled). Still placeholders: the pad's radius (half the rim radius), and how the two ranges spread over the disc (the elliptical grid mapping, so the corners of both ranges are on the rim's diagonals: interpretation). Presets are equal slices from 12 o'clock in the binding's order, so a binding with other than four presets spaces them evenly (interpretation).
-31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value, and a twist steps the second, 6° a step (guess). Keys cannot reach the second value until the `step2` intent lands (tick-tock-input#8). The motion studies' "screen tint follows the values live" belongs to the binding.
+31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value. Right and Left (and the D-pad's left and right) step the second (`step2`). A twist steps the second value too, 6° a step (guess). The pad takes no stick direction: the stick would drag the puck back to the middle as it springs back (interpretation); whether the stick should move the puck, and how, is open. The motion studies' "screen tint follows the values live" belongs to the binding.
 33. **Listed detents**: a page (Page Up and Down) is one stop (placeholder). Their spacing and labels are settled (rule 2.11, edition 5.13). Which values count as "round" over twelve stops, and that labels start from the first stop, are this project's reading of the rule.
 34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
 
 ## Interface needs
 
 - **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
-- **tick-tock-input: proposed matrix format version 3** (the integration session is starting an input thread for it). Matrix format version 2 is merged (tick-tock-input#3). Three additive intents for open controls, all under `when: control`:
-  - `aim` (a direction, 0 to 360° clockwise from 12, plus a tilt from 0 to 1): the left stick tilted. The color wheel takes it as hue and saturation, as the motion studies' gamepad row says ("tilt the left stick to the hue"; open point 28). The control decides what a direction means, so other controls may use it later.
-  - `pull` (an amount from 0 to 1): an analog trigger, here the right trigger. Pull past the rim follows it to the notch; easing it back unlocks and letting go releases (motion studies' gamepad row; open point 22).
-  - `step2` (±1): a step on a control's second axis, from Left and Right while Up and Down keep `step`. The hub pad takes it for its second value (open point 31). This changes which intent Left and Right send on an open control, from `step` to `step2`. Controls with one axis treat `step2` as `step`, so the dial and the reel behave as they do now.
-
-  On this side, `ControlHost` would gain `aim(angle, tilt)`, `pull(amount)` and `step2(delta)`, called by name as the other intents are.
+- **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. One question for the matrix's owner (routed through the integration session):
+  - **A trigger on an open pie.** A pull slice lives on an open pie, not in an open control. The draft controller row sends the trigger to `pull` only `when: control`; on an open pie the trigger is ignored, as a placeholder for zoom (rule 1.15).
+    - For the right trigger to pull past the rim (motion studies' gamepad row), the row needs it to send `pull` on an open pie while a pull slice is aimed. That conflicts with the triggers zooming.
+    - Either way, `ControlHost.pull(amount)` already acts on an aimed pull slice and ignores the trigger otherwise. So a row sending `pull` on an open pie would work with no change here, and zoom could stay on the other trigger.
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
 - **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics.
 - **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.

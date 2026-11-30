@@ -230,6 +230,14 @@ int HubPadModel::step(int steps)
     return setPair(value() + steps * m_binding.description().step, value2());
 }
 
+int HubPadModel::step2(int steps)
+{
+    if (steps == 0) {
+        return 0;
+    }
+    return setPair(value(), value2() + steps * m_binding.description().step2);
+}
+
 int HubPadModel::jump(int pages)
 {
     const BindingDescription d = m_binding.description();

@@ -34,6 +34,12 @@ if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGIN
     if(TARGET TickTockPieEngineQml)
         add_dependencies(tick-tock-controls.renderer.controlhost TickTockPieEngineQml)
     endif()
+    # With tick-tock-input in the same build (the integration build), its
+    # PieInputArea drives the host through the matrix rows (format version 3).
+    if(TARGET TickTockInputQml AND TickTockInput_SOURCE_DIR)
+        target_compile_definitions(tick-tock-controls.renderer.controlhost PRIVATE TICKTOCK_INPUT_DATA="${TickTockInput_SOURCE_DIR}/data")
+        add_dependencies(tick-tock-controls.renderer.controlhost TickTockInputQml)
+    endif()
 else()
     message(STATUS "tick-tock-controls: the ControlHost test needs the org.ticktock.pieengine QML module; skipped")
 endif()

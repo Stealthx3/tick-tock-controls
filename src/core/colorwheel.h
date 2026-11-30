@@ -28,6 +28,7 @@ namespace ticktock::controls
 struct ColorWheelMetrics {
     double hueStep = 5; ///< Rule 2.13 (edition 5.13): one wheel notch, key or tick turns the hue this far.
     double huePage = 30; ///< Rule 2.13 (edition 5.13): Page Up and Page Down.
+    double saturationStep = 0.1; ///< GUESS: Left and Right (the second axis) step the softness this far.
     double backAngle = 225; ///< As on the dial (decision log, open).
     double backOrbit = 26; ///< PLACEHOLDER.
     double backRadius = 16; ///< PLACEHOLDER.
@@ -75,6 +76,12 @@ public:
     int twist(double degrees); ///< The hue turns with the fingers.
     int step(int steps); ///< Keys, D-pad.
     int jump(int pages); ///< Page Up and Page Down.
+    /// A stick's direction (degrees clockwise from 12): the hue, onto the
+    /// step grid; the softness is kept (motion studies, gamepad row).
+    int aim(double angle);
+    /// The second axis (Left and Right, the D-pad's left and right): the
+    /// softness, a saturationStep each. Returns the steps taken.
+    int step2(int steps);
     void press(Point p);
     int move(Point p);
     Outcome release(Point p);

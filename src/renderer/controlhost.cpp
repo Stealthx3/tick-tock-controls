@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -26,6 +27,14 @@ constexpr int formControl = 5;
 // Motion studies, "Pull past the rim": let go early, the slice springs back
 // to the rim in 180 ms, 360 ms at the default half-speed look.
 constexpr int pullSpringBackMs = 360;
+
+// PLACEHOLDER: a stick tilted less than this is let go; turning it round
+// counts only while it is tilted past it (no design document sets one).
+constexpr double aimTilt = 0.5;
+// PLACEHOLDER: a trigger let go from the notch reaches 0 within this; eased
+// back more slowly, the pull unlocks as a pointer dragged back does (motion
+// studies, gamepad row: "pulled to the notch, eased back, let go").
+constexpr int triggerLetGoMs = 120;
 
 /// How far from `c`, in direction `angle` (clockwise from 12), the edge of
 /// `screen` lies; 0 if `c` is outside it.
@@ -60,6 +69,16 @@ ticktock::controls::Point pt(qreal x, qreal y)
 ControlHost::ControlHost(QObject *parent)
     : QObject(parent)
 {
+    m_letGo.setSingleShot(true);
+    m_letGo.setInterval(triggerLetGoMs);
+    connect(&m_letGo, &QTimer::timeout, this, [this] {
+        // Eased back, not let go: apply where the trigger is now.
+        if (m_easedTo && m_triggerPull && m_pull) {
+            const double to = *m_easedTo;
+            m_easedTo.reset();
+            moveTriggerPull(to);
+        }
+    });
 }
 
 ControlHost::~ControlHost()
@@ -223,7 +242,7 @@ HubPadController *ControlHost::hubPad() const
     return m_pad;
 }
 
-PullController *ControlHost::pull() const
+PullController *ControlHost::pullSlice() const
 {
     return m_pull;
 }
@@ -231,6 +250,9 @@ PullController *ControlHost::pull() const
 void ControlHost::dropPull(bool springBack)
 {
     m_pulling = false;
+    m_triggerPull = false;
+    m_easedTo.reset();
+    m_letGo.stop();
     if (!m_pull) {
         return;
     }
@@ -250,17 +272,17 @@ void ControlHost::dropPull(bool springBack)
     pull->deleteLater();
 }
 
-void ControlHost::watchPull(QPointF p)
+bool ControlHost::watchPull(QPointF p, bool byTrigger)
 {
     if (m_pulling) {
-        return;
+        return false;
     }
     const QVariantList levels = m_pie && !controlActive() ? m_pie->property("levels").toList() : QVariantList();
     const bool held = m_pie && m_pie->property("held").toBool();
     const QVariantMap lv = levels.isEmpty() ? QVariantMap() : levels.last().toMap();
     const int aimed = lv.value(QStringLiteral("aimedIndex"), -1).toInt();
     QVariantMap slice;
-    if (held && aimed >= 0 && lv.value(QStringLiteral("form")).toInt() != formList) {
+    if ((held || byTrigger) && aimed >= 0 && lv.value(QStringLiteral("form")).toInt() != formList) {
         for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
             if (v.toMap().value(QStringLiteral("index")).toInt() == aimed) {
                 slice = v.toMap();
@@ -271,14 +293,18 @@ void ControlHost::watchPull(QPointF p)
         if (m_pull && m_pull->held()) {
             dropPull();
         }
-        return;
+        return false;
     }
     if (m_pull && m_pull->held() && m_pull->index() == aimed) {
-        return; // already watching it
+        return true; // already watching it
     }
     // Held on a pull slice: grabbed here (or at the rim, if inside it). It is
-    // pulled once the pointer moves outward past the grab.
+    // pulled once the pointer moves outward past the grab. A trigger grabs
+    // it at the rim.
     const QPointF c(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
+    if (byTrigger) {
+        p = c;
+    }
     const double angle = slice.value(QStringLiteral("center")).toDouble();
     const double rim = lv.value(QStringLiteral("radius")).toDouble();
     const double zoom = m_pie->property("zoom").toDouble();
@@ -298,6 +324,41 @@ void ControlHost::watchPull(QPointF p)
         Q_EMIT ticked(QStringLiteral("pull"), 1);
     });
     Q_EMIT changed();
+    return true;
+}
+
+void ControlHost::finishPull(bool pointer)
+{
+    const int index = m_pull->index();
+    m_letGo.stop();
+    m_easedTo.reset();
+    if (m_pull->release() == ticktock::controls::PullModel::Outcome::Confirm) {
+        // Let go at the notch: the action runs and the pie closes (rule 2.14).
+        qCDebug(lcControls) << "pull confirmed" << m_pull->label();
+        dropPull();
+        bool done = false;
+        QMetaObject::invokeMethod(m_pie, "confirmPull", Q_RETURN_ARG(bool, done), Q_ARG(int, index));
+        Q_EMIT changed();
+        return;
+    }
+    // Let go early: it springs back and nothing happens. After a pointer, the
+    // pie takes the release on the slice itself, which only aims it, so it
+    // stays open whatever lies under the pointer.
+    qCDebug(lcControls) << "pull cancelled" << m_pull->label();
+    const double mid = (m_pull->innerRadius() + m_pull->rim()) / 2;
+    const ticktock::controls::Point on = ticktock::controls::pointAt(pt(m_pull->center().x(), m_pull->center().y()), m_pull->angle(), mid);
+    dropPull(true);
+    Q_EMIT changed();
+    if (pointer) {
+        QMetaObject::invokeMethod(m_pie, "pointerReleased", Q_ARG(qreal, on.x), Q_ARG(qreal, on.y));
+    }
+}
+
+void ControlHost::moveTriggerPull(double amount)
+{
+    const ticktock::controls::Point at =
+        ticktock::controls::pointAt(pt(m_pull->center().x(), m_pull->center().y()), m_pull->angle(), m_pull->grab() + amount * m_pull->notch());
+    m_pull->move(QPointF(at.x, at.y));
 }
 
 void ControlHost::clearControl()
@@ -481,6 +542,9 @@ void ControlHost::pointerMoved(qreal x, qreal y)
     } else if (m_reel && m_pointerDown) {
         m_reel->model().move(pt(x, y), m_reel->now());
     } else if (!controlActive() && m_pie) {
+        if (m_triggerPull) {
+            return; // the trigger is pulling: the pointer waits
+        }
         if (m_pull && m_pull->held()) {
             m_pull->move(QPointF(x, y));
             if (m_pull->model().active()) {
@@ -579,26 +643,11 @@ void ControlHost::pointerReleased(qreal x, qreal y)
         }
         return;
     }
+    if (m_triggerPull) {
+        return; // the trigger is pulling
+    }
     if (m_pulling && m_pull) {
-        const int index = m_pull->index();
-        if (m_pull->release() == ticktock::controls::PullModel::Outcome::Confirm) {
-            // Let go at the notch: the action runs and the pie closes (rule 2.14).
-            qCDebug(lcControls) << "pull confirmed" << m_pull->label();
-            dropPull();
-            bool done = false;
-            QMetaObject::invokeMethod(m_pie, "confirmPull", Q_RETURN_ARG(bool, done), Q_ARG(int, index));
-            Q_EMIT changed();
-            return;
-        }
-        // Let go early: it springs back and nothing happens. The pie takes the
-        // release on the slice itself, which only aims it, so it stays open
-        // whatever lies under the pointer.
-        qCDebug(lcControls) << "pull cancelled" << m_pull->label();
-        const double mid = (m_pull->innerRadius() + m_pull->rim()) / 2;
-        const ticktock::controls::Point on = ticktock::controls::pointAt(pt(m_pull->center().x(), m_pull->center().y()), m_pull->angle(), mid);
-        dropPull(true);
-        Q_EMIT changed();
-        QMetaObject::invokeMethod(m_pie, "pointerReleased", Q_ARG(qreal, on.x), Q_ARG(qreal, on.y));
+        finishPull(true);
         return;
     }
     if (m_pull && m_pull->held()) {
@@ -715,5 +764,75 @@ void ControlHost::jump(int delta)
     } else if (m_reel) {
         m_reel->model().jump(delta);
         m_reel->animate();
+    }
+}
+
+void ControlHost::aim(qreal angle, qreal tilt)
+{
+    if (tilt < aimTilt) {
+        m_aimAngle.reset(); // let go, or springing back to the middle
+        return;
+    }
+    const std::optional<double> last = m_aimAngle;
+    m_aimAngle = angle;
+    if (m_color) {
+        m_color->model().aim(angle);
+    } else if (last && (m_dial || m_reel)) {
+        // Turning the stick round turns the dial (rule 2.10) or spins the reel, as a twist.
+        twist(ticktock::controls::wrapDelta(angle - *last));
+    }
+    // The hub pad takes no direction: its values step (open point 31). On
+    // the pie, the stick's angle is release 2 (tick-tock-input).
+}
+
+void ControlHost::pull(qreal amount)
+{
+    amount = std::clamp(double(amount), 0.0, 1.0);
+    if (!m_pie || controlActive() || (m_pulling && !m_triggerPull)) {
+        return; // a pull slice is on a pie; a pointer may be pulling it
+    }
+    if (!m_triggerPull) {
+        if (amount <= 0 || !watchPull(QPointF(), true)) {
+            return; // no pull slice aimed
+        }
+        m_triggerPull = true;
+        m_pulling = true;
+        qCDebug(lcControls) << "pull by trigger" << m_pull->label();
+        Q_EMIT changed();
+    }
+    if (amount <= 0) {
+        finishPull(false);
+        return;
+    }
+    if (m_pull->locked()) {
+        // Would this unlock it? Then wait: a trigger let go passes through
+        // every amount on its way to 0.
+        ticktock::controls::PullModel probe = m_pull->model();
+        probe.pulsed = nullptr;
+        probe.lockChanged = nullptr;
+        const ticktock::controls::Point at =
+            ticktock::controls::pointAt(pt(m_pull->center().x(), m_pull->center().y()), m_pull->angle(), m_pull->grab() + amount * m_pull->notch());
+        probe.move(at);
+        if (!probe.locked()) {
+            m_easedTo = amount;
+            if (!m_letGo.isActive()) {
+                m_letGo.start();
+            }
+            return;
+        }
+    }
+    m_letGo.stop();
+    m_easedTo.reset();
+    moveTriggerPull(amount);
+}
+
+void ControlHost::step2(int delta)
+{
+    if (m_pad) {
+        m_pad->model().step2(delta);
+    } else if (m_color) {
+        m_color->model().step2(delta);
+    } else {
+        step(delta); // one axis: a step (matrix format version 3)
     }
 }
