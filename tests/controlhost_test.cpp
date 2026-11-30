@@ -8,6 +8,7 @@
 // the ones PieInputArea makes (tick-tock-input), by name.
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -479,6 +480,30 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "back");
     }
 
+    void pullAimedFollowsTheAim()
+    {
+        // Read by name by tick-tock-input (matrix format version 4, `when: pull-slice`).
+        QSignalSpy changed(host, SIGNAL(changed()));
+        QVERIFY(!host->property("pullAimed").toBool());
+        call("pointerMoved", sliceCentre(pie, 5)); // aims the pull slice
+        QCOMPARE(pie->property("aimedIndex").toInt(), 5);
+        QVERIFY(host->property("pullAimed").toBool());
+        QVERIFY(changed.count() > 0);
+        call("pointerMoved", sliceCentre(pie, 4)); // the timer: not a pull slice
+        QVERIFY(!host->property("pullAimed").toBool());
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1)); // keys aim too
+        QCOMPARE(pie->property("aimedIndex").toInt(), 5);
+        QVERIFY(host->property("pullAimed").toBool());
+        // A control open in the pie's place: no pull slice is aimed.
+        click(sliceCentre(pie, 0));
+        QVERIFY(host->property("controlActive").toBool());
+        QVERIFY(!host->property("pullAimed").toBool());
+        QMetaObject::invokeMethod(host, "back");
+        // The pie closed: nothing aimed.
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVERIFY(!host->property("pullAimed").toBool());
+    }
+
     void triggerPullsTheAimedSlice()
     {
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
@@ -607,6 +632,24 @@ private Q_SLOTS:
         key(area.get(), Qt::Key_Right);
         QVERIFY(std::abs(volume->property("current").toDouble() - 0.52) < 1e-9);
         QMetaObject::invokeMethod(host, "back");
+
+        // Matrix format version 4 (tick-tock-input#11): on an open pie the
+        // right trigger pulls an aimed pull slice (`when: pull-slice`, read
+        // from pullAimed). Checked where the draft row has it.
+        QFile draft(QStringLiteral(TICKTOCK_INPUT_DATA "/controller-release2-draft.json"));
+        if (draft.open(QIODevice::ReadOnly) && draft.readAll().contains("pull-slice")) {
+            QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+            call("pointerMoved", sliceCentre(pie, 5));
+            QVERIFY(host->property("pullAimed").toBool());
+            QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 1));
+            QVERIFY(pull());
+            QVERIFY(pull()->property("locked").toBool());
+            QMetaObject::invokeMethod(area.get(), "gamepadTrigger", Q_ARG(QString, QStringLiteral("right")), Q_ARG(qreal, 0));
+            QCOMPARE(activated.count(), 1);
+            QVERIFY(!pie->property("open").toBool());
+        } else {
+            qInfo("the draft controller row has no pull-slice binding yet (matrix format version 3)");
+        }
         area->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
 #endif
     }

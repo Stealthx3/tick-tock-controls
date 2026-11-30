@@ -167,7 +167,7 @@ The integration session passed on the maintainer's final values (`ed5.12-for-cod
   - `renderer.controlhost`: the detent dial's start, stops and labels.
   - `host.night-light`: the new steps and presets on the 100 K grid; `host.night-light-kwin` against a real KWin at 3700 K.
 
-## Matrix format version 3: aim, pull and step2 (in review)
+## Matrix format version 3: aim, pull and step2 (merged 2026-11-30)
 
 tick-tock-input#8 (merged) adds three intents for open controls. `PieInputArea` calls them by name on `ControlHost`. Keys come from `data/desktop-release1.json`. The gamepad is release 2: its draft row (`data/controller-release2-draft.json`) is loaded only in tests.
 
@@ -202,10 +202,22 @@ tick-tock-input#8 (merged) adds three intents for open controls. `PieInputArea` 
   - The Arch integration build with tick-tock-input and the engine at their main: 18 of 18, including the input layer's tests and `e2e.dial-volume`.
   - Ubuntu (Plasma 6.6.7): 10 of 10, and 18 of 18 in its integration build.
 
+## `ControlHost.pullAimed` for matrix format version 4 (in review)
+
+tick-tock-input#11 (matrix format version 4) has `PieInputArea` read `pullAimed` by name for its `when: pull-slice` bindings. On an open pie the release 2 draft's right trigger then pulls an aimed pull slice instead of zooming (open point 22).
+
+- **`pullAimed`** (bool, notifies with `changed`): true while the pie is open, no control is open in its place, and the newest level's aimed slice is an enabled pull slice on a ring (not a list). Aim by a pointer, keys or a stroke all count. `watchPull` now uses the same lookup.
+- **Tests**:
+  - `renderer.controlhost`: `pullAimedFollowsTheAim` (pointer and keys, another slice, a control open, the pie closed).
+  - In the integration build, the matrix case also pulls with the real `PieInputArea`'s right trigger once the draft row has `pull-slice`: to the notch, let go, the action runs.
+- **Lab results**:
+  - Arch: 12 of 12.
+  - Arch integration build with tick-tock-input#11's branch: 18 of 18, the trigger case included.
+
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
-- **Matrix format version 3 is wired** (in review): `aim`, `pull` and `step2` on `ControlHost`. A trigger on an open pie needs a routing decision first (Interface needs).
+- **Matrix format version 3 is wired** (merged), and `pullAimed` for version 4 is in review, so a trigger can pull on an open pie (tick-tock-input#11).
 - **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11), the night light binding (#12), the WirePlumber init fix (#13) and the edition 5.13 layouts (#14) are merged.
 - **With hardware:** the checks under "Needs real hardware".
 
@@ -263,7 +275,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
     - the grab is at the rim.
 
     Still open:
-    - The draft controller row routes the trigger to `pull` only with a control open, but a pull slice is on an open pie, where the row has the trigger zoom (rule 1.15) as a placeholder. A design answer is needed before a trigger can pull (Interface needs).
+    - The routing is decided: the release 2 draft row's right trigger pulls an aimed pull slice on an open pie, and otherwise zooms (tick-tock-input#11, `when: pull-slice`, read from `ControlHost.pullAimed`). It is marked as an interpretation for the artbook.
     - The keyboard has no way to pull in the documents.
 23. **Pull in a list** (below the third level, rule 2.23): a list has no rim, so a pull item there can be aimed but not pulled (placeholder).
 24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
@@ -280,10 +292,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 ## Interface needs
 
 - **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
-- **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. One question for the matrix's owner (routed through the integration session):
-  - **A trigger on an open pie.** A pull slice lives on an open pie, not in an open control. The draft controller row sends the trigger to `pull` only `when: control`; on an open pie the trigger is ignored, as a placeholder for zoom (rule 1.15).
-    - For the right trigger to pull past the rim (motion studies' gamepad row), the row needs it to send `pull` on an open pie while a pull slice is aimed. That conflicts with the triggers zooming.
-    - Either way, `ControlHost.pull(amount)` already acts on an aimed pull slice and ignores the trigger otherwise. So a row sending `pull` on an open pie would work with no change here, and zoom could stay on the other trigger.
+- **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. Version 4 (tick-tock-input#11) reads `ControlHost.pullAimed` by name; this project provides it (in review).
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
 - **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics.
 - **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.
