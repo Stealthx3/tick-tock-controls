@@ -99,6 +99,32 @@ private Q_SLOTS:
         QCOMPARE(w.ticks.back(), -1);
     }
 
+    void aStickAimsTheHue()
+    {
+        // Matrix format version 3: the left stick's direction is the hue, on
+        // the 5-degree grid; the softness and the brightness are kept.
+        Wheel w;
+        QCOMPARE(w.model.aim(92), -22); // 200 to 90 the short way: 22 steps back
+        QCOMPARE(w.model.color(), (Hsv{90, 0.5, 0.8}));
+        w.model.aim(358);
+        QCOMPARE(w.model.color().h, 0.0);
+        QCOMPARE(w.ticks.back(), -1);
+    }
+
+    void rightAndLeftStepTheSoftness()
+    {
+        // step2 (Right and Left): the softness, 10% a step (GUESS), held at the ends.
+        Wheel w;
+        QCOMPARE(w.model.step2(2), 2);
+        QVERIFY(std::abs(w.model.color().s - 0.7) < 1e-9);
+        QCOMPARE(w.model.color().h, 200.0);
+        QCOMPARE(w.ticks, (std::vector<int>{1, 1}));
+        w.model.step2(-10);
+        QCOMPARE(w.model.color().s, 0.0);
+        QCOMPARE(w.model.step2(-1), 0); // at none: no tick
+        QCOMPARE(w.ticks.size(), std::size_t(9));
+    }
+
     void greyGetsAHueToTurn()
     {
         Wheel w;

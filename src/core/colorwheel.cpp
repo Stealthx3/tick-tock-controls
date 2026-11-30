@@ -145,6 +145,44 @@ int ColorWheelModel::jump(int pages)
     return step(pages * perPage);
 }
 
+int ColorWheelModel::aim(double angle)
+{
+    Hsv c = color();
+    const double from = c.h;
+    c.h = wrapHue(std::round(angle / m_metrics.hueStep) * m_metrics.hueStep);
+    if (c.s <= 0) {
+        c.s = 1; // a grey has no hue to show: start from the full color (PLACEHOLDER, as step)
+    }
+    if (c.v <= 0) {
+        c.v = 1; // black: at full brightness (PLACEHOLDER, as a pointer)
+    }
+    return setColor(c, wrapDelta(c.h - from));
+}
+
+int ColorWheelModel::step2(int steps)
+{
+    if (steps == 0 || !m_binding.available()) {
+        return 0;
+    }
+    Hsv c = color();
+    const double step = std::max(m_metrics.saturationStep, 1e-6);
+    // Onto the step grid, then the steps, held at none and full.
+    const double grid = std::round(c.s / step) * step;
+    const double next = std::clamp(grid + steps * step, 0.0, 1.0);
+    const int moved = int(std::lround((next - grid) / step));
+    if (std::abs(next - c.s) < 1e-9) {
+        return 0; // at an end: no tick
+    }
+    c.s = next;
+    setColor(c, 0.0);
+    if (ticked) {
+        for (int i = 0; i < std::abs(moved); ++i) {
+            ticked(moved > 0 ? 1 : -1);
+        }
+    }
+    return moved;
+}
+
 int ColorWheelModel::setFromPoint(Point p)
 {
     const double d = distance(p, m_center);

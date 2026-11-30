@@ -86,6 +86,7 @@ public:
     int twist(double degrees); ///< A twist: the second value.
     int step(int steps); ///< Keys, D-pad: the first value.
     int jump(int pages); ///< Page Up and Page Down: the first value.
+    int step2(int steps); ///< Left and Right, the D-pad's left and right: the second value.
     int applyPreset(std::size_t i);
     void press(Point p);
     int move(Point p);

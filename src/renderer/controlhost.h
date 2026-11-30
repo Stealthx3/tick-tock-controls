@@ -11,7 +11,8 @@
 //     PieInputArea { controller: controls }
 //
 // It takes the same calls as tick-tock-pie-engine's PieController (pointer,
-// step, select, back, zoom, quick-select) plus turn, twist and jump, and
+// step, select, back, zoom, quick-select) plus turn, twist, jump, aim, pull
+// and step2 (tick-tock-input's matrix format version 3), and
 // passes them to the pie, or, while a control is open in the pie's place, to
 // that control: each control runs its own input until a selection or Back
 // (rule 2.7). It also keeps flip slices and their bound values in step
@@ -25,6 +26,7 @@
 #include <QPointF>
 #include <QPointer>
 #include <QQmlListProperty>
+#include <QTimer>
 #include <qqmlregistration.h>
 
 #include "colorwheelcontroller.h"
@@ -36,6 +38,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 
 class ControlHost : public QObject
 {
@@ -66,7 +69,8 @@ class ControlHost : public QObject
     Q_PROPERTY(HubPadController *hubPad READ hubPad NOTIFY changed)
     /// A pull slice being pulled past the rim, or springing back (rule 2.14).
     /// Unlike the other controls it is not in the pie's place: the pie stays.
-    Q_PROPERTY(PullController *pull READ pull NOTIFY changed)
+    /// (Named pullSlice so that pull(amount), the input layer's intent, is free.)
+    Q_PROPERTY(PullController *pullSlice READ pullSlice NOTIFY changed)
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
     Q_PROPERTY(int tickCount READ tickCount NOTIFY ticked)
@@ -93,12 +97,13 @@ public:
     ReelController *reel() const;
     ColorWheelController *colorWheel() const;
     HubPadController *hubPad() const;
-    PullController *pull() const;
+    PullController *pullSlice() const;
     QPointF origin() const;
     int tickCount() const;
 
     // Intents, by the names the input layer calls (PieController's, plus
-    // turn, twist and jump for controls).
+    // turn, twist, jump, aim, pull and step2 for controls; matrix format
+    // version 3 in tick-tock-input).
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);
@@ -112,6 +117,18 @@ public:
     Q_INVOKABLE void turn(qreal notches);
     Q_INVOKABLE void twist(qreal degrees);
     Q_INVOKABLE void jump(int delta);
+    /// A stick's direction (degrees clockwise from 12) and tilt (0 to 1).
+    /// Tilted past half way, it sets the color wheel's hue, and turning it
+    /// round turns a dial or the reel as a twist does; nearer the middle it
+    /// is let go (PLACEHOLDER threshold).
+    Q_INVOKABLE void aim(qreal angle, qreal tilt);
+    /// An analog trigger, 0 (let go) to 1: pulls the aimed pull slice past
+    /// the rim, 1 being the notch. Eased back it unlocks; let go at once from
+    /// the notch, the action runs (motion studies, gamepad row).
+    Q_INVOKABLE void pull(qreal amount);
+    /// A step on an open control's second axis (Right and Left): the hub
+    /// pad's second value, the color wheel's softness; a step elsewhere.
+    Q_INVOKABLE void step2(int delta);
 
 Q_SIGNALS:
     void pieChanged();
@@ -138,8 +155,13 @@ private:
     void syncFlips(const QVariantMap &level);
     void invokePie(const char *method);
     /// After the pie took a press or a move: a held press or stroke aiming a
-    /// pull slice may start pulling it.
-    void watchPull(QPointF p);
+    /// pull slice may start pulling it. `byTrigger`: grab the aimed pull
+    /// slice at the rim for a trigger, held or not; returns whether one is held.
+    bool watchPull(QPointF p, bool byTrigger = false);
+    /// Let go of a pulled slice: at the notch its action runs, else it
+    /// springs back. `pointer`: the pie then takes the release on the slice.
+    void finishPull(bool pointer);
+    void moveTriggerPull(double amount);
     /// Let go of the pull slice; `springBack` keeps it drawn while it returns.
     void dropPull(bool springBack = false);
 
@@ -155,6 +177,10 @@ private:
     QPointer<HubPadController> m_pad;
     QPointer<PullController> m_pull; ///< Held, or springing back.
     bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.
+    bool m_triggerPull = false; ///< m_pull is pulled by a trigger, not the pointer.
+    std::optional<double> m_easedTo; ///< A trigger easing back from the notch, not yet applied.
+    QTimer m_letGo; ///< How long the trigger has to reach 0 from the notch to count as let go.
+    std::optional<double> m_aimAngle; ///< The stick's last direction while tilted.
     QPointF m_origin;
     bool m_syncing = false;
     bool m_pointerDown = false;

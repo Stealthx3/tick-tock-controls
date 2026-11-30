@@ -7,6 +7,8 @@
 // menus open as the A to Z reel in place of the engine's list. The calls are
 // the ones PieInputArea makes (tick-tock-input), by name.
 
+#include <QCoreApplication>
+#include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QColor>
@@ -95,7 +97,7 @@ class ControlHostTest : public QObject
     }
     QObject *pull() const
     {
-        return host->property("pull").value<QObject *>();
+        return host->property("pullSlice").value<QObject *>();
     }
     double rim() const
     {
@@ -414,6 +416,199 @@ private Q_SLOTS:
         QVERIFY(std::abs(accent->property("currentColor").value<QColor>().hsvHueF() * 360 - 190) < 0.5);
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!host->property("colorWheel").value<QObject *>());
+    }
+
+    // Matrix format version 3 (tick-tock-input): aim, pull and step2, as
+    // PieInputArea calls them by name.
+    void stickAimsTheColorWheel()
+    {
+        QObject *accent = root->property("accent").value<QObject *>();
+        accent->setProperty("currentColor", QColor::fromHsvF(200.0f / 360, 0.5f, 0.8f));
+        click(sliceCentre(pie, 6));
+        QVERIFY(QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 91), Q_ARG(qreal, 1)));
+        QColor c = accent->property("currentColor").value<QColor>();
+        QVERIFY(std::abs(c.hsvHueF() * 360 - 90) < 0.5);
+        QVERIFY(std::abs(c.hsvSaturationF() - 0.5) < 0.01); // softness kept
+        QVERIFY(std::abs(c.valueF() - 0.8) < 0.01); // brightness stays with the theme
+        // Springing back to the middle lets go: nothing changes.
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 270), Q_ARG(qreal, 0.3));
+        QVERIFY(std::abs(accent->property("currentColor").value<QColor>().hsvHueF() * 360 - 90) < 0.5);
+        // Right and Left step the softness.
+        QVERIFY(QMetaObject::invokeMethod(host, "step2", Q_ARG(int, 1)));
+        c = accent->property("currentColor").value<QColor>();
+        QVERIFY(std::abs(c.hsvSaturationF() - 0.6) < 0.01);
+        QVERIFY(std::abs(c.hsvHueF() * 360 - 90) < 0.5);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void stickTurnedRoundTurnsTheDial()
+    {
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        QSignalSpy ticked(host, SIGNAL(ticked(QString, int)));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 350), Q_ARG(qreal, 1)); // where it starts: no turn
+        QCOMPARE(volume->property("current").toDouble(), 0.5);
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 20), Q_ARG(qreal, 0.9)); // 30 degrees clockwise: five ticks
+        QVERIFY(std::abs(volume->property("current").toDouble() - 0.6) < 1e-9);
+        QCOMPARE(ticked.count(), 5);
+        // Let go, then tilted again elsewhere: a new start, no jump.
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 0), Q_ARG(qreal, 0));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 200), Q_ARG(qreal, 1));
+        QVERIFY(std::abs(volume->property("current").toDouble() - 0.6) < 1e-9);
+        // One axis: step2 is a step.
+        QMetaObject::invokeMethod(host, "step2", Q_ARG(int, -1));
+        QVERIFY(std::abs(volume->property("current").toDouble() - 0.58) < 1e-9);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void rightAndLeftStepTheHubPadsSecondValue()
+    {
+        QObject *night = root->property("nightLight").value<QObject *>();
+        night->setProperty("current", 0.5);
+        night->setProperty("current2", 0.5);
+        click(sliceCentre(pie, 7));
+        QVERIFY(host->property("hubPad").value<QObject *>());
+        QMetaObject::invokeMethod(host, "step2", Q_ARG(int, 1));
+        QVERIFY(std::abs(night->property("current2").toDouble() - 0.55) < 1e-9);
+        QVERIFY(std::abs(night->property("current").toDouble() - 0.5) < 1e-9);
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QVERIFY(std::abs(night->property("current").toDouble() - 0.55) < 1e-9);
+        // The pad takes no stick direction (open point 31).
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 90), Q_ARG(qreal, 1));
+        QVERIFY(std::abs(night->property("current2").toDouble() - 0.55) < 1e-9);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void triggerPullsTheAimedSlice()
+    {
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QSignalSpy ticked(host, SIGNAL(ticked(QString, int)));
+        // Nothing aimed: nothing to pull.
+        QVERIFY(QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.5)));
+        QVERIFY(!pull());
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
+        click(sliceCentre(pie, 5)); // aims the pull slice
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.5));
+        QVERIFY(pull());
+        QCOMPARE(pull()->property("grab").toDouble(), rim()); // grabbed at the rim
+        QVERIFY(std::abs(pull()->property("progress").toDouble() - 0.5) < 1e-6);
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 1)); // to the notch
+        QVERIFY(pull()->property("locked").toBool());
+        QCOMPARE(ticked.count(), 1);
+        // The pointer waits while the trigger pulls.
+        call("pointerMoved", sliceCentre(pie, 0));
+        QVERIFY(pull()->property("locked").toBool());
+        // Let go at once: the action runs and the pie closes.
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.3));
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
+        QVERIFY(!pie->property("open").toBool());
+        QVERIFY(!pull());
+    }
+
+    void triggerEasedBackUnlocks()
+    {
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        click(sliceCentre(pie, 5));
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 1));
+        QVERIFY(pull()->property("locked").toBool());
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.95)); // within the give: no change
+        QVERIFY(pull()->property("locked").toBool());
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.4)); // eased back and held there
+        QVERIFY(pull()->property("locked").toBool()); // not yet: it may be on its way to 0
+        QTRY_VERIFY(!pull()->property("locked").toBool());
+        QVERIFY(std::abs(pull()->property("progress").toDouble() - 0.4) < 1e-6);
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+        QTRY_VERIFY(!pull()); // springs back
+    }
+
+    void triggerOverAControlDoesNothing()
+    {
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 1));
+        QVERIFY(!pull());
+        QCOMPARE(volume->property("current").toDouble(), 0.5);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+#ifdef TICKTOCK_INPUT_DATA
+    /// tick-tock-input's PieInputArea driving the host, with the release 1
+    /// desktop rows and, for the gamepad, the release 2 draft controller row.
+    std::unique_ptr<QObject> inputArea()
+    {
+        QQmlComponent c(&engine);
+        c.setData("import org.ticktock.input\nPieInputArea {}", QUrl());
+        std::unique_ptr<QObject> area(c.create());
+        if (!area) {
+            qWarning() << c.errorString();
+            return area;
+        }
+        area->setProperty("matrixPath", QStringLiteral(TICKTOCK_INPUT_DATA "/desktop-release1.json"));
+        area->setProperty("extraMatrixPaths", QStringList{QStringLiteral(TICKTOCK_INPUT_DATA "/controller-release2-draft.json")});
+        area->setProperty("controller", QVariant::fromValue(host));
+        return area;
+    }
+    static void key(QObject *area, Qt::Key k)
+    {
+        QKeyEvent press(QEvent::KeyPress, k, Qt::NoModifier);
+        QCoreApplication::sendEvent(area, &press);
+        QKeyEvent release(QEvent::KeyRelease, k, Qt::NoModifier);
+        QCoreApplication::sendEvent(area, &release);
+    }
+#endif
+
+    void theMatrixRoutesAimAndStep2()
+    {
+#ifndef TICKTOCK_INPUT_DATA
+        QSKIP("needs tick-tock-input's QML module and data in the same build (the integration build)");
+#else
+        const std::unique_ptr<QObject> area = inputArea();
+        QVERIFY(area);
+        QCOMPARE(area->property("lastError").toString(), QString());
+        // The color wheel: the left stick aims the hue, Right and the D-pad step the softness.
+        QObject *accent = root->property("accent").value<QObject *>();
+        accent->setProperty("currentColor", QColor::fromHsvF(200.0f / 360, 0.5f, 0.8f));
+        click(sliceCentre(pie, 6));
+        QVERIFY(host->property("colorWheel").value<QObject *>());
+        QVERIFY(QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 1), Q_ARG(qreal, 0)));
+        QColor c = accent->property("currentColor").value<QColor>();
+        QVERIFY2(std::abs(c.hsvHueF() * 360 - 90) < 0.5, qPrintable(c.name()));
+        key(area.get(), Qt::Key_Right);
+        QVERIFY(std::abs(accent->property("currentColor").value<QColor>().hsvSaturationF() - 0.6) < 0.01);
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("DpadLeft")), Q_ARG(bool, true));
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("DpadLeft")), Q_ARG(bool, false));
+        QVERIFY(std::abs(accent->property("currentColor").value<QColor>().hsvSaturationF() - 0.5) < 0.01);
+        QMetaObject::invokeMethod(area.get(), "gamepadStick", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 0), Q_ARG(qreal, 0));
+        key(area.get(), Qt::Key_Escape);
+        QVERIFY(!host->property("controlActive").toBool());
+
+        // The hub pad: Up the first value, Right the second.
+        QObject *night = root->property("nightLight").value<QObject *>();
+        night->setProperty("current", 0.5);
+        night->setProperty("current2", 0.5);
+        click(sliceCentre(pie, 7));
+        QVERIFY(host->property("hubPad").value<QObject *>());
+        key(area.get(), Qt::Key_Right);
+        key(area.get(), Qt::Key_Up);
+        QVERIFY(std::abs(night->property("current2").toDouble() - 0.55) < 1e-9);
+        QVERIFY(std::abs(night->property("current").toDouble() - 0.55) < 1e-9);
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("DpadRight")), Q_ARG(bool, true));
+        QVERIFY(std::abs(night->property("current2").toDouble() - 0.6) < 1e-9);
+        QMetaObject::invokeMethod(area.get(), "gamepadButton", Q_ARG(QString, QStringLiteral("B")), Q_ARG(bool, true));
+        QVERIFY(!host->property("controlActive").toBool());
+
+        // The dial has one axis: Right steps it.
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        key(area.get(), Qt::Key_Right);
+        QVERIFY(std::abs(volume->property("current").toDouble() - 0.52) < 1e-9);
+        QMetaObject::invokeMethod(host, "back");
+        area->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
+#endif
     }
 
     void colorWheelOnANumberIsUnavailable()

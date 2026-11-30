@@ -119,6 +119,18 @@ private Q_SLOTS:
         QVERIFY(same(p.binding.value(), 0.6));
     }
 
+    void rightAndLeftStepTheSecondValue()
+    {
+        // step2 (Right and Left, matrix format version 3).
+        Pad p;
+        QCOMPARE(p.model.step2(2), 2);
+        QVERIFY(same(p.binding.value2(), 0.6));
+        QVERIFY(same(p.binding.value(), 0.5));
+        p.model.step2(-20);
+        QVERIFY(same(p.binding.value2(), 0));
+        QCOMPARE(p.model.step2(-1), 0);
+    }
+
     void inputsStepEachValue()
     {
         Pad p;

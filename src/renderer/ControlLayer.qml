@@ -76,7 +76,7 @@ Item {
         }
         // A slice pulled past the rim (rule 2.14): over the pie, which stays.
         Repeater {
-            model: root.host.pull ? [root.host.pull] : []
+            model: root.host.pullSlice ? [root.host.pullSlice] : []
             delegate: PullView {
                 required property var modelData
                 width: root.width
