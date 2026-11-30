@@ -55,8 +55,23 @@ BindingDescription ObjectBinding::description() const
     }
     d.hasToggle = m_source->property("hasToggle").toBool();
     d.toggleLabel = m_source->property("toggleLabel").toString().toStdString();
-    if (m_source->property("kind").toString() == QLatin1String("color")) {
+    const QString kind = m_source->property("kind").toString();
+    if (kind == QLatin1String("color")) {
         d.kind = ticktock::controls::BindingKind::Color;
+    } else if (kind == QLatin1String("pair")) {
+        d.kind = ticktock::controls::BindingKind::Pair;
+        d.minimum2 = num("minimum2", d.minimum2);
+        d.maximum2 = num("maximum2", d.maximum2);
+        d.step2 = num("step2", d.step2);
+        d.page2 = num("page2", d.page2);
+        if (const QVariant u = m_source->property("unit2"); u.isValid()) {
+            d.unit2 = u.toString().toStdString();
+        }
+        d.padTop = m_source->property("padTop").toString().toStdString();
+        d.padBottom = m_source->property("padBottom").toString().toStdString();
+        d.padLeft = m_source->property("padLeft").toString().toStdString();
+        d.padRight = m_source->property("padRight").toString().toStdString();
+        d.presets = ValueBinding::presetsFrom(m_source->property("presets").toList());
     }
     return d;
 }
@@ -104,6 +119,18 @@ void ObjectBinding::requestColor(const ticktock::controls::Hsv &color)
 {
     if (m_source) {
         QMetaObject::invokeMethod(m_source, "requestColor", Q_ARG(QColor, ValueBinding::toQColor(color)));
+    }
+}
+
+double ObjectBinding::value2() const
+{
+    return m_source ? m_source->property("value2").toDouble() : 0;
+}
+
+void ObjectBinding::requestPair(double v, double v2)
+{
+    if (m_source) {
+        QMetaObject::invokeMethod(m_source, "requestPair", Q_ARG(double, v), Q_ARG(double, v2));
     }
 }
 

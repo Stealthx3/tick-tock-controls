@@ -30,7 +30,8 @@ const char *menu = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"qu
     {"id":"c8","label":"Kim","action":{"type":"call"}},{"id":"c9","label":"Mona","action":{"type":"call"}}]},
   {"id":"timer","label":"Timer","control":{"type":"detent-dial","binding":"timer"}},
   {"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}},
-  {"id":"accent","label":"Accent","control":{"type":"color-wheel","binding":"accent"}}
+  {"id":"accent","label":"Accent","control":{"type":"color-wheel","binding":"accent"}},
+  {"id":"night","label":"Night light","control":{"type":"hub-pad","binding":"night-light"}}
 ]}})";
 
 QVariantMap newest(QObject *pie)
@@ -406,6 +407,45 @@ private Q_SLOTS:
         QVERIFY(!wheel->property("available").toBool());
         QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 2));
         QCOMPARE(volume->property("current").toDouble(), 0.5);
+    }
+
+    void hubPadSetsTwoValues()
+    {
+        QObject *night = root->property("nightLight").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(night, "requestPair", Q_ARG(double, 0.5), Q_ARG(double, 0.5)));
+        click(sliceCentre(pie, 7));
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("hub-pad"));
+        QObject *pad = host->property("hubPad").value<QObject *>();
+        QVERIFY(pad);
+        QVERIFY(pad->property("available").toBool());
+        QCOMPARE(pad->property("presets").toList().size(), 4);
+        QCOMPARE(pad->property("padTop").toString(), QStringLiteral("brighter"));
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const double half = pad->property("padHalf").toDouble();
+        // Drag the puck to the top right corner: brightest and warmest.
+        call("pointerPressed", c);
+        call("pointerMoved", c + QPointF(half, -half));
+        call("pointerReleased", c + QPointF(half, -half));
+        QCOMPARE(night->property("current").toDouble(), 1.0);
+        QCOMPARE(night->property("current2").toDouble(), 1.0);
+        // The Evening slice, at 6 o'clock past the pad.
+        QSignalSpy applied(pad, SIGNAL(presetApplied(int)));
+        const double rim = lv.value(QStringLiteral("radius")).toDouble();
+        click(c + QPointF(0, rim - 5));
+        QCOMPARE(applied.count(), 1);
+        QCOMPARE(applied.first().at(0).toInt(), 2);
+        QVERIFY(std::abs(night->property("current").toDouble() - 0.6) < 1e-9);
+        QVERIFY(std::abs(night->property("current2").toDouble() - 0.7) < 1e-9);
+        QVERIFY(pad->property("presets").toList().at(2).toMap().value(QStringLiteral("current")).toBool());
+        // The wheel steps the first value, a twist the second.
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 1));
+        QMetaObject::invokeMethod(host, "twist", Q_ARG(qreal, -6));
+        QVERIFY(std::abs(night->property("current").toDouble() - 0.65) < 1e-9);
+        QVERIFY(std::abs(night->property("current2").toDouble() - 0.65) < 1e-9);
+        QVERIFY(host->property("controlActive").toBool());
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!host->property("hubPad").value<QObject *>());
     }
 
     void pieInputPassesThrough()

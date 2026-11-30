@@ -67,9 +67,9 @@ Merged as tick-tock-controls#5. Rule 2.11 and plate p. 40: stepped values such a
   - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
   - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
 
-## Milestone M5: the color wheel (in review)
+## Milestone M5: the color wheel (merged 2026-11-30)
 
-Branch `m5-color`. Rule 2.13 and plate p. 42: hue around the ring, softer tints toward the hub, the chosen color and its code in the hub.
+Merged as tick-tock-controls#6. Rule 2.13 and plate p. 42: hue around the ring, softer tints toward the hub, the chosen color and its code in the hub.
 
 - **Color bindings** (`docs/bindings.md`, interface version 2): a binding's description has a `kind`, either a number or a color. A color binding reads and requests a color (`Hsv` in the core; `kind: "color"`, a `color` property and `requestColor(QColor)` between modules; `MemoryBinding` has `kind` and `currentColor`). Additive: bindings without `kind` are numbers, as before.
 - **The core** (`src/core/colorwheel.h`, `ColorWheelModel`):
@@ -89,12 +89,34 @@ Branch `m5-color`. Rule 2.13 and plate p. 42: hue around the ring, softer tints 
   - `core.colorwheel`: codes, point to hue and saturation, the hub, every input with its tick direction, greys, pending requests, unavailability, Back.
   - `renderer.controlhost`: picking cyan at the rim keeps the brightness, the wheel turns the hue, Back; a wheel bound to a number is unavailable.
 
+## Milestone M5: the hub pad (in review)
+
+Branch `m5-hubpad`. Rule 2.16 and plate p. 46: two linked values, such as brightness and warmth, share the hub as a pad, with presets as slices around it.
+
+- **Pair bindings** (`docs/bindings.md`, interface version 3, additive): a second value with its own range, step, page and unit, plus the words on the pad's edges and named presets.
+- **The core** (`src/core/hubpad.h`, `HubPadModel`):
+  - The pad is the hub grown into a square, its half side half the rim radius (PLACEHOLDER).
+  - Up raises the first value and right the second. A press on the pad moves the puck there, and dragging sets both values at once; past the pad's edges the puck holds to them.
+  - Presets are equal slices from 12 o'clock in the binding's order (the plate's Day, Reading, Evening and Night fall at 12, 3, 6 and 9), out to the screen edge. A press and release on the same one applies it.
+  - The wheel, keys and Page Up and Down step the first value; a twist steps the second, 6° a step.
+  - One tick per step of either value. Back orbits as on the dial.
+- **The renderer**: ControlHost opens `hub-pad` slices as a `HubPadController` (the new `hubPad` property; `presetApplied(index)`; `ticked("hub-pad", ±1)`). A pad bound to anything but a pair shows as unavailable. `HubPadView` is the placeholder look:
+  - the pad with its edge words, its two values and a puck that glides to a preset in 440 ms (the motion studies' 220 ms, doubled);
+  - the preset slices, the current one marked and the chosen one flashing;
+  - Back.
+- **Tests**:
+  - `core.hubpad`: geometry, dragging both values, presets and their sectors, every input, pending requests, Back and unavailability, the second axis's text.
+  - `renderer.controlhost`: dragging the puck to a corner, the Evening slice, the wheel and a twist, Back.
+
+All seven control types now exist; ControlLayer's "not built yet" placeholder is kept only for a control type this host does not know.
+
 ## Next
 
 
 
 
-- Milestone M5: the hub pad (each shows a placeholder with Back today). Context pies can use pull past the rim once both pull requests merge.
+
+- Milestone M5 for this project is built once the hub pad pull request merges. Context pies can use pull past the rim now.
 - With hardware: the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -125,7 +147,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).
 14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
 15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
-16. **Controls not built yet** (hub pad) open in place with their name and Back.
+16. **Control types a host does not know** (from a newer menu) open in place with their name and Back.
 17. **Animations** of closing (the dial folding into the hub, the reel folding back, the slices blooming back) are not drawn yet; Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
 18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
@@ -140,6 +162,9 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Its brightness cannot be changed on the wheel (the plate shows none). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
 28. **The color wheel's steps**: 5° of hue a notch or key, 30° a page, and a tick every 5° (guesses). Keys cannot change saturation. The gamepad's "tilt the left stick to the hue" (motion studies) needs a stick-direction intent from tick-tock-input.
 29. **Color bindings**: no built-in color binding exists yet. The plate's accent color would be one (Plasma's `AccentColor` in kdeglobals); release 1 lists only volume and brightness (plan 5.4).
+30. **The hub pad's layout**: the pad is a square whose half side is half the rim radius (placeholder; the plate shows a round hub). Up is the first value and right the second, as the plate's "brighter" and "warm" say. Presets are equal slices from 12 o'clock in the binding's order (placeholder; the plate's four fall at 12, 3, 6 and 9).
+31. **The hub pad's keys**: the wheel and Up and Down step the first value, and a twist steps the second, 6° a step (guess). Keys cannot reach the second value, because the input layer sends Left and Right as the same step intent; a horizontal step intent from tick-tock-input would fix this. The motion studies' "screen tint follows the values live" belongs to the binding.
+32. **No built-in pair binding**: night light as brightness and warmth needs PowerDevil's brightness with KWin's night light temperature (`org.kde.KWin.NightLight`, preview) as one pair. Release 1 lists only volume and brightness (plan 5.4).
 
 ## Interface needs
 

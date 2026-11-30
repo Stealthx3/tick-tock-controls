@@ -7,9 +7,13 @@
 //
 //   properties  bindingId, toggleBindingId, value, minimum, maximum, step,
 //               page, unit, label, available, hasToggle, toggled, toggleLabel,
-//               kind ("value" or "color"), color (a QColor, for color bindings)
+//               kind ("value", "color" or "pair"), color (a QColor, for
+//               color bindings); for pair bindings value2, minimum2,
+//               maximum2, step2, page2, unit2, padTop, padBottom, padLeft,
+//               padRight, presets (a list of {label, value, value2})
 //   signal      changed()
-//   methods     request(double), requestSwitch(bool), requestColor(QColor)
+//   methods     request(double), requestSwitch(bool), requestColor(QColor),
+//               requestPair(double, double)
 //
 // A menu's control slice names a binding by `bindingId` (menu format version
 // 2, `control.binding`), and a flip slice may name a binding's switch by
@@ -22,6 +26,7 @@
 #include <QColor>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 #include <binding.h>
 
@@ -47,6 +52,20 @@ class ValueBinding : public QObject, public ticktock::controls::Binding
     Q_PROPERTY(QString kind READ kindName WRITE setKindName NOTIFY changed)
     /// A color binding's value.
     Q_PROPERTY(QColor color READ qcolor NOTIFY changed)
+    // A pair binding's second value and its description (the hub pad's
+    // horizontal axis), the pad's edge words and its presets.
+    Q_PROPERTY(double value2 READ value2 NOTIFY changed)
+    Q_PROPERTY(double minimum2 READ minimum2 WRITE setMinimum2 NOTIFY changed)
+    Q_PROPERTY(double maximum2 READ maximum2 WRITE setMaximum2 NOTIFY changed)
+    Q_PROPERTY(double step2 READ step2 WRITE setStep2 NOTIFY changed)
+    Q_PROPERTY(double page2 READ page2 WRITE setPage2 NOTIFY changed)
+    Q_PROPERTY(QString unit2 READ unit2 WRITE setUnit2 NOTIFY changed)
+    Q_PROPERTY(QString padTop READ padTop WRITE setPadTop NOTIFY changed)
+    Q_PROPERTY(QString padBottom READ padBottom WRITE setPadBottom NOTIFY changed)
+    Q_PROPERTY(QString padLeft READ padLeft WRITE setPadLeft NOTIFY changed)
+    Q_PROPERTY(QString padRight READ padRight WRITE setPadRight NOTIFY changed)
+    /// Each {label, value, value2}.
+    Q_PROPERTY(QVariantList presets READ presets WRITE setPresets NOTIFY changed)
 
 public:
     explicit ValueBinding(QObject *parent = nullptr);
@@ -61,6 +80,31 @@ public:
     void requestToggled(bool on) override;
     ticktock::controls::Hsv color() const override;
     void requestColor(const ticktock::controls::Hsv &color) override;
+
+    double value2() const override;
+    Q_INVOKABLE void requestPair(double value, double value2) override;
+    double minimum2() const;
+    void setMinimum2(double v);
+    double maximum2() const;
+    void setMaximum2(double v);
+    double step2() const;
+    void setStep2(double v);
+    double page2() const;
+    void setPage2(double v);
+    QString unit2() const;
+    void setUnit2(const QString &u);
+    QString padTop() const;
+    void setPadTop(const QString &t);
+    QString padBottom() const;
+    void setPadBottom(const QString &t);
+    QString padLeft() const;
+    void setPadLeft(const QString &t);
+    QString padRight() const;
+    void setPadRight(const QString &t);
+    QVariantList presets() const;
+    void setPresets(const QVariantList &presets);
+    /// Presets as a binding object lists them, for the core.
+    static std::vector<ticktock::controls::BindingPreset> presetsFrom(const QVariantList &list);
 
     QString kindName() const;
     void setKindName(const QString &kind);
@@ -104,6 +148,7 @@ protected:
     virtual void doRequestValue(double value) = 0;
     virtual void doRequestToggled(bool on);
     virtual void doRequestColor(const ticktock::controls::Hsv &color);
+    virtual void doRequestPair(double value, double value2);
 
     void setDescription(const ticktock::controls::BindingDescription &description);
     ticktock::controls::BindingDescription &descriptionRef()
@@ -115,6 +160,7 @@ protected:
     void setCurrentLabel(const QString &label);
     void setCurrentToggled(bool on);
     void setCurrentColor(const ticktock::controls::Hsv &color);
+    void setCurrentPair(double value, double value2);
     /// Tell listeners (core and QML) that something changed.
     void publish();
 
@@ -125,6 +171,7 @@ private:
     QString m_label;
     bool m_toggled = false;
     ticktock::controls::Hsv m_color;
+    double m_value2 = 0;
     QString m_toggleId;
 };
 

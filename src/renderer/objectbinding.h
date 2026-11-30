@@ -33,6 +33,8 @@ public:
     void requestToggled(bool on) override;
     ticktock::controls::Hsv color() const override;
     void requestColor(const ticktock::controls::Hsv &color) override;
+    double value2() const override;
+    void requestPair(double value, double value2) override;
 
 private Q_SLOTS:
     void sourceChanged();

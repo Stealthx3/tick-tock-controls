@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace ticktock::controls
 {
@@ -30,11 +31,20 @@ std::string colorCode(const Hsv &color);
 /// Channels 0 to 1.
 void toRgb(const Hsv &color, double &r, double &g, double &b);
 
-/// What kind of value a binding holds: a number (dials, flips) or a color
-/// (the color wheel, rule 2.13).
+/// What kind of value a binding holds: a number (dials, flips), a color (the
+/// color wheel, rule 2.13) or a pair of numbers (the hub pad, rule 2.16).
 enum class BindingKind {
     Value,
     Color,
+    Pair,
+};
+
+/// A named pair of values a hub pad offers as a slice ("Reading").
+struct BindingPreset {
+    std::string label;
+    double value = 0;
+    double value2 = 0;
+    bool operator==(const BindingPreset &) const = default;
 };
 
 /// What a bound value is. The built-in bindings (README) fill it in; an app's
@@ -56,6 +66,22 @@ struct BindingDescription {
     /// A color binding: color() and requestColor() hold its value; the
     /// numeric fields above do not apply.
     BindingKind kind = BindingKind::Value;
+
+    // A pair binding's second value (the hub pad's horizontal axis; the first
+    // is its vertical one), described as the first is.
+    double minimum2 = 0;
+    double maximum2 = 1;
+    double step2 = 0.01;
+    double page2 = 0.1;
+    std::string unit2 = "%";
+    /// What the pad's edges say ("brighter" at the top, "cool" and "warm" on
+    /// the sides, plate p. 46); empty for none.
+    std::string padTop, padBottom, padLeft, padRight;
+    /// Presets, shown as slices round the pad in this order from 12 o'clock.
+    std::vector<BindingPreset> presets;
+
+    /// The second axis as a description of its own (for clamping and text).
+    BindingDescription secondAxis() const;
 
     bool operator==(const BindingDescription &) const = default;
 };
@@ -100,6 +126,17 @@ public:
     {
         (void)color;
     }
+    /// A pair binding's second value (BindingKind::Pair).
+    virtual double value2() const
+    {
+        return 0;
+    }
+    /// Both values of a pair at once (a preset, a puck dragged diagonally).
+    virtual void requestPair(double value, double value2)
+    {
+        (void)value2;
+        requestValue(value);
+    }
 
     /// Called after any change: value, label, availability, switch, description.
     std::size_t subscribe(Listener listener);
@@ -107,6 +144,8 @@ public:
 
     /// `value` kept in range and on the step grid from the minimum.
     double clamped(double value) const;
+    /// The same for a pair's second value.
+    double clamped2(double value) const;
 
 protected:
     void notifyChanged();
@@ -133,6 +172,8 @@ public:
     void requestToggled(bool on) override;
     Hsv color() const override;
     void requestColor(const Hsv &color) override;
+    double value2() const override;
+    void requestPair(double value, double value2) override;
 
     void setDescription(BindingDescription description);
     void setAvailable(bool available);
@@ -141,6 +182,7 @@ public:
     void setValue(double value);
     void setToggled(bool on);
     void setColor(const Hsv &color);
+    void setValue2(double value);
 
     void setDeferred(bool deferred);
     /// Applies the requests that waited (deferred mode); returns how many.
@@ -160,6 +202,9 @@ private:
     bool m_hasPending = false;
     double m_pending = 0;
     Hsv m_color;
+    double m_value2 = 0;
+    bool m_hasPendingPair = false;
+    double m_pendingPair[2] = {0, 0};
     bool m_hasPendingColor = false;
     Hsv m_pendingColor;
     std::size_t m_requests = 0;
