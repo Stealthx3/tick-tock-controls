@@ -14,6 +14,9 @@
 // labels 20, 30 and 40 round the ring, "clicks each minute"); an amber arc
 // fills from 12 o'clock to the value, it clicks at each step and stops at
 // both ends. It has no bar in the hub and no Mute; Back orbits as on the dial.
+// A binding may list its detents (uneven stops such as zoom levels of 33, 50,
+// 67 and 100%, maintainer decision 2026-11-30): the dial then steps through
+// them, spaced evenly round the turn, instead of the even step grid.
 //
 // The model holds no look: it says where its parts are and what each input
 // does to the bound value. The renderer draws it (a placeholder until
@@ -122,13 +125,12 @@ public:
         return m_metrics.detent;
     }
     /// Detent dial: where the amber arc ends, 0 to 360 clockwise from 12.
-    double arcAngle() const
-    {
-        return fraction() * 360;
-    }
+    /// With listed detents, by the stop's place in the list, not its value.
+    double arcAngle() const;
     /// Detent dial: the labelled detents round the ring (empty on the dial).
     std::vector<DialLabel> labels() const;
-    /// Detent dial: the number of steps across the range.
+    /// Detent dial: the number of steps across the range (with listed
+    /// detents, one fewer than the stops).
     int detentCount() const;
 
     // Where the parts are.
@@ -165,6 +167,8 @@ public:
 
 private:
     int applyTicks(int ticks);
+    /// Steps from one value to another: on the step grid, or listed stops.
+    int stepsBetween(double from, double to) const;
     void notify();
 
     Binding &m_binding;

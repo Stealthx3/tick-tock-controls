@@ -55,6 +55,7 @@ BindingDescription ObjectBinding::description() const
     }
     d.hasToggle = m_source->property("hasToggle").toBool();
     d.toggleLabel = m_source->property("toggleLabel").toString().toStdString();
+    d.detents = ValueBinding::detentsFrom(m_source->property("detents").toList());
     const QString kind = m_source->property("kind").toString();
     if (kind == QLatin1String("color")) {
         d.kind = ticktock::controls::BindingKind::Color;

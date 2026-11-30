@@ -16,6 +16,7 @@ A control's **type** owns its look, its input mapping and its ticks; a **binding
 | `kind` (in the description) | `Value`, a number (the dials, flip slices); `Color` (the color wheel, rule 2.13); or `Pair`, two numbers (the hub pad, rule 2.16). |
 | `color()`, `requestColor(hsv)` | A color binding's value, as hue (0 to 360), saturation and value (0 to 1). The numeric fields do not apply to it. |
 | `value2()`, `requestPair(v, v2)` | A pair binding's second value (the hub pad's horizontal axis; `value()` is its vertical one), and both set at once. The description's `minimum2`, `maximum2`, `step2`, `page2` and `unit2` describe it; `padTop`, `padBottom`, `padLeft` and `padRight` are the words on the pad's edges; `presets` are named pairs, shown as slices from 12 o'clock in their order. |
+| `detents` (in the description) | Optional explicit stops for a number, such as zoom levels of 33, 50, 67 and 100% (version 4). The value snaps to the nearest stop and the dials step through the stops; the detent dial spaces them evenly round its turn. Empty: the step grid from the minimum. `minimum` and `maximum` still set the range a `%` unit is a share of. |
 | `subscribe()` | Called after any change. |
 
 `MemoryBinding` keeps its value itself (tests, demos, values the shell owns).
@@ -26,7 +27,7 @@ A control's **type** owns its look, its input mapping and its ticks; a **binding
 
 | Kind | Names |
 |---|---|
-| Properties | `bindingId` (string), `toggleBindingId` (string, optional), `value`, `minimum`, `maximum`, `step`, `page` (numbers), `unit`, `label` (strings), `available`, `hasToggle`, `toggled` (booleans), `toggleLabel` (string), `kind` (string, optional: `"value"`, the default, `"color"` or `"pair"`), `color` (a `QColor`, for color bindings); for pair bindings `value2`, `minimum2`, `maximum2`, `step2`, `page2` (numbers), `unit2`, `padTop`, `padBottom`, `padLeft`, `padRight` (strings) and `presets` (a list of `{label, value, value2}`) |
+| Properties | `bindingId` (string), `toggleBindingId` (string, optional), `value`, `minimum`, `maximum`, `step`, `page` (numbers), `unit`, `label` (strings), `available`, `hasToggle`, `toggled` (booleans), `toggleLabel` (string), `kind` (string, optional: `"value"`, the default, `"color"` or `"pair"`), `color` (a `QColor`, for color bindings); for pair bindings `value2`, `minimum2`, `maximum2`, `step2`, `page2` (numbers), `unit2`, `padTop`, `padBottom`, `padLeft`, `padRight` (strings) and `presets` (a list of `{label, value, value2}`); `detents` (a list of numbers, optional) |
 | Signal | `changed()`, after any change |
 | Methods | `request(double)`, `requestSwitch(bool)`, `requestColor(QColor)` (color bindings), `requestPair(double, double)` (pair bindings) |
 
@@ -53,3 +54,4 @@ Owned by this project, not a shared format (CLAUDE.md lists those); changes are 
 | 1 | 2026-11-29 | First version (milestone M3): a number with a range, a step, a page, a unit and an optional switch. |
 | 2 | 2026-11-30 | Color bindings, for the color wheel (milestone M5): `kind` and `color` properties and `requestColor(QColor)`; in the core, `BindingKind`, `Hsv`, `color()` and `requestColor()`. Additive: a binding without `kind` is a number, as before. |
 | 3 | 2026-11-30 | Pair bindings, for the hub pad (milestone M5): `kind: "pair"`, the second value and its description, the pad's edge words and presets, and `requestPair(double, double)`; in the core, `BindingKind::Pair`, `BindingPreset`, `value2()`, `requestPair()`, `clamped2()` and `BindingDescription::secondAxis()`. Additive. |
+| 4 | 2026-11-30 | Uneven detents (maintainer decision): an optional `detents` property, a list of numbers; in the core, `BindingDescription::detents`, `stops()` and `nearestStop()`. Additive: without a list, the step grid as before. |

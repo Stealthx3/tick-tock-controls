@@ -356,6 +356,77 @@ private Q_SLOTS:
         dial.twist(3);
         QCOMPARE(zoom.value(), 150.0);
     }
+
+    void detentDialWithListedStops()
+    {
+        // Binding interface version 4 (maintainer decision 2026-11-30): uneven
+        // stops, spaced evenly round the turn; the even grid is not used.
+        BindingDescription d;
+        d.id = "zoom";
+        d.minimum = 0;
+        d.maximum = 1;
+        d.step = 0.01;
+        d.page = 0.1;
+        d.detents = {1.0, 0.33, 0.5, 0.67, 0.5}; // unsorted, a repeat
+        MemoryBinding zoom(d, 0.5);
+        DialMetrics m;
+        m.detent = true;
+        DialModel dial(zoom, m);
+        dial.setGeometry({500, 400}, 48, 150, 1);
+        std::vector<int> ticks;
+        dial.ticked = [&](int dir) {
+            ticks.push_back(dir);
+        };
+        QCOMPARE(dial.detentCount(), 3);
+        QCOMPARE(dial.degreesPerStep(), 120.0);
+        QCOMPARE(dial.arcAngle(), 120.0);
+        QCOMPARE(dial.valueText(), std::string("50%"));
+        const auto labels = dial.labels();
+        QCOMPARE(labels.size(), std::size_t(3)); // 100% shares 12 o'clock with 33%
+        QCOMPARE(labels[0].text, std::string("33%"));
+        QCOMPARE(labels[1].text, std::string("50%"));
+        QCOMPARE(labels[2].angle, 240.0);
+        // A step is one stop; a page is one stop too (placeholder).
+        dial.turn(1);
+        QCOMPARE(zoom.value(), 0.67);
+        dial.jump(1);
+        QCOMPARE(zoom.value(), 1.0);
+        QCOMPARE(dial.arcAngle(), 360.0);
+        QCOMPARE(dial.turn(1), 0); // end stop
+        dial.step(-5);
+        QCOMPARE(zoom.value(), 0.33);
+        QCOMPARE(ticks.size(), std::size_t(5));
+        // A twist of a third of a turn is one stop.
+        dial.twist(119);
+        QCOMPARE(zoom.value(), 0.33);
+        dial.twist(2);
+        QCOMPARE(zoom.value(), 0.5);
+        // A value from elsewhere snaps to the nearest stop.
+        zoom.requestValue(0.62);
+        QCOMPARE(zoom.value(), 0.67);
+        // A slow source: fast steps go on from the last request.
+        zoom.setDeferred(true);
+        dial.step(-1);
+        dial.step(-1);
+        QCOMPARE(dial.value(), 0.33);
+        zoom.deliver();
+        QCOMPARE(zoom.value(), 0.33);
+    }
+
+    void endlessDialWithListedStops()
+    {
+        // The endless dial steps through listed stops too, and its bar snaps.
+        BindingDescription d;
+        d.detents = {0, 0.1, 0.5, 1};
+        MemoryBinding b(d, 0);
+        DialModel dial(b);
+        dial.setGeometry({500, 400}, 48, 150, 1);
+        dial.turn(2);
+        QCOMPARE(b.value(), 0.5);
+        dial.press({dial.barRight(), dial.barY()});
+        dial.release({dial.barRight(), dial.barY()});
+        QCOMPARE(b.value(), 1.0);
+    }
 };
 
 QTEST_GUILESS_MAIN(DialTest)

@@ -80,6 +80,17 @@ struct BindingDescription {
     /// Presets, shown as slices round the pad in this order from 12 o'clock.
     std::vector<BindingPreset> presets;
 
+    /// Explicit detent stops for a number (interface version 4), such as zoom
+    /// levels of 33, 50, 67 and 100%: the value snaps to these, and the
+    /// detent dial spaces them evenly round its arc. Empty: the step grid
+    /// from the minimum (the default). Minimum and maximum still set the
+    /// range a "%" unit is a share of (zoom: 0 to 1, stops 0.33 to 1).
+    std::vector<double> detents;
+    /// The detents sorted, without repeats.
+    std::vector<double> stops() const;
+    /// The index of the stop nearest `value` (stops() must not be empty).
+    std::size_t nearestStop(double value) const;
+
     /// The second axis as a description of its own (for clamping and text).
     BindingDescription secondAxis() const;
 
@@ -142,7 +153,8 @@ public:
     std::size_t subscribe(Listener listener);
     void unsubscribe(std::size_t id);
 
-    /// `value` kept in range and on the step grid from the minimum.
+    /// `value` kept in range and on the step grid from the minimum, or on the
+    /// nearest detent stop when the description lists them.
     double clamped(double value) const;
     /// The same for a pair's second value.
     double clamped2(double value) const;

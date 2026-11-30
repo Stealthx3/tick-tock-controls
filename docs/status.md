@@ -67,6 +67,15 @@ Merged as tick-tock-controls#5. Rule 2.11 and plate p. 40: stepped values such a
   - `core.dial`: a 0 to 60 minute timer through every input, its labels and end stops; a five-step zoom.
   - `renderer.controlhost`: the timer slice opens a detent dial in the pie's place, clicks per step, and Back.
 
+## After M5: uneven detents, binding interface version 4 (in review)
+
+Maintainer decision 2026-11-30 (former open point 25).
+
+- **The core**: `BindingDescription::detents`, a list of stops (`stops()` sorted without repeats, `nearestStop()`). With a list, `clamped()` snaps to the nearest stop and `DialModel` steps through the stops instead of the step grid; the detent dial spaces them evenly round its turn (four stops: 120° apart, the last sharing 12 o'clock with the first, as on the even grid), with its arc by the stop's place in the list and labels on the stops. The endless dial steps through them too, and its bar snaps. No list: the even step grid, as before.
+- **The renderer**: a `detents` property (a list of numbers) on `ValueBinding` and `MemoryBinding`; `ObjectBinding` reads it by name.
+- **Tests**: `core.dial`: uneven zoom stops (unsorted, with a repeat) through every input, end stops, snapping and a slow source; the endless dial's steps and bar. `renderer.controlhost`: a timer listing 1, 3, 5, 10, 15, 30 and 60 minutes.
+- `docs/bindings.md`: version 4.
+
 ## Milestone M5: the color wheel (merged 2026-11-30)
 
 Merged as tick-tock-controls#6. Rule 2.13 and plate p. 42: hue around the ring, softer tints toward the hub, the chosen color and its code in the hub.
@@ -114,7 +123,7 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
 - **Waiting on tick-tock-input's matrix format version 3** (see Interface needs). The integration session routes it to an input thread. When it lands, `ControlHost` takes `aim`, `pull` and `step2`, and the color wheel, pull past the rim and the hub pad use them (open points 22, 28 and 31).
-- **Open point 25** (uneven detents) is with the maintainer, through the integration session.
+- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents first (in review), then the accent color binding, then the night light binding, one pull request each.
 - **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
@@ -125,6 +134,14 @@ All seven control types now exist; ControlLayer's "not built yet" placeholder is
 - **A touch screen** for the twist on real panels, and **a pen** (its row drives the dial through the same pointer calls; not tested end to end).
 - **A real backlight with PowerDevil**: the display chosen, the indicator flag, the step.
 - **Real audio hardware**: volume through a device's route (WirePlumber's mixer API handles it; only a null sink is tested).
+
+## Decision log
+
+Answers to former open points; the numbers are kept free.
+
+- **25, uneven detents** (maintainer decision, 2026-11-30): yes. A binding may list explicit detent stops (zoom 33, 50, 67, 100%); the detent dial snaps to those, spaced evenly round the arc. The even step grid stays the default when no list is given. An additive binding interface change: version 4.
+- **29, a built-in color binding** (maintainer decision, 2026-11-30): release 1 ships the **accent color** on the color wheel: Plasma's `AccentColor` in kdeglobals, applied the way System Settings does, so apps pick it up live. Tested with stand-in services, and against the real ones in the lab where they exist.
+- **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
 
 ## Open points
 
@@ -155,14 +172,13 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 23. **Pull in a list** (below the third level, rule 2.23): a list has no rim, so a pull item there can be aimed but not pulled (placeholder).
 24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
 
-25. **The detent dial's scale**: a full turn spans the range and 0 sits at 12 o'clock (read from plate p. 40's timer). How many labels show (at most six) and their round numbers are placeholders. A detent dial has no precision by distance, so the arc stays under the finger (interpretation). Detent positions are the binding's step grid; a binding cannot yet list uneven detents, such as zoom levels of 33, 50, 67 and 100% (case study p. 40 lists "detent positions" in a binding's description: open).
 26. **Enter on the detent dial** keeps the value and closes the pie, as on the dial. The watch's "pressing the crown starts it" (plate p. 41) belongs to the timer's binding, not to the control (interpretation).
 27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Its brightness cannot be changed on the wheel (the plate shows none). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
 28. **The color wheel's steps**: 5° of hue a notch or key, 30° a page, and a tick every 5° (guesses). Keys cannot change saturation. The gamepad's "tilt the left stick to the hue" (motion studies) needs a stick-direction intent from tick-tock-input.
-29. **Color bindings**: no built-in color binding exists yet. The plate's accent color would be one (Plasma's `AccentColor` in kdeglobals); release 1 lists only volume and brightness (plan 5.4).
+
 30. **The hub pad's layout**: the pad is a square whose half side is half the rim radius (placeholder; the plate shows a round hub). Up is the first value and right the second, as the plate's "brighter" and "warm" say. Presets are equal slices from 12 o'clock in the binding's order (placeholder; the plate's four fall at 12, 3, 6 and 9).
 31. **The hub pad's keys**: the wheel and Up and Down step the first value, and a twist steps the second, 6° a step (guess). Keys cannot reach the second value, because the input layer sends Left and Right as the same step intent; a horizontal step intent from tick-tock-input would fix this. The motion studies' "screen tint follows the values live" belongs to the binding.
-32. **No built-in pair binding**: night light as brightness and warmth needs PowerDevil's brightness with KWin's night light temperature (`org.kde.KWin.NightLight`, preview) as one pair. Release 1 lists only volume and brightness (plan 5.4).
+33. **Listed detents**: a page (Page Up and Down) is one stop, and the last stop shares 12 o'clock with the first, as on the even grid (placeholders).
 
 ## Interface needs
 

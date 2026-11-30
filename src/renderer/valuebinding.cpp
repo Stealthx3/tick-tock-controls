@@ -264,6 +264,37 @@ void ValueBinding::setPresets(const QVariantList &list)
     }
 }
 
+QVariantList ValueBinding::detents() const
+{
+    QVariantList out;
+    for (double v : m_description.detents) {
+        out << v;
+    }
+    return out;
+}
+
+void ValueBinding::setDetents(const QVariantList &list)
+{
+    const auto detents = detentsFrom(list);
+    if (detents != m_description.detents) {
+        m_description.detents = detents;
+        publish();
+    }
+}
+
+std::vector<double> ValueBinding::detentsFrom(const QVariantList &list)
+{
+    std::vector<double> out;
+    for (const QVariant &v : list) {
+        bool ok = false;
+        const double d = v.toDouble(&ok);
+        if (ok) {
+            out.push_back(d);
+        }
+    }
+    return out;
+}
+
 std::vector<ticktock::controls::BindingPreset> ValueBinding::presetsFrom(const QVariantList &list)
 {
     std::vector<ticktock::controls::BindingPreset> out;
