@@ -180,6 +180,13 @@ private Q_SLOTS:
         const QVariantList presets = b.presets();
         QCOMPARE(presets.size(), 4);
         QCOMPARE(presets.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Reading"));
+        // Rule 2.16 (edition 5.13): a step is 5% of brightness or 100 K of warmth.
+        QCOMPARE(b.step(), 0.05);
+        QCOMPARE(NightLightBinding::temperatureFor(b.value2() + b.step2()), 4400);
+        // Every preset lies on the 100 K grid.
+        for (const QVariant &p : presets) {
+            QCOMPARE(NightLightBinding::temperatureFor(p.toMap().value(QStringLiteral("value2")).toDouble()) % 100, 0);
+        }
     }
 
     void warmthPreviewsAtOnceThenSaves()
@@ -212,12 +219,12 @@ private Q_SLOTS:
         reset(true, false, 1, 4500);
         NightLightBinding b;
         QTRY_VERIFY(b.available());
-        for (double w : {0.4, 0.45, 0.5, 0.55}) {
-            b.requestPair(b.value(), w);
+        for (int t : {4300, 4000, 3700, 3400}) {
+            b.requestPair(b.value(), NightLightBinding::warmthFor(t));
         }
         QTRY_COMPARE(night.previews.size(), 4);
         QTRY_COMPARE(night.stops, 1);
-        QCOMPARE(nightColor().readEntry("NightTemperature", 0), NightLightBinding::temperatureFor(0.55));
+        QCOMPARE(nightColor().readEntry("NightTemperature", 0), 3400);
     }
 
     void byDayTheDayTemperatureIsSaved()
@@ -243,11 +250,11 @@ private Q_SLOTS:
         NightLightBinding b;
         QTRY_VERIFY(b.nightLightPresent());
         QTRY_VERIFY(b.available());
-        b.requestPair(b.value(), 0.5);
-        QTRY_COMPARE(nightColor().readEntry("NightTemperature", 0), 3750);
+        b.requestPair(b.value(), NightLightBinding::warmthFor(3700));
+        QTRY_COMPARE(nightColor().readEntry("NightTemperature", 0), 3700);
         QCOMPARE(nightColor().readEntry("Active", false), true);
         QCOMPARE(nightColor().readEntry("Mode", QString()), QStringLiteral("Constant"));
-        QTRY_COMPARE(b.temperature(), 3750);
+        QTRY_COMPARE(b.temperature(), 3700);
     }
 
     void brightnessAndPresets()
@@ -276,10 +283,10 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(b.nightLightPresent(), 10000);
         QVERIFY(b.available()); // night light alone, without PowerDevil
         qInfo() << "KWin night light: temperature" << b.temperature();
-        b.requestPair(b.value(), 0.5); // 3750 K
-        QCOMPARE(b.temperature(), 3750);
+        b.requestPair(b.value(), NightLightBinding::warmthFor(3700));
+        QCOMPARE(b.temperature(), 3700);
         // Saved to kwinrc as the settings page saves; KWin reloads it.
-        QTRY_COMPARE_WITH_TIMEOUT(nightColor().readEntry("NightTemperature", 0), 3750, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(nightColor().readEntry("NightTemperature", 0), 3700, 5000);
         QCOMPARE(nightColor().readEntry("Active", false), true);
         // KWin itself reports the new target (its property, not the binding's preview).
         const auto kwinTarget = [] {
@@ -289,9 +296,9 @@ private Q_SLOTS:
             const QDBusMessage r = QDBusConnection::sessionBus().call(m);
             return r.arguments().isEmpty() ? 0u : r.arguments().constFirst().value<QDBusVariant>().variant().toUInt();
         };
-        QTRY_COMPARE_WITH_TIMEOUT(kwinTarget(), 3750u, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(kwinTarget(), 3700u, 10000);
         qInfo() << "KWin's targetTemperature after reloading kwinrc:" << kwinTarget();
-        QTRY_COMPARE_WITH_TIMEOUT(b.temperature(), 3750, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(b.temperature(), 3700, 5000);
     }
 };
 

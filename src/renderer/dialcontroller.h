@@ -47,11 +47,17 @@ class DialController : public QObject
     Q_PROPERTY(bool dragging READ dragging NOTIFY changed)
     /// The detent dial (rule 2.11): a scale round the ring, an arc to the value.
     Q_PROPERTY(bool detent READ detent CONSTANT)
-    /// Detent dial: where the arc ends, degrees clockwise from 12.
+    /// Detent dial: where the first stop and the arc start, degrees clockwise
+    /// from 12 (210: 7 o'clock; the stops span 300°, the gap at the bottom).
+    Q_PROPERTY(double arcStart READ arcStart CONSTANT)
+    /// Detent dial: how far the arc reaches from arcStart, in degrees.
     Q_PROPERTY(double arcAngle READ arcAngle NOTIFY changed)
-    /// Detent dial: the labelled detents, each {angle, text}.
+    /// Detent dial: the stops, as many as detents plus one, from arcStart.
+    Q_PROPERTY(int stopCount READ stopCount NOTIFY changed)
+    /// Detent dial: the labeled stops, each {angle, text, current}; angle
+    /// clockwise from 12.
     Q_PROPERTY(QVariantList labels READ labels NOTIFY changed)
-    /// Detent dial: the angle between detents (a tick mark each).
+    /// Detent dial: the angle between stops (a tick mark each).
     Q_PROPERTY(double degreesPerStep READ degreesPerStep NOTIFY changed)
     Q_PROPERTY(QString bindingId READ bindingId CONSTANT)
 
@@ -89,7 +95,9 @@ public:
     bool dragging() const;
     QString bindingId() const;
     bool detent() const;
+    double arcStart() const;
     double arcAngle() const;
+    int stopCount() const;
     QVariantList labels() const;
     double degreesPerStep() const;
 

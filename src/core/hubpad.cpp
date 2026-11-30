@@ -25,6 +25,31 @@ int stepsBetween(double from, double to, double step)
 {
     return step > 0 ? int(std::lround((to - from) / step)) : 0;
 }
+
+// The elliptical grid mapping between the square [-1, 1]² of the two ranges
+// and the unit disc of the round pad (rule 2.16): edges' middles to the rim
+// at 12, 3, 6 and 9 o'clock, corners to the rim on the diagonals.
+Point squareToDisc(double x, double y)
+{
+    return {x * std::sqrt(1 - y * y / 2), y * std::sqrt(1 - x * x / 2)};
+}
+
+Point discToSquare(double u, double v)
+{
+    const double r = std::hypot(u, v);
+    if (r > 1) { // held to the rim
+        u /= r;
+        v /= r;
+    }
+    const double s2 = 2 * std::sqrt(2.0);
+    const auto root = [](double a) {
+        return std::sqrt(std::max(0.0, a));
+    };
+    const double uu = u * u - v * v;
+    const double x = root(2 + uu + s2 * u) / 2 - root(2 + uu - s2 * u) / 2;
+    const double y = root(2 - uu + s2 * v) / 2 - root(2 - uu - s2 * v) / 2;
+    return {std::clamp(x, -1.0, 1.0), std::clamp(y, -1.0, 1.0)};
+}
 } // namespace
 
 HubPadModel::HubPadModel(Binding &binding, HubPadMetrics metrics)
@@ -57,7 +82,7 @@ void HubPadModel::setGeometry(Point center, double hubRadius, double radius, dou
     notify();
 }
 
-double HubPadModel::padHalf() const
+double HubPadModel::padRadius() const
 {
     return std::max(m_hubRadius, m_radius * m_metrics.padShare);
 }
@@ -86,8 +111,9 @@ double HubPadModel::fraction2() const
 
 Point HubPadModel::puck() const
 {
-    const double h = padHalf();
-    return {m_center.x - h + 2 * h * fraction2(), m_center.y + h - 2 * h * fraction()};
+    const double r = padRadius();
+    const Point d = squareToDisc(2 * fraction2() - 1, 2 * fraction() - 1);
+    return {m_center.x + r * d.x, m_center.y - r * d.y};
 }
 
 std::size_t HubPadModel::presetCount() const
@@ -134,8 +160,7 @@ HubPadModel::Part HubPadModel::partAt(Point p, std::size_t *preset) const
     if (distance(p, backCenter()) <= backRadius()) {
         return Part::Back;
     }
-    const double h = padHalf();
-    if (std::abs(p.x - m_center.x) <= h && std::abs(p.y - m_center.y) <= h) {
+    if (distance(p, m_center) <= padRadius()) {
         return Part::Pad;
     }
     const std::size_t n = presetCount();
@@ -239,11 +264,12 @@ int HubPadModel::move(Point p)
     if (m_pressed != Part::Pad) {
         return 0;
     }
-    // The puck follows, held to the pad's edges past them.
+    // The puck follows, held to the pad's rim past it.
     const BindingDescription d = m_binding.description();
-    const double h = padHalf();
-    const double fx = std::clamp((p.x - (m_center.x - h)) / (2 * h), 0.0, 1.0);
-    const double fy = std::clamp(((m_center.y + h) - p.y) / (2 * h), 0.0, 1.0);
+    const double r = std::max(padRadius(), 1e-9);
+    const Point sq = discToSquare((p.x - m_center.x) / r, (m_center.y - p.y) / r);
+    const double fx = (sq.x + 1) / 2;
+    const double fy = (sq.y + 1) / 2;
     return setPair(d.minimum + fy * (d.maximum - d.minimum), d.minimum2 + fx * (d.maximum2 - d.minimum2));
 }
 

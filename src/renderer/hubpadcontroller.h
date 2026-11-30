@@ -33,8 +33,8 @@ class HubPadController : public QObject
     Q_PROPERTY(QPointF puck READ puck NOTIFY changed)
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
     Q_PROPERTY(double radius READ radius NOTIFY changed)
-    /// Half the pad's side.
-    Q_PROPERTY(double padHalf READ padHalf NOTIFY changed)
+    /// The round pad's radius (rule 2.16).
+    Q_PROPERTY(double padRadius READ padRadius NOTIFY changed)
     Q_PROPERTY(QString padTop READ padTop NOTIFY changed)
     Q_PROPERTY(QString padBottom READ padBottom NOTIFY changed)
     Q_PROPERTY(QString padLeft READ padLeft NOTIFY changed)
@@ -70,7 +70,7 @@ public:
     QPointF puck() const;
     QPointF center() const;
     double radius() const;
-    double padHalf() const;
+    double padRadius() const;
     QString padTop() const;
     QString padBottom() const;
     QString padLeft() const;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // PLACEHOLDER LOOK (milestone M5): the hub pad (rule 2.16; plate p. 46). The
-// hub grown into a square pad with a puck: up raises the first value, right
+// hub grown into a round pad with a puck: up raises the first value, right
 // the second; the binding's words on the pad's edges ("brighter", "cool",
 // "warm"); its presets as slices round the pad; Back orbiting just outside
 // the rim. System palette only; tick-tock-themes owns the look.
@@ -22,7 +22,7 @@ Item {
 
     readonly property real cx: pad.center.x
     readonly property real cy: pad.center.y
-    readonly property real inner: pad.padHalf * Math.SQRT2 + 6
+    readonly property real inner: pad.padRadius + 6
 
     SystemPalette { id: palette; colorGroup: SystemPalette.Active }
 
@@ -97,11 +97,11 @@ Item {
     // The pad.
     Rectangle {
         id: padRect
-        x: view.cx - view.pad.padHalf
-        y: view.cy - view.pad.padHalf
-        width: view.pad.padHalf * 2
+        x: view.cx - view.pad.padRadius
+        y: view.cy - view.pad.padRadius
+        width: view.pad.padRadius * 2
         height: width
-        radius: 8
+        radius: width / 2
         color: palette.window
         border.color: palette.highlight
         border.width: 2
@@ -109,8 +109,8 @@ Item {
 
         Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: palette.placeholderText; font.pixelSize: 11 }
         Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: palette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 4; text: view.pad.padLeft; color: palette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 4; text: view.pad.padRight; color: palette.placeholderText; font.pixelSize: 11 }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: palette.placeholderText; font.pixelSize: 11 }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: palette.placeholderText; font.pixelSize: 11 }
         Column {
             anchors.centerIn: parent
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.label !== "" ? view.pad.label : view.pad.title; color: palette.windowText; font.bold: true }

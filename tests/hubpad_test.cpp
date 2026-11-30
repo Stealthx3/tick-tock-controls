@@ -9,6 +9,8 @@
 
 #include <QTest>
 
+#include <cmath>
+
 using namespace ticktock::controls;
 
 namespace
@@ -58,7 +60,7 @@ private Q_SLOTS:
     void padGeometry()
     {
         Pad p;
-        QCOMPARE(p.model.padHalf(), 75.0);
+        QCOMPARE(p.model.padRadius(), 75.0);
         QCOMPARE(p.model.puck().x, centre.x);
         QCOMPARE(p.model.puck().y, centre.y);
     }
@@ -66,17 +68,30 @@ private Q_SLOTS:
     void dragSetsBoth()
     {
         Pad p;
-        // Top right quarter: brighter and warmer.
-        p.model.press({centre.x + 37.5, centre.y - 37.5});
-        QVERIFY(same(p.binding.value(), 0.75));
+        // Halfway to the rim at 3 o'clock: warmer, as bright as before.
+        p.model.press({centre.x + 37.5, centre.y});
+        QVERIFY(same(p.binding.value(), 0.5));
         QVERIFY(same(p.binding.value2(), 0.75));
-        QCOMPARE(p.ticks.size(), std::size_t(10)); // five steps each
-        // Past the pad's edge, the puck holds to it.
+        QCOMPARE(p.ticks.size(), std::size_t(5));
+        QVERIFY(std::abs(p.model.puck().x - (centre.x + 37.5)) < 1e-9);
+        // The pad is round (rule 2.16): the rim at half past one is the
+        // corner of both ranges, brightest and warmest.
+        const double diag = 75 / std::sqrt(2.0);
+        p.model.move({centre.x + diag, centre.y - diag});
+        QVERIFY(same(p.binding.value(), 1));
+        QVERIFY(same(p.binding.value2(), 1));
+        QVERIFY(distance(p.model.puck(), {centre.x + diag, centre.y - diag}) < 1e-6);
+        // At 12 o'clock on the rim: brightest, warmth in the middle.
+        p.model.move({centre.x, centre.y - 75});
+        QVERIFY(same(p.binding.value(), 1));
+        QVERIFY(same(p.binding.value2(), 0.5));
+        // Past the rim, the puck holds to it.
         p.model.move({centre.x - 300, centre.y + 300});
         QVERIFY(same(p.binding.value(), 0));
         QVERIFY(same(p.binding.value2(), 0));
+        QVERIFY(std::abs(distance(p.model.puck(), centre) - 75) < 1e-6);
         QCOMPARE(p.model.release({centre.x - 300, centre.y + 300}), HubPadModel::Outcome::None);
-        QCOMPARE(p.binding.requests(), std::size_t(2));
+        QCOMPARE(p.binding.requests(), std::size_t(4));
     }
 
     void presetsAreSlicesFrom12()

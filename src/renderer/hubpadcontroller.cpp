@@ -80,9 +80,9 @@ double HubPadController::radius() const
 {
     return m_model->radius();
 }
-double HubPadController::padHalf() const
+double HubPadController::padRadius() const
 {
-    return m_model->padHalf();
+    return m_model->padRadius();
 }
 QString HubPadController::padTop() const
 {
