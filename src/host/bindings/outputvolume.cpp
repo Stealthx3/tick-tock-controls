@@ -100,7 +100,10 @@ OutputVolumeBinding::OutputVolumeBinding(QObject *parent)
     setDescription(desc);
     setToggleBindingId(QStringLiteral("output-mute"));
     static const bool initialised = [] {
-        wp_init(WP_INIT_ALL);
+        // Not WP_INIT_SET_GLIB_LOG: GLib aborts when its log writer is set
+        // twice, as when another WirePlumber user in the same process (the
+        // Timepiece's MicrophoneStatus) also calls wp_init().
+        wp_init(WpInitFlags(WP_INIT_ALL & ~WP_INIT_SET_GLIB_LOG));
         return true;
     }();
     (void)initialised;
