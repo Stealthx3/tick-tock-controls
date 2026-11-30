@@ -291,6 +291,23 @@ private Q_SLOTS:
         QVERIFY(!dial());
     }
 
+    void detentDialStepsThroughListedStops()
+    {
+        // Binding interface version 4: a QML binding lists its detents.
+        QObject *timer = root->property("timer").value<QObject *>();
+        timer->setProperty("detents", QVariantList{1, 3, 5, 10, 15, 30, 60});
+        timer->setProperty("current", 5);
+        click(sliceCentre(pie, 4));
+        QVERIFY(dial());
+        QCOMPARE(dial()->property("degreesPerStep").toDouble(), 60.0);
+        QCOMPARE(dial()->property("labels").toList().size(), 6);
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 2));
+        QCOMPARE(timer->property("current").toDouble(), 15.0);
+        QCOMPARE(dial()->property("arcAngle").toDouble(), 240.0);
+        QMetaObject::invokeMethod(host, "back");
+        timer->setProperty("detents", QVariantList{});
+    }
+
     void pullOnlyAimsOnAClick()
     {
         // Rule 2.14: a click, Enter or a stroke never runs a pull slice.

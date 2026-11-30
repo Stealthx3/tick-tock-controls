@@ -10,7 +10,8 @@
 //               kind ("value", "color" or "pair"), color (a QColor, for
 //               color bindings); for pair bindings value2, minimum2,
 //               maximum2, step2, page2, unit2, padTop, padBottom, padLeft,
-//               padRight, presets (a list of {label, value, value2})
+//               padRight, presets (a list of {label, value, value2});
+//               detents (optional: a list of numbers, uneven stops)
 //   signal      changed()
 //   methods     request(double), requestSwitch(bool), requestColor(QColor),
 //               requestPair(double, double)
@@ -66,6 +67,8 @@ class ValueBinding : public QObject, public ticktock::controls::Binding
     Q_PROPERTY(QString padRight READ padRight WRITE setPadRight NOTIFY changed)
     /// Each {label, value, value2}.
     Q_PROPERTY(QVariantList presets READ presets WRITE setPresets NOTIFY changed)
+    /// Uneven detent stops (interface version 4); empty for the step grid.
+    Q_PROPERTY(QVariantList detents READ detents WRITE setDetents NOTIFY changed)
 
 public:
     explicit ValueBinding(QObject *parent = nullptr);
@@ -103,6 +106,10 @@ public:
     void setPadRight(const QString &t);
     QVariantList presets() const;
     void setPresets(const QVariantList &presets);
+    QVariantList detents() const;
+    void setDetents(const QVariantList &detents);
+    /// Detents as a binding object lists them, for the core.
+    static std::vector<double> detentsFrom(const QVariantList &list);
     /// Presets as a binding object lists them, for the core.
     static std::vector<ticktock::controls::BindingPreset> presetsFrom(const QVariantList &list);
 

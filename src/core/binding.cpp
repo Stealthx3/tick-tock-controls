@@ -50,6 +50,26 @@ double Binding::clamped2(double v) const
     return clampTo(description().secondAxis(), v);
 }
 
+std::vector<double> BindingDescription::stops() const
+{
+    std::vector<double> out = detents;
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+std::size_t BindingDescription::nearestStop(double value) const
+{
+    const std::vector<double> s = stops();
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < s.size(); ++i) {
+        if (std::abs(s[i] - value) < std::abs(s[best] - value)) {
+            best = i;
+        }
+    }
+    return best;
+}
+
 BindingDescription BindingDescription::secondAxis() const
 {
     BindingDescription d;
@@ -66,6 +86,9 @@ namespace
 {
 double clampTo(const BindingDescription &d, double v)
 {
+    if (!d.detents.empty()) {
+        return d.stops()[d.nearestStop(v)];
+    }
     v = std::clamp(v, std::min(d.minimum, d.maximum), std::max(d.minimum, d.maximum));
     if (d.step > 0) {
         v = d.minimum + std::round((v - d.minimum) / d.step) * d.step;

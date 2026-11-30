@@ -24,8 +24,7 @@ DialModel::DialModel(Binding &binding, DialMetrics metrics)
 {
     m_subscription = m_binding.subscribe([this] {
         // The source caught up with the last request: show its value again.
-        const BindingDescription d = m_binding.description();
-        if (m_target && std::abs(m_binding.value() - *m_target) < std::max(d.step, 1e-9) / 2) {
+        if (m_target && stepsBetween(m_binding.value(), *m_target) == 0) {
             m_target.reset();
         }
         notify();
@@ -81,10 +80,34 @@ bool DialModel::hasMute() const
 int DialModel::detentCount() const
 {
     const BindingDescription d = m_binding.description();
+    if (!d.detents.empty()) {
+        return std::max(1, int(d.stops().size()) - 1);
+    }
     if (d.step <= 0 || d.maximum <= d.minimum) {
         return 1;
     }
     return std::max(1, int(std::lround((d.maximum - d.minimum) / d.step)));
+}
+
+double DialModel::arcAngle() const
+{
+    const BindingDescription d = m_binding.description();
+    if (!d.detents.empty()) {
+        return 360.0 * double(d.nearestStop(value())) / detentCount();
+    }
+    return fraction() * 360;
+}
+
+int DialModel::stepsBetween(double from, double to) const
+{
+    const BindingDescription d = m_binding.description();
+    if (!d.detents.empty()) {
+        return int(d.nearestStop(to)) - int(d.nearestStop(from));
+    }
+    if (d.step <= 0) {
+        return 0;
+    }
+    return int(std::lround((to - from) / d.step));
 }
 
 double DialModel::degreesPerStep() const
@@ -113,9 +136,10 @@ std::vector<DialLabel> DialModel::labels() const
         }
     }
     // A full turn: the maximum shares 12 o'clock with the minimum, which is labelled.
+    const std::vector<double> stops = d.stops();
     for (int i = 0; i < count; i += every) {
         DialLabel l;
-        l.value = d.minimum + i * d.step;
+        l.value = stops.empty() ? d.minimum + i * d.step : stops[std::size_t(i)];
         l.angle = 360.0 * i / count;
         BindingDescription plain = d;
         plain.unit = d.unit == "%" ? "%" : "";
@@ -174,12 +198,19 @@ int DialModel::applyTicks(int ticks)
         return 0;
     }
     const BindingDescription d = m_binding.description();
-    if (d.step <= 0) {
+    const double base = value();
+    double next = base;
+    if (!d.detents.empty()) {
+        // Listed stops: walk the list, stopping at its ends.
+        const std::vector<double> stops = d.stops();
+        const int at = int(d.nearestStop(base));
+        next = stops[std::size_t(std::clamp(at + ticks, 0, int(stops.size()) - 1))];
+    } else if (d.step > 0) {
+        next = m_binding.clamped(base + double(ticks) * d.step);
+    } else {
         return 0;
     }
-    const double base = value();
-    const double next = m_binding.clamped(base + double(ticks) * d.step);
-    const int moved = int(std::lround((next - base) / d.step));
+    const int moved = stepsBetween(base, next);
     if (moved == 0) {
         return 0; // At an end of the range: the dial stops (GUESS: no tick).
     }
@@ -219,7 +250,8 @@ int DialModel::step(int ticks)
 int DialModel::jump(int pages)
 {
     const BindingDescription d = m_binding.description();
-    const int perPage = d.step > 0 ? std::max(1, int(std::lround(d.page / d.step))) : 1;
+    // With listed detents a page is one stop (PLACEHOLDER).
+    const int perPage = d.detents.empty() && d.step > 0 ? std::max(1, int(std::lround(d.page / d.step))) : 1;
     return applyTicks(pages * perPage);
 }
 
@@ -239,12 +271,12 @@ int DialModel::move(Point p)
     switch (m_pressed) {
     case DialPart::Bar: {
         const BindingDescription d = m_binding.description();
-        if (d.step <= 0 || barRight() <= barLeft()) {
+        if ((d.step <= 0 && d.detents.empty()) || barRight() <= barLeft()) {
             return 0;
         }
         const double f = std::clamp((p.x - barLeft()) / (barRight() - barLeft()), 0.0, 1.0);
         const double wanted = m_binding.clamped(d.minimum + f * (d.maximum - d.minimum));
-        return applyTicks(int(std::lround((wanted - value()) / d.step)));
+        return applyTicks(stepsBetween(value(), wanted));
     }
     case DialPart::Rim: {
         // The dial turns under the finger; further out, a sweep turns it less,
