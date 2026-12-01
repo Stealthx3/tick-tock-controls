@@ -253,7 +253,7 @@ Open point 17. The interface was agreed with the integration session, and the en
 - **Tests** (`renderer.controlhost`): `aClosedControlFoldsIntoItsHub`, `aControlOpeningStopsTheFold`, `aBindingGoingLeavesItsControlUnavailable`.
 - **Lab** (Arch integration): 12 of 12, e2e included; `renderer.controlhost` 30, with no QML warnings; qmllint clean.
 
-## The dial's grip spin has momentum (in review)
+## The dial's grip spin has momentum (merged 2026-12-01)
 
 Maintainer decision of 2026-11-30 (Decision log): a dial spun by its grip carries on as the reel does.
 - **One momentum model** (`src/core/momentum.h`, new): the speed over the drag's last 100 ms, a fling threshold of 3 units a second, decay with a 760 ms time constant, coming to rest on a whole unit. The reel now uses it unchanged (units are names), and the dial uses it with units of steps. `DialMetrics::momentum` and `ReelMetrics::momentum` default to the same numbers. This replaces `ReelMetrics::flickTimeConstant` and `minFlick`, an API change within 0.x that nothing outside this project uses.
@@ -263,7 +263,17 @@ Maintainer decision of 2026-11-30 (Decision log): a dial spun by its grip carrie
   - `core.dial`: `gripFlingCarriesTheDialOn`, `gripFlingSettlesAtTheEnds`, `slowGripJustStops`, `anyInputStopsAFling`, `gripFlingFeelsLikeTheReel`, `detentDialFlingRestsOnAStop`;
   - `core.degenerate`: dials are now flung at the edges too;
   - `renderer.controlhost`: `dialGripFlingCarriesOn`.
-- **Lab**: arch-plasma-free 7 of 7; Arch integration 13 of 13 for this project, e2e included. qmllint finds duplicate ids in `ControlLayer.qml` (from the fold); fixed in a separate pull request.
+- **Lab**: arch-plasma-free 7 of 7; Arch integration 13 of 13 for this project, e2e included. qmllint found duplicate ids in `ControlLayer.qml` (from the fold); fixed in #22 (merged).
+
+## A control moved to stay on screen glides there (in review)
+
+Maintainer decisions of 2026-12-01 (Decision log): controls and reels keep moving to stay whole on screen, and the move is animated.
+- The engine moves a control or reel off the pie's place near a screen edge (its `layoutInPlace`).
+- **`ControlHost.shift`** (new) is the offset from the open control's centre back to the pie's place; it is zero in the middle of the screen. **`closingShift`** is the same for `closing`.
+- **`ControlShift`** (new QML type): a `Translate` that `ControlLayer` puts after each view's `ControlFold`. An opening view glides from the pie's place to its own. A closing view glides back as it folds, so the pie blooms back where it was. Input is at the control's own place from the start.
+- PLACEHOLDER: 400 ms (200 ms authored, doubled), ease-out; open point 11.
+- **Tests** (`renderer.controlhost`): `aControlNearAnEdgeGlidesIntoPlace`. The harness gains `summonAt`.
+- **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 32, with no QML warnings; qmllint clean.
 
 ## Next
 
@@ -294,7 +304,12 @@ Answers to former open points; the numbers are kept free.
   - **2.12, flip slices**: a flip slice turns over like a card to show its new state.
   - **2.13, the color wheel (open points 27 and 28)**: hue and softness only, brightness stays with the theme; hue step 5°, page 30°.
   - **2.16, the hub pad (open points 30 and 31)**: the pad is round. Night light: up brighter, right warmer; presets Day, Reading, Evening and Night at 12, 3, 6 and 9 o'clock; a step is 5% of brightness or 100 K of warmth.
-- **Dial momentum** (maintainer decision, 2026-11-30): the volume dial, spun by its grip, has momentum like the A to Z reel's, with the same model, friction and fling threshold. It stops at the dial's ends with no wrap-around, and respects detents. See open point 36 for which dials it covers.
+- **Dial momentum** (maintainer decision, 2026-11-30): the volume dial, spun by its grip, has momentum like the A to Z reel's, with the same model, friction and fling threshold. It stops at the dial's ends with no wrap-around, and respects detents.
+- **36, which dials fling** (maintainer decision, 2026-12-01): every dial, seeking included; all dials behave alike. This is what the code does.
+- **35, screen readers** (maintainer decision, 2026-12-01): approved as proposed, once the pie engine sets the convention for slices. Dials and detent dials report as `Accessible.Dial`, named by the label, with `valueText` as the value. The reel reports as a list with its marker item selected, the color wheel and the hub pad as two values each, and Back and Mute as buttons. Waiting on the engine (Interface needs).
+- **11, a control near a screen edge** (maintainer decision, 2026-12-01): controls and reels keep moving to stay whole on screen, and the move is animated (done here; the timing is a placeholder).
+- **17, closing animations** (maintainer decision, 2026-12-01): the interface is confirmed: the control stays alive while it folds, and the engine re-blooms the restored pie. The durations stay placeholders.
+- **Settings storage** (maintainer decision, 2026-12-01): hybrid. Every repository uses KConfigXT-generated classes, and all of them write groups of their own in one `~/.config/ticktockrc`. This project has no user settings yet. When it gets one, a KConfigXT class in the host layer writes this component's group (the core stays on the standard library).
 - **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
 
 ## Open points
@@ -311,13 +326,13 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 8. **Keys on a control**: Up raises and Down lowers (Right and Left as on the pie, clockwise raises); Page Up and Page Down jump 10% of volume (the decision log's old bumper jump) and 20% of brightness (guesses). On the reel this makes Up and the wheel up move toward A.
 9. **Volume range**: 0 to 100%; Plasma's "raise maximum volume" (150%) is not offered. Balance is not kept: a turn sets every channel alike.
 10. **Brightness**: the first internal display (else the first), 5% a tick, PowerDevil's indicator suppressed; several displays are open (the hub pad of plate p. 46 sets brightness and warmth together).
-11. **A control near a screen edge** moves just far enough to stay whole on screen (placeholder; the documents say nothing).
+11. **A control near a screen edge** moves just far enough to stay whole on screen, and the move is animated (both decided, 2026-12-01). Placeholders: how far it moves (the engine's), and the glide's timing and motion: 400 ms (200 ms authored), ease-out, back again as it folds.
 12. **The reel's layout**, read from plate p. 38 and guessed: the marker at 3 o'clock, names every 18°, letters from about half past five clockwise to 1 o'clock, a "#" for names not starting with A to Z, sorting by label ignoring case (locale-aware collation is open). Timings: momentum time constant 760 ms, a letter's spin 640 ms (the motion studies' 380 and 320 ms, doubled for the default look), settling 240 ms (placeholder).
 13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).
 14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
 15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
 16. **Control types a host does not know** (from a newer menu) open in place with their name and Back.
-17. **Animations.** A closing control folds into its hub (rule 2.7; interface agreed with the integration session, 2026-11-30). PLACEHOLDER timings, the motion studies' guesses doubled for the default half-speed look: the dial 360 ms (180 authored), the reel 440 ms (220 authored). Interpretations: the detent dial, the color wheel and the hub pad fold as the dial does (the hub pad into its pad); the reel folds the same way on Back as after a pick; the motion is straight in, ease-in. The pie's slices blooming back are the engine's (it re-blooms the restored pie when `controlActive` goes false). Not drawn yet: the slices blooming back on the engine's side, and closing animations of the pie itself. Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
+17. **Animations.** A closing control folds into its hub (rule 2.7; interface confirmed by the maintainer, 2026-12-01). PLACEHOLDER timings, the motion studies' guesses doubled for the default half-speed look: the dial 360 ms (180 authored), the reel 440 ms (220 authored). Interpretations: the detent dial, the color wheel and the hub pad fold as the dial does (the hub pad into its pad); the reel folds the same way on Back as after a pick; the motion is straight in, ease-in. The pie's slices blooming back are the engine's (it re-blooms the restored pie when `controlActive` goes false). Not drawn yet: the slices blooming back on the engine's side, and closing animations of the pie itself. Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
 18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
 20. **Pull past the rim: how far.** The notch sits 72 px past the grab at zoom 1 (placeholder; the decision log lists "how far a slice must be pulled" as open). The 25 px of give, the pulse rates and the 1.5 px tremble are the motion studies' guesses. The pulse rates are not doubled for the half-speed look, because they are haptics and not animation (interpretation).
@@ -340,16 +355,11 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value. Right and Left (and the D-pad's left and right) step the second (`step2`). A twist steps the second value too, 6° a step (guess). The pad takes no stick direction: the stick would drag the puck back to the middle as it springs back (interpretation); whether the stick should move the puck, and how, is open. The motion studies' "screen tint follows the values live" belongs to the binding.
 33. **Listed detents**: a page (Page Up and Down) is one stop (placeholder). Their spacing and labels are settled (rule 2.11, edition 5.13). Which values count as "round" over twelve stops, and that labels start from the first stop, are this project's reading of the rule.
 34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
-35. **Screen readers.** Test level 3 (plan section 8: selenium-webdriver-at-spi end to end) needs the pie and its controls in the accessibility tree. The engine exposes nothing yet, and the documents give no names or roles. Recommended default: the engine sets the convention for slices first, then each control follows it:
-    - the dial and the detent dial as `Accessible.Dial`, named by the label with `valueText` as the value;
-    - the reel as a list, its marker item selected;
-    - the color wheel and the hub pad as two values each;
-    - Back and Mute as buttons.
-36. **Which dials fling**: the decision names the volume dial. The dial is one control for every binding (rule 2.9), so the momentum applies to every dial and detent dial, seeking included. Recommended default: keep it that way, since one control should feel the same everywhere. If seeking should not fling, a binding property such as `momentum: false` would be an additive binding interface change.
 
 ## Interface needs
 
-- **tick-tock-pie-engine**: re-bloom the restored pie when `controlActive` goes false (motion studies: "the pie's slices bloom back"), while `ControlLayer` folds the control into the hub. Asked by the integration session, 2026-11-30.
+- **tick-tock-pie-engine**: the accessibility convention for slices (decision 35, 2026-12-01). Each control here then follows it.
+- **tick-tock-pie-engine**: re-bloom the restored pie when `controlActive` goes false (motion studies: "the pie's slices bloom back"), while `ControlLayer` folds the control into the hub. Asked by the integration session, 2026-11-30; confirmed by the maintainer, 2026-12-01.
 - **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
 - **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. Version 4 (tick-tock-input#11) reads `ControlHost.pullAimed` by name; this project provides it (merged).
 - **tick-tock-themes**: `ThemePalette` (tick-tock-themes#7) is used by every view here. A standalone build of this project's renderer test needs the themes module beside the engine's or at `TICKTOCK_THEMES_QML_DIR`.

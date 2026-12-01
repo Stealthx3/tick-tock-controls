@@ -84,6 +84,13 @@ class ControlHost : public QObject
     /// another control opens, or after foldTimeoutMs without a view.
     Q_PROPERTY(QObject *closing READ closing NOTIFY closingChanged)
     Q_PROPERTY(QString closingType READ closingType NOTIFY closingChanged)
+    /// From the open control's centre to the place of the pie it opened from.
+    /// Not zero when the control moved to stay whole on screen (the engine
+    /// moves it); its view glides in from there (maintainer decision
+    /// 2026-12-01: the move is animated).
+    Q_PROPERTY(QPointF shift READ shift NOTIFY changed)
+    /// The same for closing(): its view glides back as it folds.
+    Q_PROPERTY(QPointF closingShift READ closingShift NOTIFY closingChanged)
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
     Q_PROPERTY(int tickCount READ tickCount NOTIFY ticked)
@@ -148,6 +155,8 @@ public:
 
     QObject *closing() const;
     QString closingType() const;
+    QPointF shift() const;
+    QPointF closingShift() const;
     /// Without a view to say folded(), the closing control is dropped after this.
     static constexpr int foldTimeoutMs = 1500;
 
@@ -208,6 +217,8 @@ private:
     QPointer<HubPadController> m_pad;
     QPointer<QObject> m_closing;
     QString m_closingType;
+    QPointF m_shift;
+    QPointF m_closingShift;
     QTimer m_foldTimeout;
     QPointer<PullController> m_pull; ///< Held, or springing back.
     bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.

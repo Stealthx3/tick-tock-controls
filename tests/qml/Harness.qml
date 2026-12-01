@@ -23,6 +23,9 @@ Item {
     function summon(json) {
         return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false)
     }
+    function summonAt(json, x, y) {
+        return pie.summonJson(json, x, y, PieController.NodeChain, false, false)
+    }
 
     PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
     ControlHost {
