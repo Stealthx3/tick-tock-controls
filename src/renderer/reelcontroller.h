@@ -34,6 +34,9 @@ class ReelController : public QObject
     Q_PROPERTY(double position READ position NOTIFY changed)
     Q_PROPERTY(double markerAngle READ markerAngle CONSTANT)
     Q_PROPERTY(bool moving READ moving NOTIFY changed)
+    /// The animation speed setting, as ControlLayer's motionScale (ReelView
+    /// sets it): it scales a letter's spin and settling, not momentum.
+    Q_PROPERTY(double motionScale READ motionScale WRITE setMotionScale NOTIFY changed)
     /// The names showing along the rim: label, icon, angle, enabled, atMarker.
     Q_PROPERTY(QVariantList names READ names NOTIFY changed)
     /// The inner ring: letter, present, x, y.
@@ -73,6 +76,8 @@ public:
     double position() const;
     double markerAngle() const;
     bool moving() const;
+    double motionScale() const;
+    void setMotionScale(double scale);
     QVariantList names() const;
     QVariantList letters() const;
     QPointF center() const;

@@ -20,6 +20,14 @@ Item {
 
     ThemePalette { id: themePalette }
 
+    // The animation speed reaches the reel's letter spin and settling.
+    Binding {
+        target: view.reel
+        property: "motionScale"
+        value: view.motionScale
+        when: view.reel !== null
+    }
+
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
     readonly property real nameRadius: reel.radius - 24
 

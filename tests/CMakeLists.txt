@@ -82,6 +82,13 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         target_link_libraries(controls_nightlight_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test KF6::ConfigCore tick_tock_controls_valuebinding)
         add_test(NAME tick-tock-controls.host.night-light
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_nightlight_test>)
+        add_executable(controls_animationspeed_test host/animationspeed_test.cpp ${PROJECT_SOURCE_DIR}/src/host/settings/animationspeed.cpp)
+        kconfig_add_kcfg_files(controls_animationspeed_test ${PROJECT_SOURCE_DIR}/src/host/settings/controlssettings.kcfgc)
+        target_include_directories(controls_animationspeed_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/settings)
+        target_link_libraries(controls_animationspeed_test PRIVATE Qt6::Qml Qt6::Test KF6::ConfigCore KF6::ConfigGui)
+        add_test(NAME tick-tock-controls.host.animation-speed
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_animationspeed_test>)
+
         # The same binding against a real KWin's night light, where kwin_wayland is installed.
         find_program(KWIN_WAYLAND_FOR_NIGHTLIGHT kwin_wayland)
         if(KWIN_WAYLAND_FOR_NIGHTLIGHT)

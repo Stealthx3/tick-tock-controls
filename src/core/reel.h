@@ -131,6 +131,15 @@ public:
     void move(Point p, double time);
     Outcome release(Point p, double time);
 
+    /// The animation speed setting (1 the default look, 0 off): it scales a
+    /// letter's spin and the settling, not a flick's momentum, which follows
+    /// the finger.
+    void setMotionScale(double scale);
+    double motionScale() const
+    {
+        return m_motionScale;
+    }
+
     /// Runs the spin forward by `ms`. Returns whether it is still moving.
     bool advance(double ms);
     bool moving() const
@@ -163,6 +172,7 @@ private:
     Motion m_motion = Motion::Still;
     double m_glideFrom = 0, m_glideTo = 0, m_glideTime = 0, m_glideLength = 0;
     Momentum m_momentum;
+    double m_motionScale = 1;
     double m_notches = 0, m_degrees = 0;
 
     Grip m_grip = Grip::None;

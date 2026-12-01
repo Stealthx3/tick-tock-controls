@@ -39,7 +39,7 @@ Window {
     }
 
     PieView { anchors.fill: parent; controller: pie }
-    ControlLayer { anchors.fill: parent; host: controls }
+    ControlLayer { anchors.fill: parent; host: controls; motionScale: AnimationSpeed.motionScale }
     PieInputArea {
         id: input
         anchors.fill: parent

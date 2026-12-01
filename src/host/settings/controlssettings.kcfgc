@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+File=controlssettings.kcfg
+ClassName=ControlsSettings
+Mutators=false
