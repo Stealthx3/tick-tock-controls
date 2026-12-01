@@ -34,6 +34,12 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure
+      - name: Lint the QML (qmllint)
+        # The module's own lint target, with one difference: tick-tock-themes
+        # is not installed in this job, so its import warnings are off. A
+        # duplicate id or any other finding still fails.
+        working-directory: src/renderer
+        run: /usr/lib/qt6/bin/qmllint @../../build/src/renderer/.rcc/qmllint/TickTockControlsQml.rsp --import disable
       - name: Install and use the exported package
         run: |
           cmake --install build
