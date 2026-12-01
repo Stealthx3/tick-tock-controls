@@ -6,21 +6,41 @@
 #include "controlssettings.h"
 
 #include <KConfigGroup>
+#include <QFileInfo>
+#include <QStandardPaths>
 
 AnimationSpeed::AnimationSpeed(QObject *parent)
     : QObject(parent)
     , m_settings(std::make_unique<ControlsSettings>())
 {
+    // Any notified change reloads: reading two keys is cheap, and a group
+    // filter would only add ways to miss one.
     m_watcher = KConfigWatcher::create(m_settings->sharedConfig());
-    connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
-        if (group.name() == QLatin1String("Animation") || group.name() == QLatin1String("Controls")) {
-            reload();
-        }
+    connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &AnimationSpeed::reload);
+
+    m_path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/ticktockrc");
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(50);
+    connect(&m_settle, &QTimer::timeout, this, [this] {
+        watchFile();
+        reload();
     });
+    connect(&m_files, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
+    connect(&m_files, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
+    m_files.addPath(QFileInfo(m_path).absolutePath());
+    watchFile();
     reload();
 }
 
 AnimationSpeed::~AnimationSpeed() = default;
+
+void AnimationSpeed::watchFile()
+{
+    // A writer replaces the file (a rename), which ends a watch on it.
+    if (QFileInfo::exists(m_path) && !m_files.files().contains(m_path)) {
+        m_files.addPath(m_path);
+    }
+}
 
 double AnimationSpeed::scaleFor(const QString &speed)
 {

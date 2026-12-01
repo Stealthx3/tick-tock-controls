@@ -4,7 +4,10 @@
 // The animation speed setting for the controls, as ControlLayer's
 // motionScale. Read from ~/.config/ticktockrc: [Controls] ControlsSpeed, or
 // [Animation] AllEffects when it is absent (the shared key, owned by the
-// shell's settings; never written here). Follows changes live.
+// shell's settings; never written here). Follows changes live: through
+// KConfigWatcher when a writer notifies (kwriteconfig6 --notify, the shell's
+// settings page), and through the file itself when a notification is missed
+// or comes before this object listens.
 //
 // Speeds (tick-tock-themes' ticktockrc conventions; maintainer, 2026-12-01):
 // standard is the default half-speed look, motionScale 1. Off 0 (instant),
@@ -16,8 +19,10 @@
 #pragma once
 
 #include <KConfigWatcher>
+#include <QFileSystemWatcher>
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <qqmlregistration.h>
 
 #include <memory>
@@ -52,6 +57,10 @@ Q_SIGNALS:
 
 private:
     std::unique_ptr<ControlsSettings> m_settings;
+    void watchFile();
     KConfigWatcher::Ptr m_watcher;
+    QFileSystemWatcher m_files; ///< The file and its folder: a write replaces the file.
+    QTimer m_settle; ///< One reload for a burst of file events.
+    QString m_path;
     QString m_speed;
 };

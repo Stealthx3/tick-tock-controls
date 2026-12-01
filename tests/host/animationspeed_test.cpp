@@ -8,6 +8,7 @@
 
 #include <KConfigGroup>
 #include <KSharedConfig>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -73,6 +74,88 @@ private Q_SLOTS:
 
         speed.reload(); // unchanged: no signal
         QCOMPARE(changed.size(), 3);
+    }
+
+    void followsNotifiedWritesToTwoGroups_data()
+    {
+        QTest::addColumn<int>("gap");
+        QTest::addColumn<bool>("tool");
+        for (int gap : {0, 20, 300, 1000}) {
+            QTest::addRow("KConfig, %d ms apart", gap) << gap << false;
+            QTest::addRow("kwriteconfig6, %d ms apart", gap) << gap << true;
+        }
+    }
+
+    void followsNotifiedWritesToTwoGroups()
+    {
+        // As another process sets them (kwriteconfig6 --notify): AllEffects,
+        // then the controls' own key, in quick succession (context pies' e2e
+        // "motion-scale-faster" saw the second one missed).
+        QFETCH(int, gap);
+        QFETCH(bool, tool);
+        const QString kwriteconfig = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig6"));
+        if (tool && kwriteconfig.isEmpty()) {
+            QSKIP("kwriteconfig6 is not installed");
+        }
+        const auto notify = [&](const char *group, const char *key, const QString &value) {
+            if (tool) {
+                QCOMPARE(QProcess::execute(kwriteconfig,
+                                           {QStringLiteral("--file"),
+                                            QStringLiteral("ticktockrc"),
+                                            QStringLiteral("--group"),
+                                            QString::fromLatin1(group),
+                                            QStringLiteral("--key"),
+                                            QString::fromLatin1(key),
+                                            QStringLiteral("--notify"),
+                                            value}),
+                         0);
+                return;
+            }
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig); // not this process's shared one
+            KConfigGroup g(&other, QString::fromLatin1(group));
+            g.writeEntry(key, value, KConfig::Notify);
+            other.sync();
+        };
+        notify("Animation", "AllEffects", QStringLiteral("standard"));
+        notify("Controls", "ControlsSpeed", QString());
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Controls")).deleteEntry("ControlsSpeed");
+            other.sync();
+        }
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 1.0);
+        QTest::qWait(100); // the watcher's match rule
+        notify("Animation", "AllEffects", QStringLiteral("slower"));
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 2.0, 3000);
+        QTest::qWait(gap);
+        notify("Controls", "ControlsSpeed", QStringLiteral("faster"));
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 0.5, 3000);
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Controls")).deleteEntry("ControlsSpeed");
+            other.sync();
+        }
+    }
+
+    void followsAWriteWithoutNotify()
+    {
+        // A missed notification (or one sent before this object listened):
+        // the file itself still brings the change.
+        AnimationSpeed speed;
+        const double before = speed.motionScale();
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Controls")).writeEntry("ControlsSpeed", QStringLiteral("fast")); // no Notify
+            other.sync();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 0.75, 3000);
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Controls")).deleteEntry("ControlsSpeed");
+            other.sync();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), before, 3000);
     }
 
     void neverWritesAnimation()
