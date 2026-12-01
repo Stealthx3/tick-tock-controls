@@ -98,12 +98,15 @@ private Q_SLOTS:
                         model.twist(-45);
                         model.step(-5);
                         model.jump(2);
+                        double t = 0;
                         for (Point p : probes(c)) {
-                            model.press(p);
+                            model.press(p, t);
                             for (Point q : probes(c)) {
-                                model.move(q);
+                                model.move(q, t += 4);
                             }
-                            model.release(p);
+                            model.release(p, t += 4);
+                            for (int i = 0; i < 200 && model.advance(16); ++i) { // a fling's momentum
+                            }
                         }
                         QVERIFY2(isFinite(model.value()) && isFinite(model.fraction()) && isFinite(model.rotation()), d.id.c_str());
                         QVERIFY(isFinite(model.arcAngle()) && isFinite(model.degreesPerStep()) && isFinite(model.arcStart()));

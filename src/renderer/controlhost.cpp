@@ -409,6 +409,9 @@ void ControlHost::clearControl(bool fold)
     m_type.clear();
     m_title.clear();
     m_pointerDown = false;
+    if (m_dial) {
+        m_dial->stop(); // a fling ends with the dial
+    }
     m_dial = nullptr;
     m_reel = nullptr;
     m_color = nullptr;
@@ -616,7 +619,7 @@ void ControlHost::pointerMoved(qreal x, qreal y)
     } else if (m_color && m_pointerDown) {
         m_color->model().move(pt(x, y));
     } else if (m_dial && m_pointerDown) {
-        m_dial->model().move(pt(x, y));
+        m_dial->model().move(pt(x, y), m_dial->now());
     } else if (m_reel && m_pointerDown) {
         m_reel->model().move(pt(x, y), m_reel->now());
     } else if (!controlActive() && m_pie) {
@@ -654,7 +657,7 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_color->model().press(pt(x, y));
     } else if (m_dial) {
         m_pointerDown = true;
-        m_dial->model().press(pt(x, y));
+        m_dial->model().press(pt(x, y), m_dial->now());
     } else if (m_reel) {
         m_pointerDown = true;
         m_reel->model().press(pt(x, y), m_reel->now());
@@ -696,9 +699,14 @@ void ControlHost::pointerReleased(qreal x, qreal y)
     if (m_dial) {
         const bool wasDown = m_pointerDown;
         m_pointerDown = false;
-        if (wasDown && m_dial->model().release(pt(x, y)) == ticktock::controls::DialModel::Outcome::Back) {
-            back();
+        if (!wasDown) {
+            return;
         }
+        if (m_dial->model().release(pt(x, y), m_dial->now()) == ticktock::controls::DialModel::Outcome::Back) {
+            back();
+            return;
+        }
+        m_dial->animate(); // a fling carries it on
         return;
     }
     if (m_reel) {

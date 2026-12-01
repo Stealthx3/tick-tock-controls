@@ -7,8 +7,12 @@
 // the dial takes moves the same binding by the same steps.
 
 #include "dial.h"
+#include "reel.h"
 
 #include <QTest>
+
+#include <algorithm>
+#include <cmath>
 
 using namespace ticktock::controls;
 
@@ -50,6 +54,22 @@ struct Dial {
             model.move(pointAt(centre, from + (to - from) * i / n, dist));
         }
         model.release(pointAt(centre, to, dist));
+    }
+    // A fling of the grip at 120 px: `moves` moves of one step (6°) each,
+    // `ms` apart, let go 5 ms after the last.
+    void fling(double from, int moves, double ms, int direction = 1)
+    {
+        double t = 0;
+        model.press(pointAt(centre, from, 120), t);
+        for (int i = 1; i <= moves; ++i) {
+            model.move(pointAt(centre, from + direction * 6.0 * i, 120), t += ms);
+        }
+        model.release(pointAt(centre, from + direction * 6.0 * moves, 120), t + 5);
+    }
+    void settle()
+    {
+        for (int i = 0; i < 1000 && model.advance(16); ++i) {
+        }
     }
 };
 } // namespace
@@ -186,6 +206,132 @@ private Q_SLOTS:
         d.binding.setValue(0.5);
         d.sweep(-10, 10, 120); // 350° to 10°
         QCOMPARE(d.binding.value(), 0.56);
+    }
+
+    void gripFlingCarriesTheDialOn()
+    {
+        // Maintainer decision 2026-11-30: spun by its grip, the dial carries
+        // on as the reel does, and comes to rest on a whole step.
+        Dial d;
+        d.fling(0, 4, 40);
+        QCOMPARE(d.binding.value(), 0.58); // four steps under the finger
+        QVERIFY(d.model.moving());
+        d.settle();
+        QVERIFY(!d.model.moving());
+        QVERIFY(d.binding.value() > 0.58 + 0.1); // momentum carried it on
+        QVERIFY(d.binding.value() < 1.0);
+        const double steps = (d.binding.value() - 0.5) / 0.02;
+        QVERIFY(std::abs(steps - std::round(steps)) < 1e-9); // on the step grid
+        QCOMPARE(d.ticks.size(), std::size_t(std::lround(steps))); // a tick for every step
+        QVERIFY(std::all_of(d.ticks.begin(), d.ticks.end(), [](int t) {
+            return t == 1;
+        }));
+        // Counterclockwise it carries on down.
+        Dial e;
+        e.fling(0, 4, 40, -1);
+        e.settle();
+        QVERIFY(e.binding.value() < 0.42 - 0.1);
+    }
+
+    void gripFlingSettlesAtTheEnds()
+    {
+        // No wrap-around for volume: a hard fling stops at the top, and the
+        // dial turns no further than the steps it took.
+        Dial d;
+        d.fling(0, 4, 10);
+        d.settle();
+        QCOMPARE(d.binding.value(), 1.0);
+        QCOMPARE(d.ticks.size(), std::size_t(25));
+        QCOMPARE(d.model.rotation(), 25 * 6.0);
+        Dial e;
+        e.binding.setValue(0.1);
+        e.fling(90, 4, 10, -1);
+        e.settle();
+        QCOMPARE(e.binding.value(), 0.0);
+        QCOMPARE(e.ticks.size(), std::size_t(5));
+        // Already at the end: nothing to carry on to.
+        e.fling(90, 4, 10, -1);
+        QVERIFY(!e.model.moving());
+    }
+
+    void slowGripJustStops()
+    {
+        Dial d;
+        double t = 0;
+        d.model.press(pointAt(d.centre, 0, 120), t);
+        d.model.move(pointAt(d.centre, 6, 120), t += 500);
+        d.model.release(pointAt(d.centre, 6, 120), t += 500);
+        QVERIFY(!d.model.moving());
+        QCOMPARE(d.binding.value(), 0.52);
+        // A fling of the bar does not carry on: only the grip spins.
+        d.model.press({d.model.barLeft(), d.model.barY()}, 0);
+        d.model.move({d.model.barRight(), d.model.barY()}, 10);
+        d.model.release({d.model.barRight(), d.model.barY()}, 15);
+        QVERIFY(!d.model.moving());
+    }
+
+    void anyInputStopsAFling()
+    {
+        Dial d;
+        d.fling(0, 4, 40);
+        d.model.advance(50);
+        const double v = d.binding.value();
+        d.model.step(1);
+        QVERIFY(!d.model.moving());
+        QVERIFY(!d.model.advance(500));
+        QCOMPARE(d.binding.value(), v + 0.02);
+        d.fling(0, 4, 40);
+        d.model.press(pointAt(d.centre, 0, 120), 1000); // a finger stops it
+        QVERIFY(!d.model.moving());
+        // An unavailable source does not spin.
+        Dial e;
+        e.binding.setAvailable(false);
+        e.fling(0, 4, 10);
+        QVERIFY(!e.model.moving());
+    }
+
+    void gripFlingFeelsLikeTheReel()
+    {
+        // One momentum model and one set of numbers for both.
+        const MomentumMetrics dial = DialMetrics{}.momentum;
+        const MomentumMetrics reel = ReelMetrics{}.momentum;
+        QCOMPARE(dial.timeConstant, reel.timeConstant);
+        QCOMPARE(dial.minFling, reel.minFling);
+        QCOMPARE(dial.window, reel.window);
+    }
+
+    void detentDialFlingRestsOnAStop()
+    {
+        // Listed stops: the fling walks them and settles on the last.
+        BindingDescription d;
+        d.id = "zoom";
+        d.minimum = 0;
+        d.maximum = 1;
+        d.step = 0.01;
+        d.detents = {0.25, 0.33, 0.5, 0.67, 0.75, 1.0};
+        MemoryBinding zoom(d, 0.25);
+        DialMetrics m;
+        m.detent = true;
+        DialModel dial(zoom, m);
+        const Point c{500, 400};
+        dial.setGeometry(c, 48, 150, 1);
+        int ticks = 0;
+        dial.ticked = [&](int) {
+            ++ticks;
+        };
+        const double per = dial.degreesPerStep(); // 60°
+        double t = 0;
+        dial.press(pointAt(c, 0, 120), t);
+        dial.move(pointAt(c, per, 120), t += 30);
+        dial.move(pointAt(c, 2 * per, 120), t += 30);
+        dial.release(pointAt(c, 2 * per, 120), t + 5);
+        QCOMPARE(zoom.value(), 0.5);
+        QVERIFY(dial.moving());
+        for (int i = 0; i < 1000 && dial.advance(16); ++i) {
+        }
+        QCOMPARE(zoom.value(), 1.0);
+        QCOMPARE(ticks, 5);
+        QCOMPARE(dial.arcAngle(), m.detentSweep);
     }
 
     void muteAndBack()

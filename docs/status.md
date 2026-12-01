@@ -244,7 +244,7 @@ The plan's editor and CI checks (section 8, level 7) include `qmllint`. The modu
 
 Nothing crashes, and nothing shown becomes NaN or infinite. It found no bug; it guards against regressions.
 
-## A closing control folds into its hub (in review)
+## A closing control folds into its hub (merged 2026-11-30)
 
 Open point 17. The interface was agreed with the integration session, and the engine's re-bloom is asked of the pie-engine thread.
 - **`ControlHost.closing` and `closingType`**: a control that has just closed is kept for its view to fold away. It takes no input. It is dropped when the view calls `folded()`, when another control opens, or after `foldTimeoutMs` (1.5 s) with no view.
@@ -252,6 +252,18 @@ Open point 17. The interface was agreed with the integration session, and the en
 - **A fix found on the way**: when a bound object was destroyed while its control was open, the adapter went at once but the controller only later, so the controller's model unsubscribed from freed memory. The same happened when the host itself went. Now an adapter in use is kept until the host goes, and the control shows "Not available", as it does for a missing binding. The host frees its controllers before its adapters.
 - **Tests** (`renderer.controlhost`): `aClosedControlFoldsIntoItsHub`, `aControlOpeningStopsTheFold`, `aBindingGoingLeavesItsControlUnavailable`.
 - **Lab** (Arch integration): 12 of 12, e2e included; `renderer.controlhost` 30, with no QML warnings; qmllint clean.
+
+## The dial's grip spin has momentum (in review)
+
+Maintainer decision of 2026-11-30 (Decision log): a dial spun by its grip carries on as the reel does.
+- **One momentum model** (`src/core/momentum.h`, new): the speed over the drag's last 100 ms, a fling threshold of 3 units a second, decay with a 760 ms time constant, coming to rest on a whole unit. The reel now uses it unchanged (units are names), and the dial uses it with units of steps. `DialMetrics::momentum` and `ReelMetrics::momentum` default to the same numbers. This replaces `ReelMetrics::flickTimeConstant` and `minFlick`, an API change within 0.x that nothing outside this project uses.
+- **The dial**: a fling of the rim carries the value on, one tick per step. It ends at the range's ends, with no wrap-around: the fling is aimed so it slows to a stop at the limit. A detent dial's fling rests on a stop, listed stops included. The bar, a slow release and an unavailable source do not fling. Any other input, a press, or the dial closing stops it. `DialModel::press`, `move` and `release` take a time (default 0, so no fling), plus `advance(ms)`, `moving()` and `stop()`. `DialController` runs it on a frame timer, as `ReelController` does, and has a `moving` property.
+- **The e2e test**: its scripted finger now holds still for 250 ms before it lifts, so the rim check stays five ticks.
+- **Tests**:
+  - `core.dial`: `gripFlingCarriesTheDialOn`, `gripFlingSettlesAtTheEnds`, `slowGripJustStops`, `anyInputStopsAFling`, `gripFlingFeelsLikeTheReel`, `detentDialFlingRestsOnAStop`;
+  - `core.degenerate`: dials are now flung at the edges too;
+  - `renderer.controlhost`: `dialGripFlingCarriesOn`.
+- **Lab**: arch-plasma-free 7 of 7; Arch integration 13 of 13 for this project, e2e included. qmllint finds duplicate ids in `ControlLayer.qml` (from the fold); fixed in a separate pull request.
 
 ## Next
 
@@ -282,6 +294,7 @@ Answers to former open points; the numbers are kept free.
   - **2.12, flip slices**: a flip slice turns over like a card to show its new state.
   - **2.13, the color wheel (open points 27 and 28)**: hue and softness only, brightness stays with the theme; hue step 5°, page 30°.
   - **2.16, the hub pad (open points 30 and 31)**: the pad is round. Night light: up brighter, right warmer; presets Day, Reading, Evening and Night at 12, 3, 6 and 9 o'clock; a step is 5% of brightness or 100 K of warmth.
+- **Dial momentum** (maintainer decision, 2026-11-30): the volume dial, spun by its grip, has momentum like the A to Z reel's, with the same model, friction and fling threshold. It stops at the dial's ends with no wrap-around, and respects detents. See open point 36 for which dials it covers.
 - **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
 
 ## Open points
@@ -332,6 +345,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
     - the reel as a list, its marker item selected;
     - the color wheel and the hub pad as two values each;
     - Back and Mute as buttons.
+36. **Which dials fling**: the decision names the volume dial. The dial is one control for every binding (rule 2.9), so the momentum applies to every dial and detent dial, seeking included. Recommended default: keep it that way, since one control should feel the same everywhere. If seeking should not fling, a binding property such as `momentum: false` would be an additive binding interface change.
 
 ## Interface needs
 

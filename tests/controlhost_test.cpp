@@ -196,6 +196,47 @@ private Q_SLOTS:
         QCOMPARE(volume->property("value").toDouble(), 1.0);
     }
 
+    void dialGripFlingCarriesOn()
+    {
+        // Spun by its grip, the dial carries on and settles at the top
+        // (maintainer decision 2026-11-30).
+        click(sliceCentre(pie, 0));
+        QSignalSpy ticks(host, SIGNAL(ticked(QString, int)));
+        const QPointF c = dial()->property("center").toPointF();
+        const double r = dial()->property("radius").toDouble() * 0.8;
+        const auto at = [&](double deg) {
+            const double a = (deg - 90) * M_PI / 180;
+            return c + QPointF(r * std::cos(a), r * std::sin(a));
+        };
+        call("pointerPressed", at(0));
+        for (int i = 1; i <= 4; ++i) {
+            QTest::qSleep(10);
+            call("pointerMoved", at(6.0 * i));
+        }
+        call("pointerReleased", at(24));
+        QCOMPARE(volume->property("value").toDouble(), 0.58);
+        QVERIFY(dial()->property("moving").toBool());
+        for (int i = 0; i < 20; ++i) {
+            QMetaObject::invokeMethod(dial(), "advance", Q_ARG(double, 500));
+        }
+        QVERIFY(!dial()->property("moving").toBool());
+        QCOMPARE(volume->property("value").toDouble(), 1.0);
+        QCOMPARE(ticks.size(), 25);
+        // Closed mid-fling, it stops where it is.
+        volume->setProperty("current", 0.5);
+        call("pointerPressed", at(0));
+        for (int i = 1; i <= 4; ++i) {
+            QTest::qSleep(10);
+            call("pointerMoved", at(6.0 * i));
+        }
+        call("pointerReleased", at(24));
+        QPointer<QObject> closing = dial();
+        QVERIFY(closing->property("moving").toBool());
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!closing->property("moving").toBool());
+        QCOMPARE(volume->property("value").toDouble(), 0.58);
+    }
+
     void dialMuteBackAndEnter()
     {
         click(sliceCentre(pie, 0));

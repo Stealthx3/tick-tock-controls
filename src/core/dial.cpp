@@ -21,6 +21,7 @@ int wholeTicks(double amount)
 DialModel::DialModel(Binding &binding, DialMetrics metrics)
     : m_binding(binding)
     , m_metrics(metrics)
+    , m_momentum(metrics.momentum)
 {
     m_subscription = m_binding.subscribe([this] {
         // The source caught up with the last request: show its value again.
@@ -292,8 +293,22 @@ int DialModel::applyTicks(int ticks)
     return moved;
 }
 
+int DialModel::stepsToEnd(int direction) const
+{
+    const BindingDescription d = m_binding.description();
+    if (!d.detents.empty()) {
+        const int at = int(d.nearestStop(value()));
+        return direction > 0 ? int(d.stops().size()) - 1 - at : at;
+    }
+    if (d.step <= 0) {
+        return 0;
+    }
+    return std::max(0, stepsBetween(value(), direction > 0 ? d.maximum : d.minimum) * direction);
+}
+
 int DialModel::turn(double notches)
 {
+    m_momentum.stop();
     m_notches += notches;
     const int ticks = wholeTicks(m_notches);
     m_notches -= ticks;
@@ -302,6 +317,7 @@ int DialModel::turn(double notches)
 
 int DialModel::twist(double degrees)
 {
+    m_momentum.stop();
     m_degrees += degrees;
     const int ticks = wholeTicks(m_degrees / degreesPerStep());
     m_degrees -= ticks * degreesPerStep();
@@ -310,29 +326,33 @@ int DialModel::twist(double degrees)
 
 int DialModel::step(int ticks)
 {
+    m_momentum.stop();
     return applyTicks(ticks);
 }
 
 int DialModel::jump(int pages)
 {
+    m_momentum.stop();
     const BindingDescription d = m_binding.description();
     // With listed detents a page is one stop (PLACEHOLDER).
     const int perPage = d.detents.empty() && d.step > 0 ? std::max(1, int(std::lround(d.page / d.step))) : 1;
     return applyTicks(pages * perPage);
 }
 
-void DialModel::press(Point p)
+void DialModel::press(Point p, double time)
 {
     m_pressed = partAt(p);
     m_lastAngle = angleOf(m_center, p);
     m_swept = 0;
+    m_spun = 0;
+    m_momentum.press(time, 0); // a press stops a spin
     if (m_pressed == DialPart::Bar) {
-        move(p); // The handle jumps to the press.
+        move(p, time); // The handle jumps to the press.
     }
     notify();
 }
 
-int DialModel::move(Point p)
+int DialModel::move(Point p, double time)
 {
     switch (m_pressed) {
     case DialPart::Bar: {
@@ -357,6 +377,9 @@ int DialModel::move(Point p)
                                                 : m_metrics.degreesPerTick * std::max(1.0, distance(p, m_center) / std::max(m_radius, 1.0));
         const int ticks = wholeTicks(m_swept / perTick);
         m_swept -= ticks * perTick;
+        m_spun += ticks;
+        m_perTick = perTick;
+        m_momentum.move(time, m_spun + m_swept / perTick);
         return applyTicks(ticks);
     }
     case DialPart::None:
@@ -368,9 +391,18 @@ int DialModel::move(Point p)
     return 0;
 }
 
-DialModel::Outcome DialModel::release(Point p)
+DialModel::Outcome DialModel::release(Point p, double time)
 {
     const DialPart pressed = m_pressed;
+    if (pressed == DialPart::Rim) {
+        move(p, time);
+        // A fling: the dial carries on and slows as the reel does, coming to
+        // rest on a whole step, or at the end of the range (no wrap-around).
+        if (m_binding.available()) {
+            const double at = m_spun + m_swept / m_perTick;
+            m_momentum.release(at, m_spun - stepsToEnd(-1), m_spun + stepsToEnd(1));
+        }
+    }
     m_pressed = DialPart::None;
     const DialPart here = partAt(p);
     notify();
@@ -384,8 +416,29 @@ DialModel::Outcome DialModel::release(Point p)
     return Outcome::None;
 }
 
+bool DialModel::advance(double ms)
+{
+    if (!m_momentum.active()) {
+        return false;
+    }
+    const double p = m_momentum.advance(ms);
+    const int ticks = wholeTicks(p - m_spun);
+    if (ticks != 0) {
+        m_spun += ticks;
+        if (applyTicks(ticks) != ticks) {
+            m_momentum.stop(); // an end, or the binding went: it settles there
+        }
+    }
+    if (!m_momentum.active()) {
+        m_swept = 0;
+        notify();
+    }
+    return m_momentum.active();
+}
+
 void DialModel::resync()
 {
+    m_momentum.stop();
     m_target.reset();
     m_notches = m_degrees = m_swept = 0;
     m_pressed = DialPart::None;

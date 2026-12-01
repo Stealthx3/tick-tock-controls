@@ -74,12 +74,14 @@ note wheel
 note keys
 
 # A finger circling the rim (a touchpad's pointer with the button held): a
-# quarter turn's third, 30 degrees clockwise at 120 px from the hub.
+# quarter turn's third, 30 degrees clockwise at 120 px from the hub. The
+# finger stops before it lifts: a fling would carry the dial on (momentum,
+# maintainer decision 2026-11-30; tests/controlhost_test.cpp covers it).
 path=""
 for a in 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30; do
     path="$path move $(awk -v a="$a" 'BEGIN { r = a * 3.14159265 / 180; printf "%.1f %.1f", 640 + 120 * sin(r), 400 - 120 * cos(r) }') sleep 20"
 done
-"$TT_FAKE" move 640 280 sleep 100 down left sleep 50 $path up left sleep 600
+"$TT_FAKE" move 640 280 sleep 100 down left sleep 50 $path sleep 250 up left sleep 600
 note rim
 
 # Two fingers twisting on the touch screen, 30 degrees clockwise. The seat
