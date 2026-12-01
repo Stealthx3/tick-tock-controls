@@ -11,6 +11,8 @@
 // flashes, 280 ms (140 authored); it trembles with each pulse (PLACEHOLDER:
 // 1.5 px at full strength).
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 import org.ticktock.themes

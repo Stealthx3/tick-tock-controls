@@ -7,6 +7,8 @@
 // the marker and how many there are; Back orbits just outside the rim. System
 // palette only; tick-tock-themes owns the look.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import org.ticktock.themes
 
@@ -45,13 +47,15 @@ Item {
     }
 
     // The names along the rim.
+    // The delegates below may outlive the control by a moment as it closes,
+    // so they read it null-safe.
     Repeater {
         model: view.reel.names
         delegate: Text {
             required property var modelData
             readonly property real a: view.rad(modelData.angle)
-            x: view.reel.center.x + view.nameRadius * Math.cos(a) - width / 2
-            y: view.reel.center.y + view.nameRadius * Math.sin(a) - height / 2
+            x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
+            y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
             width: 110
             horizontalAlignment: Text.AlignHCenter
             rotation: modelData.angle - 90

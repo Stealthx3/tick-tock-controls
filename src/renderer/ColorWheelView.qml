@@ -10,6 +10,8 @@
 // the knob follows the pen with a 50 ms lag and the hub follows the knob,
 // 50 ms (25 ms authored, guesses); Back orbits out in 440 ms.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 import org.ticktock.themes
