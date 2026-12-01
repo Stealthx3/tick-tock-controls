@@ -301,6 +301,16 @@ Decision 12 (2026-12-01), built from the engine's convention (tick-tock-pie-engi
 - **Tests** (`renderer.controlhost`): `screenReadersSeeTheControls` reads the tree through `QAccessible`: role, name, description and value; increase; Mute and Back pressed; the reel's list with its marked item.
 - **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 33, with no QML warnings; qmllint clean.
 
+## AnimationSpeed follows the file too (in review)
+
+Context pies' e2e `menu` (`motion-scale-faster`) misses about one run in three: `[Controls] ControlsSpeed=faster`, written with `kwriteconfig6 --notify` a second after `[Animation] AllEffects=slower`, never reaches the running host.
+- **Not reproduced here.** `host.animation-speed` now writes the two groups from another `KConfig` and with `kwriteconfig6 --notify`, 0, 20, 300 and 1000 ms apart. All of them pass, over 5 runs of 14 cases.
+- **Made robust anyway:**
+  - any change the watcher reports now reloads, not only `[Animation]` and `[Controls]`;
+  - a `QFileSystemWatcher` on `ticktockrc` and its folder, settled for 50 ms, reloads too. A notification that is missed, or sent before the object listens, no longer loses the change.
+- **Tests**: `followsNotifiedWritesToTwoGroups` (8 rows) and `followsAWriteWithoutNotify`.
+- If context pies still flakes with this, the cause is outside `AnimationSpeed` (for example the host reading another window's pie).
+
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
