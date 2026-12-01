@@ -40,17 +40,17 @@ Item {
         Repeater {
             model: root.shown(root.host.dial && !root.host.dial.detent ? root.host.dial : null, "dial")
             delegate: DialView {
-                id: v
+                id: dialView
                 required property var modelData
                 width: root.width
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
-                opacity: 1 - fold.progress
+                opacity: 1 - dialFold.progress
                 transform: ControlFold {
-                    id: fold
-                    control: v.modelData
-                    folding: v.modelData === root.host.closing
+                    id: dialFold
+                    control: dialView.modelData
+                    folding: dialView.modelData === root.host.closing
                     authoredMs: 180
                     motionScale: root.motionScale
                     onDone: root.host.folded()
@@ -60,17 +60,17 @@ Item {
         Repeater {
             model: root.shown(root.host.dial && root.host.dial.detent ? root.host.dial : null, "detent-dial")
             delegate: DetentDialView {
-                id: v
+                id: detentView
                 required property var modelData
                 width: root.width
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
-                opacity: 1 - fold.progress
+                opacity: 1 - detentFold.progress
                 transform: ControlFold {
-                    id: fold
-                    control: v.modelData
-                    folding: v.modelData === root.host.closing
+                    id: detentFold
+                    control: detentView.modelData
+                    folding: detentView.modelData === root.host.closing
                     authoredMs: 180
                     motionScale: root.motionScale
                     onDone: root.host.folded()
@@ -80,17 +80,17 @@ Item {
         Repeater {
             model: root.shown(root.host.colorWheel, "color-wheel")
             delegate: ColorWheelView {
-                id: v
+                id: wheelView
                 required property var modelData
                 width: root.width
                 height: root.height
                 wheel: modelData
                 motionScale: root.motionScale
-                opacity: 1 - fold.progress
+                opacity: 1 - wheelFold.progress
                 transform: ControlFold {
-                    id: fold
-                    control: v.modelData
-                    folding: v.modelData === root.host.closing
+                    id: wheelFold
+                    control: wheelView.modelData
+                    folding: wheelView.modelData === root.host.closing
                     authoredMs: 180
                     motionScale: root.motionScale
                     onDone: root.host.folded()
@@ -100,17 +100,17 @@ Item {
         Repeater {
             model: root.shown(root.host.hubPad, "hub-pad")
             delegate: HubPadView {
-                id: v
+                id: padView
                 required property var modelData
                 width: root.width
                 height: root.height
                 pad: modelData
                 motionScale: root.motionScale
-                opacity: 1 - fold.progress
+                opacity: 1 - padFold.progress
                 transform: ControlFold {
-                    id: fold
-                    control: v.modelData
-                    folding: v.modelData === root.host.closing
+                    id: padFold
+                    control: padView.modelData
+                    folding: padView.modelData === root.host.closing
                     authoredMs: 180
                     motionScale: root.motionScale
                     onDone: root.host.folded()
@@ -120,17 +120,17 @@ Item {
         Repeater {
             model: root.shown(root.host.reel, "reel")
             delegate: ReelView {
-                id: v
+                id: reelView
                 required property var modelData
                 width: root.width
                 height: root.height
                 reel: modelData
                 motionScale: root.motionScale
-                opacity: 1 - fold.progress
+                opacity: 1 - reelFold.progress
                 transform: ControlFold {
-                    id: fold
-                    control: v.modelData
-                    folding: v.modelData === root.host.closing
+                    id: reelFold
+                    control: reelView.modelData
+                    folding: reelView.modelData === root.host.closing
                     authoredMs: 220
                     motionScale: root.motionScale
                     onDone: root.host.folded()
