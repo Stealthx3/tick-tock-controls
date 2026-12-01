@@ -222,7 +222,7 @@ On real hardware the maintainer saw blue highlights where Ember's amber belongs:
 - **The module** `org.ticktock.controls` now depends on `org.ticktock.themes`, a run-time dependency only: there is no link.
 - **The `renderer.controlhost` test** finds the themes module in the same build or at `TICKTOCK_THEMES_QML_DIR` (new). In the integration build, themes is added after this project, so the dependency is added once the whole build is configured.
 
-## qmllint clean (in review)
+## qmllint clean (merged 2026-11-30)
 
 The plan's editor and CI checks (section 8, level 7) include `qmllint`. The module's `TickTockControlsQml_qmllint` target now runs with no warnings in the integration build:
 
@@ -231,6 +231,18 @@ The plan's editor and CI checks (section 8, level 7) include `qmllint`. The modu
 - `ControlLayer` reads the engine's `levels` through an untyped `pie` (this module does not link the engine).
 - The delegates inside the detent dial, hub pad and reel read their control null-safe: with Bound, they outlive it by a moment as it closes. Before this, the `renderer.controlhost` run printed TypeErrors there; now it prints none.
 - Not in CI: the Plasma-free job has no engine or themes modules to lint against. Run it in the integration build: `cmake --build <build> --target TickTockControlsQml_qmllint`.
+
+## Robustness test at the edges (in review)
+
+`core.degenerate` (`tests/degenerate_test.cpp`) drives every control model through every input with edge cases:
+- bindings at their edges: an empty or reversed range, no step or a negative one, a step larger than the range, one listed stop or a repeated one, a million stops, unavailable;
+- the hub pad with zero, one, four or seven presets, and a preset one past the end;
+- colors out of range;
+- empty and odd reels;
+- a pull grabbed at the centre;
+- zero radii, and presses at the centre and far off screen.
+
+Nothing crashes, and nothing shown becomes NaN or infinite. It found no bug; it guards against regressions.
 
 ## Next
 
@@ -306,6 +318,11 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value. Right and Left (and the D-pad's left and right) step the second (`step2`). A twist steps the second value too, 6° a step (guess). The pad takes no stick direction: the stick would drag the puck back to the middle as it springs back (interpretation); whether the stick should move the puck, and how, is open. The motion studies' "screen tint follows the values live" belongs to the binding.
 33. **Listed detents**: a page (Page Up and Down) is one stop (placeholder). Their spacing and labels are settled (rule 2.11, edition 5.13). Which values count as "round" over twelve stops, and that labels start from the first stop, are this project's reading of the rule.
 34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
+35. **Screen readers.** Test level 3 (plan section 8: selenium-webdriver-at-spi end to end) needs the pie and its controls in the accessibility tree. The engine exposes nothing yet, and the documents give no names or roles. Recommended default: the engine sets the convention for slices first, then each control follows it:
+    - the dial and the detent dial as `Accessible.Dial`, named by the label with `valueText` as the value;
+    - the reel as a list, its marker item selected;
+    - the color wheel and the hub pad as two values each;
+    - Back and Mute as buttons.
 
 ## Interface needs
 
