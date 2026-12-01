@@ -150,9 +150,9 @@ Item {
     // Back, orbiting just outside the rim (rule 2.7).
     Rectangle {
         id: back
-        // A button for screen readers (decision 12). PLACEHOLDER name, English.
+        // A button for screen readers (decision 12); its name is marked for translation.
         Accessible.role: Accessible.Button
-        Accessible.name: "Back"
+        Accessible.name: qsTr("Back")
         Accessible.onPressAction: view.backRequested()
         property real progress: 0
         Component.onCompleted: orbitOut.start()

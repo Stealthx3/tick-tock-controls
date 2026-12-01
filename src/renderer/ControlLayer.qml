@@ -134,7 +134,7 @@ Item {
                         control: wheelView.modelData
                         active: wheelView.modelData !== root.host.closing
                         role: Accessible.Slider
-                        label: "Hue" // PLACEHOLDER names, English
+                        label: qsTr("Hue")
                         text: Math.round(wheelView.modelData.hue) + "°"
                         value: wheelView.modelData.hue
                         maximumValue: 360
@@ -146,7 +146,7 @@ Item {
                         control: wheelView.modelData
                         active: wheelView.modelData !== root.host.closing
                         role: Accessible.Slider
-                        label: "Softness"
+                        label: qsTr("Softness")
                         text: Math.round(wheelView.modelData.saturation * 100) + "%"
                         value: wheelView.modelData.saturation * 100
                         stepSize: 10
@@ -192,8 +192,8 @@ Item {
                         control: padView.modelData
                         active: padView.modelData !== root.host.closing
                         role: Accessible.Slider
-                        // Named by the direction that raises it (PLACEHOLDER).
-                        label: padView.modelData.padTop.length > 0 ? padView.modelData.padTop : "First value"
+                        // Named by the direction that raises it (the binding's word).
+                        label: padView.modelData.padTop.length > 0 ? padView.modelData.padTop : qsTr("First value")
                         text: padView.modelData.valueText
                         value: padView.modelData.fraction * 100
                         onIncrease: root.host.step(1)
@@ -203,7 +203,7 @@ Item {
                         control: padView.modelData
                         active: padView.modelData !== root.host.closing
                         role: Accessible.Slider
-                        label: padView.modelData.padRight.length > 0 ? padView.modelData.padRight : "Second value"
+                        label: padView.modelData.padRight.length > 0 ? padView.modelData.padRight : qsTr("Second value")
                         text: padView.modelData.valueText2
                         value: padView.modelData.fraction2 * 100
                         onIncrease: root.host.step2(1)
