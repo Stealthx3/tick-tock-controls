@@ -11,6 +11,8 @@
 // choosing a preset flashes its slice and glides the puck there, 440 ms
 // (220 ms authored, guesses); Back orbits out in 440 ms.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 import org.ticktock.themes
@@ -39,6 +41,8 @@ Item {
     }
 
     // The preset slices round the pad.
+    // The delegates below may outlive the control by a moment as it closes,
+    // so they read it null-safe.
     Repeater {
         model: view.pad.presets
         delegate: Item {
@@ -48,7 +52,7 @@ Item {
             anchors.fill: parent
             property real flash: 0
             readonly property real mid: (modelData.from + modelData.to) / 2
-            readonly property real labelR: (view.inner + view.pad.radius) / 2
+            readonly property real labelR: (view.inner + (view.pad?.radius ?? 0)) / 2
             Shape {
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
@@ -59,7 +63,7 @@ Item {
                     strokeWidth: 1
                     PathAngleArc {
                         centerX: view.cx; centerY: view.cy
-                        radiusX: view.pad.radius; radiusY: view.pad.radius
+                        radiusX: (view.pad?.radius ?? 0); radiusY: (view.pad?.radius ?? 0)
                         startAngle: slice.modelData.from - 90
                         sweepAngle: slice.modelData.to - slice.modelData.from
                     }

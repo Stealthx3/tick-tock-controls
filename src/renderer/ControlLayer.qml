@@ -6,6 +6,8 @@
 // tick-tock-themes; do not design here. Put it above PieView and below the
 // input area.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import org.ticktock.themes
 
@@ -88,7 +90,9 @@ Item {
         }
         // A control type this host does not know (from a newer menu): its name and Back.
         Rectangle {
-            readonly property var lv: root.host.pie && root.host.pie.levels.length > 0 ? root.host.pie.levels[root.host.pie.levels.length - 1] : null
+            // The engine's PieController, untyped here: this module does not link the engine.
+            readonly property var pie: root.host.pie
+            readonly property var lv: pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
             visible: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null && lv !== null
             x: lv ? lv.x + root.host.origin.x - width / 2 : 0
             y: lv ? lv.y + root.host.origin.y - height / 2 : 0

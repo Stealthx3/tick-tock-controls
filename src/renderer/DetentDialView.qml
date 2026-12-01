@@ -13,6 +13,8 @@
 // the arc snaps to each detent with a slight overshoot, 240 ms (120 ms
 // authored); Back orbits out in 440 ms, as on the dial.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Shapes
 import org.ticktock.themes
@@ -43,17 +45,20 @@ Item {
 
     // A tick mark per stop, when they are far enough apart to draw; those
     // the arc has reached are lit.
+    // The delegates below may outlive the control by a moment as it closes,
+    // so they read it null-safe.
     Repeater {
         model: view.dial.degreesPerStep >= 3 ? view.dial.stopCount : 0
         delegate: Rectangle {
+            id: tick
             required property int index
-            readonly property real along: index * view.dial.degreesPerStep
+            readonly property real along: index * (view.dial?.degreesPerStep ?? 0)
             width: 1.5
             height: 6
-            color: along <= view.dial.arcAngle + 0.01 ? themePalette.highlight : themePalette.mid
+            color: along <= (view.dial?.arcAngle ?? 0) + 0.01 ? themePalette.highlight : themePalette.mid
             x: view.cx - width / 2
-            y: view.cy - view.dial.radius + 3
-            transform: Rotation { origin.x: 0.75; origin.y: view.dial.radius - 3; angle: view.dial.arcStart + along }
+            y: view.cy - (view.dial?.radius ?? 0) + 3
+            transform: Rotation { origin.x: 0.75; origin.y: (view.dial?.radius ?? 0) - 3; angle: (view.dial?.arcStart ?? 0) + tick.along }
         }
     }
 
@@ -61,8 +66,9 @@ Item {
     Repeater {
         model: view.dial.labels
         delegate: Rectangle {
+            id: stop
             required property var modelData
-            readonly property real r: view.dial.radius - 28
+            readonly property real r: (view.dial?.radius ?? 0) - 28
             // The current stop's label sits on a highlight disc (plate p. 42).
             width: Math.max(label.implicitWidth, label.implicitHeight) + (modelData.current ? 10 : 0)
             height: modelData.current ? width : label.implicitHeight
@@ -73,10 +79,10 @@ Item {
             Text {
                 id: label
                 anchors.centerIn: parent
-                text: modelData.text
-                font.bold: modelData.current
-                color: modelData.current ? themePalette.highlightedText : themePalette.buttonText
-                font.pixelSize: Math.max(10, view.dial.hubRadius * 0.26)
+                text: stop.modelData.text
+                font.bold: stop.modelData.current
+                color: stop.modelData.current ? themePalette.highlightedText : themePalette.buttonText
+                font.pixelSize: Math.max(10, (view.dial?.hubRadius ?? 0) * 0.26)
             }
         }
     }

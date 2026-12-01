@@ -214,13 +214,23 @@ tick-tock-input#11 (matrix format version 4) has `PieInputArea` read `pullAimed`
   - Arch: 12 of 12.
   - Arch integration build with tick-tock-input#11's branch: 18 of 18, the trigger case included.
 
-## Views draw in the active theme's colors (in review)
+## Views draw in the active theme's colors (merged 2026-11-30)
 
 On real hardware the maintainer saw blue highlights where Ember's amber belongs: the views drew in the desktop's `SystemPalette`. tick-tock-themes#7 adds `ThemePalette`, which has the same properties filled from the active theme.
 
 - **The seven placeholder views** (`ColorWheelView`, `ControlLayer`, `DetentDialView`, `DialView`, `HubPadView`, `PullView`, `ReelView`) import `org.ticktock.themes` and use `ThemePalette { id: themePalette }` in place of `SystemPalette { id: palette }`, with every `palette.<role>` read as `themePalette.<role>` (an outer `id: palette` is shadowed by Qt 6's `Item.palette` inside nested components). Nothing else changes; the controls' real look still comes from tick-tock-themes.
 - **The module** `org.ticktock.controls` now depends on `org.ticktock.themes`, a run-time dependency only: there is no link.
 - **The `renderer.controlhost` test** finds the themes module in the same build or at `TICKTOCK_THEMES_QML_DIR` (new). In the integration build, themes is added after this project, so the dependency is added once the whole build is configured.
+
+## qmllint clean (in review)
+
+The plan's editor and CI checks (section 8, level 7) include `qmllint`. The module's `TickTockControlsQml_qmllint` target now runs with no warnings in the integration build:
+
+- Every view sets `pragma ComponentBehavior: Bound`, and delegates name their own properties through an id.
+- `DialView` drops an unused `QtQuick.Shapes` import.
+- `ControlLayer` reads the engine's `levels` through an untyped `pie` (this module does not link the engine).
+- The delegates inside the detent dial, hub pad and reel read their control null-safe: with Bound, they outlive it by a moment as it closes. Before this, the `renderer.controlhost` run printed TypeErrors there; now it prints none.
+- Not in CI: the Plasma-free job has no engine or themes modules to lint against. Run it in the integration build: `cmake --build <build> --target TickTockControlsQml_qmllint`.
 
 ## Next
 

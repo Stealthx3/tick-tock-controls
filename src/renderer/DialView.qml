@@ -11,8 +11,9 @@
 // Back orbits out from the dial's place in 440 ms (220 ms authored, path a
 // guess); each tick turns the dial in 120 ms (PLACEHOLDER).
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Shapes
 import org.ticktock.themes
 
 Item {
@@ -43,13 +44,14 @@ Item {
         Repeater {
             model: 60 // a mark every 6°: one per step (GUESS)
             delegate: Rectangle {
+                id: mark
                 required property int index
                 width: index % 5 === 0 ? 3 : 1.5
                 height: index % 5 === 0 ? 14 : 8
                 color: themePalette.mid
                 x: disc.width / 2 - width / 2
                 y: 4
-                transform: Rotation { origin.x: width / 2; origin.y: disc.height / 2 - 4; angle: index * 6 }
+                transform: Rotation { origin.x: mark.width / 2; origin.y: disc.height / 2 - 4; angle: mark.index * 6 }
             }
         }
     }
