@@ -27,6 +27,8 @@
 #include <QPointer>
 #include <QQmlListProperty>
 #include <QTimer>
+
+#include <vector>
 #include <qqmlregistration.h>
 
 #include "colorwheelcontroller.h"
@@ -75,6 +77,13 @@ class ControlHost : public QObject
     /// control is open): a trigger then pulls it instead of zooming
     /// (tick-tock-input's matrix format version 4, `when: pull-slice`).
     Q_PROPERTY(bool pullAimed READ pullAimed NOTIFY changed)
+    /// A control that has just closed, kept for its view to fold away (rule
+    /// 2.7; motion studies: "the dial folds into the hub", "the reel folds
+    /// back into its hub"), with its type as activeType had it. It takes no
+    /// input. The view calls folded() when done; it is dropped then, when
+    /// another control opens, or after foldTimeoutMs without a view.
+    Q_PROPERTY(QObject *closing READ closing NOTIFY closingChanged)
+    Q_PROPERTY(QString closingType READ closingType NOTIFY closingChanged)
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
     Q_PROPERTY(int tickCount READ tickCount NOTIFY ticked)
@@ -134,10 +143,18 @@ public:
     /// A step on an open control's second axis (Right and Left): the hub
     /// pad's second value, the color wheel's softness; a step elsewhere.
     Q_INVOKABLE void step2(int delta);
+    /// The closing control's view has folded away: drop it.
+    Q_INVOKABLE void folded();
+
+    QObject *closing() const;
+    QString closingType() const;
+    /// Without a view to say folded(), the closing control is dropped after this.
+    static constexpr int foldTimeoutMs = 1500;
 
 Q_SIGNALS:
     void pieChanged();
     void changed();
+    void closingChanged();
     /// One per step of a dial or name crossing a reel's marker: the haptic
     /// and audible tick (rule 2.9). No haptic route exists yet (docs/status.md,
     /// "Check first"); a host may play a sound here.
@@ -156,7 +173,10 @@ private Q_SLOTS:
 private:
     ObjectBinding *find(const QString &id) const;
     ObjectBinding *toggleBinding(const QString &id, bool *viaToggle) const;
-    void clearControl();
+    /// Close the open control. `fold`: keep it as closing() for its view to
+    /// fold away; else delete it at once, with any closing one (this host
+    /// is going, and the adapters with it).
+    void clearControl(bool fold = true);
     void syncFlips(const QVariantMap &level);
     void invokePie(const char *method);
     /// After the pie took a press or a move: a held press or stroke aiming a
@@ -176,6 +196,9 @@ private:
     QPointer<QObject> m_pie;
     QList<QObject *> m_bindings;
     std::map<QObject *, std::unique_ptr<ObjectBinding>> m_adapters;
+    /// Adapters of bindings that went while a control used them: kept until
+    /// this host goes, since controls are deleted later.
+    std::vector<std::unique_ptr<ObjectBinding>> m_retired;
     QString m_key; ///< Which level the open control belongs to.
     QString m_type;
     QString m_title;
@@ -183,6 +206,9 @@ private:
     QPointer<ReelController> m_reel;
     QPointer<ColorWheelController> m_color;
     QPointer<HubPadController> m_pad;
+    QPointer<QObject> m_closing;
+    QString m_closingType;
+    QTimer m_foldTimeout;
     QPointer<PullController> m_pull; ///< Held, or springing back.
     bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.
     bool m_triggerPull = false; ///< m_pull is pulled by a trigger, not the pointer.

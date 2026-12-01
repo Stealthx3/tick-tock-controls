@@ -232,7 +232,7 @@ The plan's editor and CI checks (section 8, level 7) include `qmllint`. The modu
 - The delegates inside the detent dial, hub pad and reel read their control null-safe: with Bound, they outlive it by a moment as it closes. Before this, the `renderer.controlhost` run printed TypeErrors there; now it prints none.
 - Not in CI: the Plasma-free job has no engine or themes modules to lint against. Run it in the integration build: `cmake --build <build> --target TickTockControlsQml_qmllint`.
 
-## Robustness test at the edges (in review)
+## Robustness test at the edges (merged 2026-11-30)
 
 `core.degenerate` (`tests/degenerate_test.cpp`) drives every control model through every input with edge cases:
 - bindings at their edges: an empty or reversed range, no step or a negative one, a step larger than the range, one listed stop or a repeated one, a million stops, unavailable;
@@ -243,6 +243,15 @@ The plan's editor and CI checks (section 8, level 7) include `qmllint`. The modu
 - zero radii, and presses at the centre and far off screen.
 
 Nothing crashes, and nothing shown becomes NaN or infinite. It found no bug; it guards against regressions.
+
+## A closing control folds into its hub (in review)
+
+Open point 17. The interface was agreed with the integration session, and the engine's re-bloom is asked of the pie-engine thread.
+- **`ControlHost.closing` and `closingType`**: a control that has just closed is kept for its view to fold away. It takes no input. It is dropped when the view calls `folded()`, when another control opens, or after `foldTimeoutMs` (1.5 s) with no view.
+- **`ControlFold`** (new QML type): a `Scale` transform that `ControlLayer` puts on each control's view. It folds the view into the hub while the view fades. The durations are the motion studies' guesses, marked placeholder (open point 17). With `motionScale` 0 the fold is instant.
+- **A fix found on the way**: when a bound object was destroyed while its control was open, the adapter went at once but the controller only later, so the controller's model unsubscribed from freed memory. The same happened when the host itself went. Now an adapter in use is kept until the host goes, and the control shows "Not available", as it does for a missing binding. The host frees its controllers before its adapters.
+- **Tests** (`renderer.controlhost`): `aClosedControlFoldsIntoItsHub`, `aControlOpeningStopsTheFold`, `aBindingGoingLeavesItsControlUnavailable`.
+- **Lab** (Arch integration): 12 of 12, e2e included; `renderer.controlhost` 30, with no QML warnings; qmllint clean.
 
 ## Next
 
@@ -295,7 +304,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 14. **Flip slices**: the hub's "N on" wording (placeholder, English); a plain value bound to a flip is on at its maximum (interpretation); Enter and quick-selects flip and stay open like a click (interpretation of rule 2.26).
 15. **Two fingers on a touch screen** drop the single-finger stroke they interrupt, so nothing is chosen (interpretation, in tick-tock-input).
 16. **Control types a host does not know** (from a newer menu) open in place with their name and Back.
-17. **Animations** of closing (the dial folding into the hub, the reel folding back, the slices blooming back) are not drawn yet; Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
+17. **Animations.** A closing control folds into its hub (rule 2.7; interface agreed with the integration session, 2026-11-30). PLACEHOLDER timings, the motion studies' guesses doubled for the default half-speed look: the dial 360 ms (180 authored), the reel 440 ms (220 authored). Interpretations: the detent dial, the color wheel and the hub pad fold as the dial does (the hub pad into its pad); the reel folds the same way on Back as after a pick; the motion is straight in, ease-in. The pie's slices blooming back are the engine's (it re-blooms the restored pie when `controlActive` goes false). Not drawn yet: the slices blooming back on the engine's side, and closing animations of the pie itself. Back orbits out (440 ms) and the dial turns (120 ms, placeholder).
 18. Placeholder names: QML module `org.ticktock.controls.desktop`, types `OutputVolume`, `ScreenBrightness`, `MemoryBinding`, `ControlHost`, `ControlLayer`; and those chosen at M0 (CMake package `TickTockControls`, target `TickTock::ControlsCore`, QML URI `org.ticktock.controls`).
 19. Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) follow from the 6.6 LTS question (plan section 10).
 20. **Pull past the rim: how far.** The notch sits 72 px past the grab at zoom 1 (placeholder; the decision log lists "how far a slice must be pulled" as open). The 25 px of give, the pulse rates and the 1.5 px tremble are the motion studies' guesses. The pulse rates are not doubled for the half-speed look, because they are haptics and not animation (interpretation).
@@ -326,9 +335,10 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 
 ## Interface needs
 
+- **tick-tock-pie-engine**: re-bloom the restored pie when `controlActive` goes false (motion studies: "the pie's slices bloom back"), while `ControlLayer` folds the control into the hub. Asked by the integration session, 2026-11-30.
 - **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
 - **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. Version 4 (tick-tock-input#11) reads `ControlHost.pullAimed` by name; this project provides it (merged).
 - **tick-tock-themes**: `ThemePalette` (tick-tock-themes#7) is used by every view here. A standalone build of this project's renderer test needs the themes module beside the engine's or at `TICKTOCK_THEMES_QML_DIR`.
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
-- **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics.
+- **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics. `ControlLayer` folds a closing control away by itself; a host drawing its own controls reads `closing` and calls `folded()` when done.
 - **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.

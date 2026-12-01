@@ -9,6 +9,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QPointer>
 #include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -136,6 +137,7 @@ private Q_SLOTS:
 
     void init()
     {
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 0);
         QMetaObject::invokeMethod(pie, "dismiss");
         volume->setProperty("current", 0.5);
         volume->setProperty("on", false);
@@ -270,6 +272,38 @@ private Q_SLOTS:
         QVERIFY(!host->property("controlActive").toBool());
         QVERIFY(pie->property("open").toBool());
         QCOMPARE(pie->property("aimedIndex").toInt(), 3);
+    }
+
+    void aClosedControlFoldsIntoItsHub()
+    {
+        // With the default look's motion, the view folds the closed dial into
+        // the hub (360 ms) before the host drops it.
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
+        click(sliceCentre(pie, 0));
+        QPointer<QObject> closed = dial();
+        QVERIFY(closed);
+        click(closed->property("backCenter").toPointF());
+        QVERIFY(!dial());
+        QVERIFY(!host->property("controlActive").toBool());
+        QCOMPARE(host->property("closing").value<QObject *>(), closed.data());
+        QCOMPARE(host->property("closingType").toString(), QStringLiteral("dial"));
+        QTest::qWait(100);
+        QCOMPARE(host->property("closing").value<QObject *>(), closed.data()); // still folding
+        // Done by the view, well before the host's own timeout.
+        QTRY_VERIFY_WITH_TIMEOUT(!host->property("closing").value<QObject *>(), 1000);
+        QTRY_VERIFY(closed.isNull());
+    }
+
+    void aControlOpeningStopsTheFold()
+    {
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        QMetaObject::invokeMethod(host, "back");
+        QCOMPARE(host->property("closingType").toString(), QStringLiteral("reel"));
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        QVERIFY(!host->property("closing").value<QObject *>());
     }
 
     void detentDialClicksAtEachStep()
@@ -718,6 +752,37 @@ private Q_SLOTS:
         QCOMPARE(pie->property("aimedIndex").toInt(), 0);
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!pie->property("open").toBool());
+    }
+
+    // Last: these destroy the harness's bindings.
+    void aBindingGoingLeavesItsControlUnavailable()
+    {
+        // Open: the dial stays, its binding shown unavailable, and keeps
+        // working (its adapter stays until the host goes).
+        click(sliceCentre(pie, 0));
+        QPointer<QObject> open = dial();
+        QVERIFY(open);
+        delete volume;
+        volume = nullptr;
+        QCOMPARE(dial(), open.data());
+        QVERIFY(!open->property("available").toBool());
+        QCOMPARE(open->property("valueText").toString(), QStringLiteral("Not available"));
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!host->property("controlActive").toBool());
+        // Folding: the fold runs to its end.
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon();
+        click(sliceCentre(pie, 4));
+        QPointer<QObject> folding = dial();
+        QVERIFY(folding);
+        QMetaObject::invokeMethod(host, "back");
+        QCOMPARE(host->property("closing").value<QObject *>(), folding.data());
+        delete root->property("timer").value<QObject *>();
+        QCOMPARE(host->property("closing").value<QObject *>(), folding.data());
+        QTRY_VERIFY_WITH_TIMEOUT(!host->property("closing").value<QObject *>(), 1000);
+        QTRY_VERIFY(folding.isNull());
     }
 };
 

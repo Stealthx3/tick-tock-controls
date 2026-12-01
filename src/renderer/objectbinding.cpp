@@ -18,6 +18,10 @@ ObjectBinding::ObjectBinding(QObject *source)
     } else {
         qWarning("ControlHost: a binding needs a changed() signal (docs/bindings.md)");
     }
+    if (source) {
+        // Gone: a control still using it shows it unavailable.
+        connect(source, &QObject::destroyed, this, &ObjectBinding::sourceChanged);
+    }
 }
 
 QObject *ObjectBinding::source() const

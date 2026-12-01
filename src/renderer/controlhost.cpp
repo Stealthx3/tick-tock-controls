@@ -69,6 +69,9 @@ ticktock::controls::Point pt(qreal x, qreal y)
 ControlHost::ControlHost(QObject *parent)
     : QObject(parent)
 {
+    m_foldTimeout.setSingleShot(true);
+    m_foldTimeout.setInterval(foldTimeoutMs);
+    connect(&m_foldTimeout, &QTimer::timeout, this, &ControlHost::folded);
     m_letGo.setSingleShot(true);
     m_letGo.setInterval(triggerLetGoMs);
     connect(&m_letGo, &QTimer::timeout, this, [this] {
@@ -83,7 +86,14 @@ ControlHost::ControlHost(QObject *parent)
 
 ControlHost::~ControlHost()
 {
-    clearControl();
+    // At once: the controls' models unsubscribe from the adapters, which go
+    // with this host's members, before QObject would delete its children.
+    // That includes controls already deleted later but not yet gone.
+    clearControl(false);
+    qDeleteAll(findChildren<DialController *>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<ReelController *>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<ColorWheelController *>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<HubPadController *>(Qt::FindDirectChildrenOnly));
 }
 
 QObject *ControlHost::pie() const
@@ -130,6 +140,9 @@ QQmlListProperty<QObject> ControlHost::bindingsList()
             auto *host = static_cast<ControlHost *>(l->object);
             host->clearControl();
             host->m_bindings.clear();
+            for (auto &[source, adapter] : host->m_adapters) {
+                host->m_retired.push_back(std::move(adapter)); // the folding control may read it
+            }
             host->m_adapters.clear();
         });
 }
@@ -146,11 +159,15 @@ void ControlHost::addBinding(QObject *binding)
         connect(binding, SIGNAL(changed()), this, SLOT(syncFromPie()));
     }
     connect(binding, &QObject::destroyed, this, [this, binding] {
-        if (m_dial || m_color || m_pad) {
-            clearControl(); // it may be turning this one
-        }
         m_bindings.removeAll(binding);
-        m_adapters.erase(binding);
+        if (auto it = m_adapters.find(binding); it != m_adapters.end()) {
+            // An open or folding control may be using it: it stays, showing it
+            // unavailable (its source is gone), and the adapter with it.
+            if (m_dial || m_reel || m_color || m_pad || m_closing) {
+                m_retired.push_back(std::move(it->second));
+            }
+            m_adapters.erase(it);
+        }
     });
 }
 
@@ -381,29 +398,69 @@ void ControlHost::moveTriggerPull(double amount)
     m_pull->move(QPointF(at.x, at.y));
 }
 
-void ControlHost::clearControl()
+void ControlHost::clearControl(bool fold)
 {
+    QObject *open = m_dial ? static_cast<QObject *>(m_dial.data())
+        : m_reel           ? static_cast<QObject *>(m_reel.data())
+        : m_color          ? static_cast<QObject *>(m_color.data())
+                           : static_cast<QObject *>(m_pad.data());
+    const QString type = m_type;
     m_key.clear();
     m_type.clear();
     m_title.clear();
     m_pointerDown = false;
-    // Deleted later: the call that closed it may still be on the stack.
-    if (m_dial) {
-        m_dial->deleteLater();
-        m_dial = nullptr;
+    m_dial = nullptr;
+    m_reel = nullptr;
+    m_color = nullptr;
+    m_pad = nullptr;
+    if (fold && open) {
+        // Kept for its view to fold away; the one before, if still folding,
+        // goes now. Deleted later: the call that closed it may be on the stack.
+        if (m_closing) {
+            m_closing->deleteLater();
+        }
+        m_closing = open;
+        m_closingType = type;
+        m_foldTimeout.start();
+        Q_EMIT closingChanged();
+        return;
     }
-    if (m_reel) {
-        m_reel->deleteLater();
-        m_reel = nullptr;
+    if (open) {
+        delete open; // at once: its binding may be going
     }
-    if (m_color) {
-        m_color->deleteLater();
-        m_color = nullptr;
+    if (m_closing) {
+        if (fold) {
+            m_closing->deleteLater();
+        } else {
+            delete m_closing.data();
+        }
+        m_closing = nullptr;
+        m_closingType.clear();
+        m_foldTimeout.stop();
+        Q_EMIT closingChanged();
     }
-    if (m_pad) {
-        m_pad->deleteLater();
-        m_pad = nullptr;
+}
+
+void ControlHost::folded()
+{
+    if (!m_closing) {
+        return;
     }
+    m_closing->deleteLater();
+    m_closing = nullptr;
+    m_closingType.clear();
+    m_foldTimeout.stop();
+    Q_EMIT closingChanged();
+}
+
+QObject *ControlHost::closing() const
+{
+    return m_closing;
+}
+
+QString ControlHost::closingType() const
+{
+    return m_closingType;
 }
 
 void ControlHost::syncFromPie()
@@ -481,6 +538,7 @@ void ControlHost::syncFromPie()
                 // name and Back (ControlLayer).
             }
             qCDebug(lcControls) << "control opened" << m_type << m_title;
+            folded(); // one control in the pie's place: the last one stops folding
         }
         const double zoom = m_pie->property("zoom").toDouble();
         const ticktock::controls::Point c = pt(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
