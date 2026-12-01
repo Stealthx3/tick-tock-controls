@@ -19,6 +19,7 @@
 #include <QTest>
 
 #include <cmath>
+#include <functional>
 
 namespace
 {
@@ -333,6 +334,56 @@ private Q_SLOTS:
         // Done by the view, well before the host's own timeout.
         QTRY_VERIFY_WITH_TIMEOUT(!host->property("closing").value<QObject *>(), 1000);
         QTRY_VERIFY(closed.isNull());
+    }
+
+    void aControlNearAnEdgeGlidesIntoPlace()
+    {
+        // Near a screen edge the engine moves the control to stay whole on
+        // screen; its view glides there from the pie's place, and back as it
+        // folds (maintainer decision 2026-12-01: the move is animated).
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        layer->setProperty("motionScale", 1);
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summonAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu)), Q_ARG(QVariant, 40),
+                                          Q_ARG(QVariant, 400)));
+        QVERIFY(ok.toBool());
+        const QVariantMap pieLevel = newest(pie);
+        const QPointF piePlace(pieLevel.value(QStringLiteral("x")).toDouble(), pieLevel.value(QStringLiteral("y")).toDouble());
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        const QPointF c = dial()->property("center").toPointF();
+        const double r = dial()->property("radius").toDouble();
+        QVERIFY(c.x() - r >= 0); // whole on screen
+        const QPointF shift = host->property("shift").toPointF();
+        QCOMPARE(c + shift, piePlace);
+        QVERIFY(shift.x() < 0);
+        // The view starts at the pie's place and glides to the control's.
+        QQuickItem *view = nullptr;
+        std::function<void(QQuickItem *)> find = [&](QQuickItem *item) {
+            for (QQuickItem *i : item->childItems()) {
+                if (i->property("dial").value<QObject *>() == dial()) {
+                    view = i;
+                    return;
+                }
+                find(i);
+            }
+        };
+        find(qobject_cast<QQuickItem *>(layer));
+        QVERIFY(view);
+        QVERIFY((view->mapToScene(c) - piePlace).manhattanLength() < 10);
+        QTRY_VERIFY_WITH_TIMEOUT((view->mapToScene(c) - c).manhattanLength() < 0.5, 1000);
+        // Closing, it glides back with the fold.
+        QPointer<QObject> closed = dial();
+        QMetaObject::invokeMethod(host, "back");
+        QCOMPARE(host->property("closingShift").toPointF(), shift);
+        QCOMPARE(host->property("shift").toPointF(), QPointF());
+        QTRY_VERIFY_WITH_TIMEOUT(!host->property("closing").value<QObject *>(), 1000);
+        // In the middle of the screen nothing moves.
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon();
+        click(sliceCentre(pie, 0));
+        QCOMPARE(host->property("shift").toPointF(), QPointF());
     }
 
     void aControlOpeningStopsTheFold()

@@ -405,6 +405,8 @@ void ControlHost::clearControl(bool fold)
         : m_color          ? static_cast<QObject *>(m_color.data())
                            : static_cast<QObject *>(m_pad.data());
     const QString type = m_type;
+    const QPointF shift = m_shift;
+    m_shift = {};
     m_key.clear();
     m_type.clear();
     m_title.clear();
@@ -424,6 +426,7 @@ void ControlHost::clearControl(bool fold)
         }
         m_closing = open;
         m_closingType = type;
+        m_closingShift = shift;
         m_foldTimeout.start();
         Q_EMIT closingChanged();
         return;
@@ -466,6 +469,16 @@ QString ControlHost::closingType() const
     return m_closingType;
 }
 
+QPointF ControlHost::shift() const
+{
+    return m_shift;
+}
+
+QPointF ControlHost::closingShift() const
+{
+    return m_closingShift;
+}
+
 void ControlHost::syncFromPie()
 {
     if (m_syncing) {
@@ -490,7 +503,8 @@ void ControlHost::syncFromPie()
         const int form = lv.value(QStringLiteral("form")).toInt();
         const QVariantMap control = lv.value(QStringLiteral("control")).toMap();
         const QString key = QString::number(levels.size()) + QLatin1Char('/') + lv.value(QStringLiteral("path")).toStringList().join(QLatin1Char('/'));
-        if (key != m_key) {
+        const bool opening = key != m_key;
+        if (opening) {
             clearControl();
             m_key = key;
             m_title = lv.value(QStringLiteral("label")).toString();
@@ -558,6 +572,12 @@ void ControlHost::syncFromPie()
         }
         if (m_pad) {
             m_pad->model().setGeometry(c, hub, radius, zoom);
+        }
+        if (opening && levels.size() >= 2) {
+            // The pie it replaced: near a screen edge the engine moved the
+            // control off its place, so it stays whole (open point 11).
+            const QVariantMap from = levels.at(levels.size() - 2).toMap();
+            m_shift = QPointF(from.value(QStringLiteral("x")).toDouble() + m_origin.x() - c.x, from.value(QStringLiteral("y")).toDouble() + m_origin.y() - c.y);
         }
     }
     if (!levels.isEmpty()) {

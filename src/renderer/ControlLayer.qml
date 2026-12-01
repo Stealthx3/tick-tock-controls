@@ -47,14 +47,22 @@ Item {
                 dial: modelData
                 motionScale: root.motionScale
                 opacity: 1 - dialFold.progress
-                transform: ControlFold {
-                    id: dialFold
-                    control: dialView.modelData
-                    folding: dialView.modelData === root.host.closing
-                    authoredMs: 180
-                    motionScale: root.motionScale
-                    onDone: root.host.folded()
-                }
+                transform: [
+                    ControlFold {
+                        id: dialFold
+                        control: dialView.modelData
+                        folding: dialView.modelData === root.host.closing
+                        authoredMs: 180
+                        motionScale: root.motionScale
+                        onDone: root.host.folded()
+                    },
+                    ControlShift {
+                        from: dialView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
+                        folding: dialView.modelData === root.host.closing
+                        foldProgress: dialFold.progress
+                        motionScale: root.motionScale
+                    }
+                ]
             }
         }
         Repeater {
@@ -67,14 +75,22 @@ Item {
                 dial: modelData
                 motionScale: root.motionScale
                 opacity: 1 - detentFold.progress
-                transform: ControlFold {
-                    id: detentFold
-                    control: detentView.modelData
-                    folding: detentView.modelData === root.host.closing
-                    authoredMs: 180
-                    motionScale: root.motionScale
-                    onDone: root.host.folded()
-                }
+                transform: [
+                    ControlFold {
+                        id: detentFold
+                        control: detentView.modelData
+                        folding: detentView.modelData === root.host.closing
+                        authoredMs: 180
+                        motionScale: root.motionScale
+                        onDone: root.host.folded()
+                    },
+                    ControlShift {
+                        from: detentView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
+                        folding: detentView.modelData === root.host.closing
+                        foldProgress: detentFold.progress
+                        motionScale: root.motionScale
+                    }
+                ]
             }
         }
         Repeater {
@@ -87,14 +103,22 @@ Item {
                 wheel: modelData
                 motionScale: root.motionScale
                 opacity: 1 - wheelFold.progress
-                transform: ControlFold {
-                    id: wheelFold
-                    control: wheelView.modelData
-                    folding: wheelView.modelData === root.host.closing
-                    authoredMs: 180
-                    motionScale: root.motionScale
-                    onDone: root.host.folded()
-                }
+                transform: [
+                    ControlFold {
+                        id: wheelFold
+                        control: wheelView.modelData
+                        folding: wheelView.modelData === root.host.closing
+                        authoredMs: 180
+                        motionScale: root.motionScale
+                        onDone: root.host.folded()
+                    },
+                    ControlShift {
+                        from: wheelView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
+                        folding: wheelView.modelData === root.host.closing
+                        foldProgress: wheelFold.progress
+                        motionScale: root.motionScale
+                    }
+                ]
             }
         }
         Repeater {
@@ -107,14 +131,22 @@ Item {
                 pad: modelData
                 motionScale: root.motionScale
                 opacity: 1 - padFold.progress
-                transform: ControlFold {
-                    id: padFold
-                    control: padView.modelData
-                    folding: padView.modelData === root.host.closing
-                    authoredMs: 180
-                    motionScale: root.motionScale
-                    onDone: root.host.folded()
-                }
+                transform: [
+                    ControlFold {
+                        id: padFold
+                        control: padView.modelData
+                        folding: padView.modelData === root.host.closing
+                        authoredMs: 180
+                        motionScale: root.motionScale
+                        onDone: root.host.folded()
+                    },
+                    ControlShift {
+                        from: padView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
+                        folding: padView.modelData === root.host.closing
+                        foldProgress: padFold.progress
+                        motionScale: root.motionScale
+                    }
+                ]
             }
         }
         Repeater {
@@ -127,14 +159,22 @@ Item {
                 reel: modelData
                 motionScale: root.motionScale
                 opacity: 1 - reelFold.progress
-                transform: ControlFold {
-                    id: reelFold
-                    control: reelView.modelData
-                    folding: reelView.modelData === root.host.closing
-                    authoredMs: 220
-                    motionScale: root.motionScale
-                    onDone: root.host.folded()
-                }
+                transform: [
+                    ControlFold {
+                        id: reelFold
+                        control: reelView.modelData
+                        folding: reelView.modelData === root.host.closing
+                        authoredMs: 220
+                        motionScale: root.motionScale
+                        onDone: root.host.folded()
+                    },
+                    ControlShift {
+                        from: reelView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
+                        folding: reelView.modelData === root.host.closing
+                        foldProgress: reelFold.progress
+                        motionScale: root.motionScale
+                    }
+                ]
             }
         }
         // A slice pulled past the rim (rule 2.14): over the pie, which stays.
