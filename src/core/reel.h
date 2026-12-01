@@ -14,6 +14,7 @@
 #pragma once
 
 #include "geometry.h"
+#include "momentum.h"
 
 #include <cstddef>
 #include <functional>
@@ -52,10 +53,9 @@ struct ReelMetrics {
     double backAngle = 225; ///< As the dial's Back: half past seven (decision log, open).
     double backOrbit = 26; ///< PLACEHOLDER.
     double backRadius = 16; ///< PLACEHOLDER.
-    double flickTimeConstant = 760; ///< GUESS (motion studies "Reel"): momentum decays with 380 ms, doubled.
     double letterSpin = 640; ///< GUESS (motion studies "Reel"): a letter spins straight to it in 320 ms, doubled.
     double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
-    double minFlick = 3; ///< PLACEHOLDER: items per second below which a release just settles.
+    MomentumMetrics momentum; ///< A flick's momentum (momentum.h), in items: shared with the dial.
 };
 
 class ReelModel
@@ -162,17 +162,12 @@ private:
     long m_shown = 0; ///< The name last at the marker, for ticks.
     Motion m_motion = Motion::Still;
     double m_glideFrom = 0, m_glideTo = 0, m_glideTime = 0, m_glideLength = 0;
-    double m_flickStart = 0, m_flickTarget = 0, m_flickTime = 0;
+    Momentum m_momentum;
     double m_notches = 0, m_degrees = 0;
 
     Grip m_grip = Grip::None;
     std::optional<std::size_t> m_pressLetter;
     double m_lastAngle = 0;
-    struct Sample {
-        double time;
-        double position;
-    };
-    std::vector<Sample> m_samples;
 };
 
 } // namespace ticktock::controls

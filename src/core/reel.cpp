@@ -43,6 +43,7 @@ std::string folded(const std::string &s)
 ReelModel::ReelModel(std::vector<ReelItem> items, ReelMetrics metrics)
     : m_items(std::move(items))
     , m_metrics(metrics)
+    , m_momentum(metrics.momentum)
 {
     std::stable_sort(m_items.begin(), m_items.end(), [](const ReelItem &a, const ReelItem &b) {
         const std::size_t la = letterOf(a.label), lb = letterOf(b.label);
@@ -248,7 +249,7 @@ void ReelModel::press(Point p, double time)
         m_grip = Grip::Rim;
         m_motion = Motion::Drag; // a press stops a spin
         m_lastAngle = angleOf(m_center, p);
-        m_samples = {{time, m_position}};
+        m_momentum.press(time, m_position);
     }
 }
 
@@ -261,10 +262,7 @@ void ReelModel::move(Point p, double time)
     const double d = wrapDelta(a - m_lastAngle);
     m_lastAngle = a;
     setPosition(m_position - d / m_metrics.degreesPerItem);
-    m_samples.push_back({time, m_position});
-    while (m_samples.size() > 2 && time - m_samples.front().time > 100) {
-        m_samples.erase(m_samples.begin());
-    }
+    m_momentum.move(time, m_position);
 }
 
 ReelModel::Outcome ReelModel::release(Point p, double time)
@@ -288,17 +286,10 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
         break;
     }
     move(p, time);
-    double velocity = 0; // items per millisecond
-    if (m_samples.size() >= 2 && m_samples.back().time > m_samples.front().time) {
-        velocity = (m_samples.back().position - m_samples.front().position) / (m_samples.back().time - m_samples.front().time);
-    }
-    if (std::abs(velocity) * 1000 >= m_metrics.minFlick) {
-        // A flick: momentum that decays (motion studies "Reel"), aimed so it
-        // comes to rest exactly on a name.
+    // A flick: momentum that decays (motion studies "Reel"), aimed so it
+    // comes to rest exactly on a name.
+    if (m_momentum.release(m_position, 0, m_items.empty() ? 0 : double(m_items.size() - 1))) {
         m_motion = Motion::Flick;
-        m_flickStart = m_position;
-        m_flickTarget = clampPos(std::round(m_position + velocity * m_metrics.flickTimeConstant));
-        m_flickTime = 0;
         notify();
     } else {
         glideTo(std::round(m_position), m_metrics.settle);
@@ -323,10 +314,8 @@ bool ReelModel::advance(double ms)
         break;
     }
     case Motion::Flick: {
-        m_flickTime += ms;
-        double p = m_flickStart + (m_flickTarget - m_flickStart) * (1 - std::exp(-m_flickTime / m_metrics.flickTimeConstant));
-        if (std::abs(m_flickTarget - p) < 0.02) {
-            p = m_flickTarget;
+        const double p = m_momentum.advance(ms);
+        if (!m_momentum.active()) {
             m_motion = Motion::Still;
         }
         setPosition(p);

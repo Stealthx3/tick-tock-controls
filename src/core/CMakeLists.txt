@@ -8,6 +8,7 @@ add_library(tick_tock_controls_core STATIC
     geometry.cpp geometry.h
     dial.cpp dial.h
     reel.cpp reel.h
+    momentum.cpp momentum.h
     pull.cpp pull.h
     colorwheel.cpp colorwheel.h
     hubpad.cpp hubpad.h
@@ -31,6 +32,7 @@ install(FILES
     geometry.h
     dial.h
     reel.h
+    momentum.h
     pull.h
     colorwheel.h
     hubpad.h

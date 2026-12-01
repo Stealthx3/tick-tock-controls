@@ -7,6 +7,8 @@
 
 #pragma once
 
+#include <QBasicTimer>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
 #include <QString>
@@ -45,6 +47,8 @@ class DialController : public QObject
     Q_PROPERTY(double barRight READ barRight NOTIFY changed)
     Q_PROPERTY(double barY READ barY NOTIFY changed)
     Q_PROPERTY(bool dragging READ dragging NOTIFY changed)
+    /// A fling of the grip is carrying the dial on.
+    Q_PROPERTY(bool moving READ moving NOTIFY changed)
     /// The detent dial (rule 2.11): a scale round the ring, an arc to the value.
     Q_PROPERTY(bool detent READ detent CONSTANT)
     /// Detent dial: where the first stop and the arc start, degrees clockwise
@@ -71,6 +75,14 @@ public:
     {
         return *m_model;
     }
+    /// Milliseconds on the dial's clock, for its press, move and release.
+    double now() const;
+    /// Start the frame timer if the dial is spinning on after a fling.
+    void animate();
+    /// Run the fling forward by hand (tests); stops the frame timer.
+    Q_INVOKABLE void advance(double ms);
+    /// Stop a fling where it is.
+    void stop();
 
     QString valueText() const;
     QString label() const;
@@ -93,6 +105,7 @@ public:
     double barRight() const;
     double barY() const;
     bool dragging() const;
+    bool moving() const;
     QString bindingId() const;
     bool detent() const;
     double arcStart() const;
@@ -106,10 +119,16 @@ Q_SIGNALS:
     /// One per step (rule 2.9's tick): +1 up, -1 down.
     void ticked(int direction);
 
+protected:
+    void timerEvent(QTimerEvent *event) override;
+
 private:
     std::unique_ptr<ticktock::controls::MemoryBinding> m_missing; ///< Stands in for a binding no host has.
     ticktock::controls::Binding *m_binding;
     std::unique_ptr<ticktock::controls::DialModel> m_model;
     QString m_bindingId;
     QString m_title;
+    QElapsedTimer m_clock;
+    QBasicTimer m_frames;
+    qint64 m_lastFrame = 0;
 };

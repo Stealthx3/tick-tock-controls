@@ -28,6 +28,7 @@
 
 #include "binding.h"
 #include "geometry.h"
+#include "momentum.h"
 
 #include <functional>
 #include <optional>
@@ -55,6 +56,9 @@ struct DialMetrics {
     double detentSweep = 300; ///< Artbook ed. 5.13, rule 2.11: five sixths of the dial; the gap is at the bottom.
     int labelEveryStopUpTo = 12; ///< Rule 2.11: with this many stops or fewer, every stop is labeled.
     double labelSpacing = 60; ///< Rule 2.11: otherwise, round values about a sixth of a turn apart.
+    /// A spin by the grip carries on after a fling, as the reel does
+    /// (maintainer decision 2026-11-30), in steps: the reel's numbers.
+    MomentumMetrics momentum;
 };
 
 /// A label on a detent dial's ring.
@@ -159,9 +163,24 @@ public:
     int twist(double degrees); ///< A two-finger twist: the dial turns with the fingers.
     int step(int ticks); ///< Keys, D-pad: one tick each.
     int jump(int pages); ///< Page Up and Page Down.
-    void press(Point p);
-    int move(Point p);
-    Outcome release(Point p);
+    // The pointer (times in milliseconds, from any clock). A fling of the
+    // grip (the rim) carries the dial on, slowing as the reel does; it stops
+    // at the ends of the range and on whole steps (or stops). Any other
+    // input stops it.
+    void press(Point p, double time = 0);
+    int move(Point p, double time = 0);
+    Outcome release(Point p, double time = 0);
+    /// Runs the fling forward by `ms`. Returns whether it is still moving.
+    bool advance(double ms);
+    bool moving() const
+    {
+        return m_momentum.active();
+    }
+    /// Stops a fling where it is (the dial closed).
+    void stop()
+    {
+        m_momentum.stop();
+    }
     DialPart pressedPart() const
     {
         return m_pressed;
@@ -177,6 +196,8 @@ public:
 
 private:
     int applyTicks(int ticks);
+    /// Steps left from the value to the bottom and the top of the range.
+    int stepsToEnd(int direction) const;
     /// Steps from one value to another: on the step grid, or listed stops.
     int stepsBetween(double from, double to) const;
     void notify();
@@ -195,6 +216,9 @@ private:
     double m_swept = 0; ///< Rim sweep not yet turned into a tick.
     DialPart m_pressed = DialPart::None;
     double m_lastAngle = 0;
+    Momentum m_momentum;
+    int m_spun = 0; ///< Whole steps the grip has turned since the press, ends or not.
+    double m_perTick = 1; ///< Degrees per step at the last grip move.
 };
 
 } // namespace ticktock::controls
