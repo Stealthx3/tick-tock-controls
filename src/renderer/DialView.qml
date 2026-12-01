@@ -116,7 +116,7 @@ Item {
     Rectangle {
         visible: view.dial.hasMute
         Accessible.role: Accessible.Button
-        Accessible.name: view.dial.muteLabel.length > 0 ? view.dial.muteLabel : "Mute"
+        Accessible.name: view.dial.muteLabel.length > 0 ? view.dial.muteLabel : qsTr("Mute")
         Accessible.checkable: true
         Accessible.checked: view.dial.muted
         Accessible.ignored: !visible
@@ -139,9 +139,9 @@ Item {
     // dial's place when the dial opens.
     Rectangle {
         id: back
-        // A button for screen readers (decision 12). PLACEHOLDER name, English.
+        // A button for screen readers (decision 12); its name is marked for translation.
         Accessible.role: Accessible.Button
-        Accessible.name: "Back"
+        Accessible.name: qsTr("Back")
         Accessible.onPressAction: view.backRequested()
         property real progress: 0
         Component.onCompleted: orbitOut.start()

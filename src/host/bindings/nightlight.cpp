@@ -4,6 +4,7 @@
 #include "nightlight.h"
 
 #include <KConfigGroup>
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -53,10 +54,14 @@ NightLightBinding::NightLightBinding(QObject *parent)
     desc.step2 = 100.0 / (coolest - warmest); // Rule 2.16 (edition 5.13): 100 K a step
     desc.page2 = 1000.0 / (coolest - warmest); // PLACEHOLDER: 1000 K
     desc.unit2 = "%";
-    // The pad's words (plate p. 46).
-    desc.padTop = "brighter";
-    desc.padLeft = "cool";
-    desc.padRight = "warm";
+    // The pad's words (plate p. 46), marked for translation: screen readers
+    // name the pad's values by them (decision on open point 37, 2026-12-01).
+    const auto word = [](const char *w) {
+        return QCoreApplication::translate("NightLightBinding", w).toStdString();
+    };
+    desc.padTop = word("brighter");
+    desc.padLeft = word("cool");
+    desc.padRight = word("warm");
     // The plate's presets at 12, 3, 6 and 9 o'clock (rule 2.16, edition
     // 5.13); their values are PLACEHOLDERS: brightness, and warmth on the
     // 100 K grid (6500, 4900, 3200 and 1800 K).

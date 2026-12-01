@@ -286,7 +286,7 @@ The ticktockrc conventions (tick-tock-themes#24) and the maintainer's answer of 
   - `core.reel`: `motionScaleTimesTheGlidesNotTheFlick`.
 - **Lab** (Arch integration): 14 of 14, e2e included; `renderer.controlhost` 32, with no QML warnings; qmllint clean.
 
-## Screen readers see the controls (in review)
+## Screen readers see the controls (merged 2026-12-01)
 
 Decision 12 (2026-12-01), built from the engine's convention (tick-tock-pie-engine#29, `docs/accessibility.md`, "For tick-tock-controls").
 - **`ControlAccess`** (new QML type): `ControlLayer` puts one over each open control.
@@ -297,7 +297,7 @@ Decision 12 (2026-12-01), built from the engine's convention (tick-tock-pie-engi
   - Increase and decrease actions do what the keys do (`step`, `step2`).
   - A control announces itself when it opens ("name, value"), and announces each value or marker change, as the engine announces the aim. A closing control's view is ignored and stays silent.
 - **Back and Mute** are `Button`s. A screen reader's press does what a click does (Mute through the new `DialController.toggleMute()`).
-- PLACEHOLDER: the names "Back", "Hue" and "Softness" and the hub pad's value names (English, as the rest of the controls' text; open point 37).
+- The names "Back", "Hue" and "Softness", the fallbacks "Mute", "First value" and "Second value", and night light's pad words are English, marked for translation (`qsTr`, `QCoreApplication::translate`; decision on open point 37).
 - **Tests** (`renderer.controlhost`): `screenReadersSeeTheControls` reads the tree through `QAccessible`: role, name, description and value; increase; Mute and Back pressed; the reel's list with its marked item.
 - **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 33, with no QML warnings; qmllint clean.
 
@@ -336,6 +336,7 @@ Answers to former open points; the numbers are kept free.
 - **11, a control near a screen edge** (maintainer decision, 2026-12-01): controls and reels keep moving to stay whole on screen, and the move is animated (done here; the timing is a placeholder).
 - **17, closing animations** (maintainer decision, 2026-12-01): the interface is confirmed: the control stays alive while it folds, and the engine re-blooms the restored pie. The durations stay placeholders.
 - **Settings storage** (maintainer decision, 2026-12-01): hybrid. Every repository uses KConfigXT-generated classes, and all of them write groups of their own in one `~/.config/ticktockrc`. This project reads `[Animation] AllEffects` and its own `[Controls] ControlsSpeed` through a KConfigXT class in the host layer; the core stays on the standard library.
+- **37, screen reader names** (maintainer decision, 2026-12-01): keep the English names ("Back", "Hue", "Softness", the hub pad's directions) and mark them for translation. Done: `qsTr` in the views, `QCoreApplication::translate` for night light's pad words.
 - **Animation speed** (maintainer, 2026-12-01, through the integration session): the 29 Nov half-speed default holds, and standard is the half-speed look. Reel and dial momentum have no speed; the fold, the glide and a letter's spin follow it.
 - **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
 
@@ -382,7 +383,6 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value. Right and Left (and the D-pad's left and right) step the second (`step2`). A twist steps the second value too, 6° a step (guess). The pad takes no stick direction: the stick would drag the puck back to the middle as it springs back (interpretation); whether the stick should move the puck, and how, is open. The motion studies' "screen tint follows the values live" belongs to the binding.
 33. **Listed detents**: a page (Page Up and Down) is one stop (placeholder). Their spacing and labels are settled (rule 2.11, edition 5.13). Which values count as "round" over twelve stops, and that labels start from the first stop, are this project's reading of the rule.
 34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
-37. **Screen reader names**: Back is "Back" (the engine's Back slice says "Back to *level*"; the control does not know the level's name). The color wheel's values are "Hue" and "Softness". The hub pad's are named by the direction that raises them ("brighter", "warm" for night light), else "First value" and "Second value". All are English until the shell has translations. Values are a share of the range, 0 to 100, except the hue in degrees. Recommended default: keep these until translations come; a binding could name its values later (an additive binding interface change).
 
 ## Interface needs
 
