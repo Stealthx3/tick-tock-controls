@@ -301,7 +301,7 @@ Decision 12 (2026-12-01), built from the engine's convention (tick-tock-pie-engi
 - **Tests** (`renderer.controlhost`): `screenReadersSeeTheControls` reads the tree through `QAccessible`: role, name, description and value; increase; Mute and Back pressed; the reel's list with its marked item.
 - **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 33, with no QML warnings; qmllint clean.
 
-## AnimationSpeed follows the file too (in review)
+## AnimationSpeed follows the file too (merged 2026-12-01)
 
 Context pies' e2e `menu` (`motion-scale-faster`) misses about one run in three: `[Controls] ControlsSpeed=faster`, written with `kwriteconfig6 --notify` a second after `[Animation] AllEffects=slower`, never reaches the running host.
 - **Not reproduced here.** `host.animation-speed` now writes the two groups from another `KConfig` and with `kwriteconfig6 --notify`, 0, 20, 300 and 1000 ms apart. All of them pass, over 5 runs of 14 cases.
@@ -311,11 +311,15 @@ Context pies' e2e `menu` (`motion-scale-faster`) misses about one run in three: 
 - **Tests**: `followsNotifiedWritesToTwoGroups` (8 rows) and `followsAWriteWithoutNotify`.
 - If context pies still flakes with this, the cause is outside `AnimationSpeed` (for example the host reading another window's pie).
 
+## qmllint in CI (in review)
+
+The duplicate ids that #20 brought in reached main because CI did not lint (fixed in #22). The `plasma-free` job now runs qmllint on the QML module with the module's own lint arguments. tick-tock-themes is not installed there, so its `[import]` warnings are off; any other finding fails the job. In the lab: exit 0 on main, and 255 with a duplicate id put back in.
+
 ## Next
 
 - **Milestone M5 is done for this project** (2026-11-30): all seven control types exist. Context pies can use pull past the rim.
 - **Matrix format version 3 is wired** and `pullAimed` for version 4 is merged, so a trigger can pull on an open pie (tick-tock-input#11).
-- **Maintainer decisions of 2026-11-30** (Decision log): uneven detents (#10), the accent color binding (#11), the night light binding (#12), the WirePlumber init fix (#13) and the edition 5.13 layouts (#14) are merged.
+- **Maintainer decisions of 2026-11-30 and 2026-12-01** (Decision log) are all built and merged: dial momentum, controls staying on screen with the glide, the animation speed setting, screen readers and their names.
 - **With hardware:** the checks under "Needs real hardware".
 
 ## Needs real hardware
