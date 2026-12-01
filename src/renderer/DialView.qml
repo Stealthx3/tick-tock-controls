@@ -21,6 +21,10 @@ Item {
 
     required property DialController dial
     property real motionScale: 1
+    /// A screen reader pressed Back (a pointer goes through ControlHost).
+    signal backRequested
+    /// A screen reader pressed Mute.
+    signal muteRequested
 
     ThemePalette { id: themePalette }
 
@@ -111,6 +115,12 @@ Item {
     // Mute, on the rim at the bottom (plate p. 39).
     Rectangle {
         visible: view.dial.hasMute
+        Accessible.role: Accessible.Button
+        Accessible.name: view.dial.muteLabel.length > 0 ? view.dial.muteLabel : "Mute"
+        Accessible.checkable: true
+        Accessible.checked: view.dial.muted
+        Accessible.ignored: !visible
+        Accessible.onPressAction: view.muteRequested()
         x: view.dial.muteCenter.x - width / 2
         y: view.dial.muteCenter.y - height / 2
         width: view.dial.muteRadius * 2
@@ -129,6 +139,10 @@ Item {
     // dial's place when the dial opens.
     Rectangle {
         id: back
+        // A button for screen readers (decision 12). PLACEHOLDER name, English.
+        Accessible.role: Accessible.Button
+        Accessible.name: "Back"
+        Accessible.onPressAction: view.backRequested()
         property real progress: 0
         Component.onCompleted: orbitOut.start()
         NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }

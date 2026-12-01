@@ -67,6 +67,13 @@ void DialController::stop()
     }
 }
 
+void DialController::toggleMute()
+{
+    if (m_model->hasMute() && m_binding->available()) {
+        m_binding->requestToggled(!m_binding->toggled());
+    }
+}
+
 void DialController::timerEvent(QTimerEvent *event)
 {
     if (event->timerId() != m_frames.timerId()) {

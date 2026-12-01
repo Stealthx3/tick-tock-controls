@@ -83,6 +83,8 @@ public:
     Q_INVOKABLE void advance(double ms);
     /// Stop a fling where it is.
     void stop();
+    /// Flip Mute (a screen reader's press; a pointer goes through the model).
+    Q_INVOKABLE void toggleMute();
 
     QString valueText() const;
     QString label() const;
