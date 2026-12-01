@@ -172,6 +172,37 @@ private Q_SLOTS:
         QCOMPARE(s.model.marker(), std::size_t(1));
     }
 
+    void motionScaleTimesTheGlidesNotTheFlick()
+    {
+        // The animation speed setting: slower doubles a letter's spin, off
+        // makes it instant; a flick's momentum follows the finger alone.
+        Reel r;
+        r.model.setMotionScale(2);
+        r.model.jump(-1);
+        r.model.advance(r.model.metrics().letterSpin + 1);
+        QVERIFY(r.model.moving());
+        r.model.advance(r.model.metrics().letterSpin);
+        QVERIFY(!r.model.moving());
+        Reel off;
+        off.model.setMotionScale(0);
+        off.model.jump(-1);
+        QVERIFY(!off.model.moving());
+        QCOMPARE(off.model.position(), r.model.position());
+
+        Reel a, b;
+        b.model.setMotionScale(2);
+        for (Reel *x : {&a, &b}) {
+            double t = 0;
+            x->model.press(pointAt(x->centre, 100, 140), t);
+            for (int i = 1; i <= 4; ++i) {
+                x->model.move(pointAt(x->centre, 100 - 9.0 * i, 140), t += 10);
+            }
+            x->model.release(pointAt(x->centre, 64, 140), t + 5);
+            x->model.advance(300);
+        }
+        QCOMPARE(a.model.position(), b.model.position());
+    }
+
     void twistSpins()
     {
         Reel r;

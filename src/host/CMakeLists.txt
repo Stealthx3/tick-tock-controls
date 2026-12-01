@@ -7,6 +7,7 @@
 #   ScreenBrightness  PowerDevil's org.kde.ScreenBrightness over D-Bus
 #   AccentColor       Plasma's accent color (kdeglobals, plasma-apply-colorscheme)
 #   NightLight        brightness (PowerDevil) with KWin's night light, a pair
+#   AnimationSpeed    the animation speed setting in ~/.config/ticktockrc
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Qml Quick)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
 find_package(PkgConfig)
@@ -17,7 +18,10 @@ add_feature_info(WirePlumber WIREPLUMBER_FOUND "the output volume binding (libwi
 
 ecm_add_qml_module(TickTockControlsDesktopQml URI "org.ticktock.controls.desktop" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
 target_sources(TickTockControlsDesktopQml PRIVATE bindings/screenbrightness.cpp bindings/screenbrightness.h
-    bindings/accentcolor.cpp bindings/accentcolor.h bindings/nightlight.cpp bindings/nightlight.h)
+    bindings/accentcolor.cpp bindings/accentcolor.h bindings/nightlight.cpp bindings/nightlight.h
+    settings/animationspeed.cpp settings/animationspeed.h)
+# This component's settings in ~/.config/ticktockrc (KConfigXT, decision 18).
+kconfig_add_kcfg_files(TickTockControlsDesktopQml settings/controlssettings.kcfgc)
 if(WIREPLUMBER_FOUND)
     target_sources(TickTockControlsDesktopQml PRIVATE bindings/outputvolume.cpp bindings/outputvolume.h)
     target_link_libraries(TickTockControlsDesktopQml PRIVATE PkgConfig::WIREPLUMBER)
@@ -25,8 +29,8 @@ else()
     message(STATUS "tick-tock-controls: libwireplumber-0.5 not found; the output volume binding is not built")
 endif()
 set(TICKTOCK_CONTROLS_HAVE_VOLUME ${WIREPLUMBER_FOUND} PARENT_SCOPE) # the end-to-end test needs it
-target_include_directories(TickTockControlsDesktopQml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bindings) # for the generated type registration
-target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Qml Qt6::DBus KF6::ConfigCore tick_tock_controls_valuebinding)
+target_include_directories(TickTockControlsDesktopQml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bindings ${CMAKE_CURRENT_SOURCE_DIR}/settings ${CMAKE_CURRENT_BINARY_DIR}) # for the generated type registration
+target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Qml Qt6::DBus KF6::ConfigCore KF6::ConfigGui tick_tock_controls_valuebinding)
 ecm_finalize_qml_module(TickTockControlsDesktopQml DESTINATION ${KDE_INSTALL_QMLDIR})
 
 add_subdirectory(demo)

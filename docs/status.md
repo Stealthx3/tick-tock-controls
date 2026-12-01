@@ -265,7 +265,7 @@ Maintainer decision of 2026-11-30 (Decision log): a dial spun by its grip carrie
   - `renderer.controlhost`: `dialGripFlingCarriesOn`.
 - **Lab**: arch-plasma-free 7 of 7; Arch integration 13 of 13 for this project, e2e included. qmllint found duplicate ids in `ControlLayer.qml` (from the fold); fixed in #22 (merged).
 
-## A control moved to stay on screen glides there (in review)
+## A control moved to stay on screen glides there (merged 2026-12-01)
 
 Maintainer decisions of 2026-12-01 (Decision log): controls and reels keep moving to stay whole on screen, and the move is animated.
 - The engine moves a control or reel off the pie's place near a screen edge (its `layoutInPlace`).
@@ -274,6 +274,17 @@ Maintainer decisions of 2026-12-01 (Decision log): controls and reels keep movin
 - PLACEHOLDER: 400 ms (200 ms authored, doubled), ease-out; open point 11.
 - **Tests** (`renderer.controlhost`): `aControlNearAnEdgeGlidesIntoPlace`. The harness gains `summonAt`.
 - **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 32, with no QML warnings; qmllint clean.
+
+## The animation speed setting (in review)
+
+The ticktockrc conventions (tick-tock-themes#24) and the maintainer's answer of 2026-12-01: standard is the default half-speed look.
+- **`AnimationSpeed`** (new QML singleton in `org.ticktock.controls.desktop`, host layer): reads `[Controls] ControlsSpeed` in `~/.config/ticktockrc`, or `[Animation] AllEffects` when that key is absent. It reads them through a KConfigXT class (`src/host/settings/controlssettings.kcfg`) and never writes them. It follows changes live (KConfigWatcher).
+- **`motionScale`**: off 0, faster 0.5, fast 0.75, standard 1, slow 1.5, slower 2. A host sets `ControlLayer { motionScale: AnimationSpeed.motionScale }`, as the demo now does. The views are unchanged: 1 was already the half-speed look.
+- **The reel**: a letter's spin and the settling now follow `motionScale` (`ReelModel::setMotionScale`, set by `ReelView`). A flick's momentum does not, and neither does the dial's: they follow the finger.
+- **Tests**:
+  - `host.animation-speed` (new): the scales, the override and its absence, and that the file is never written;
+  - `core.reel`: `motionScaleTimesTheGlidesNotTheFlick`.
+- **Lab** (Arch integration): 14 of 14, e2e included; `renderer.controlhost` 32, with no QML warnings; qmllint clean.
 
 ## Next
 
@@ -309,7 +320,8 @@ Answers to former open points; the numbers are kept free.
 - **35, screen readers** (maintainer decision, 2026-12-01): approved as proposed, once the pie engine sets the convention for slices. Dials and detent dials report as `Accessible.Dial`, named by the label, with `valueText` as the value. The reel reports as a list with its marker item selected, the color wheel and the hub pad as two values each, and Back and Mute as buttons. Waiting on the engine (Interface needs).
 - **11, a control near a screen edge** (maintainer decision, 2026-12-01): controls and reels keep moving to stay whole on screen, and the move is animated (done here; the timing is a placeholder).
 - **17, closing animations** (maintainer decision, 2026-12-01): the interface is confirmed: the control stays alive while it folds, and the engine re-blooms the restored pie. The durations stay placeholders.
-- **Settings storage** (maintainer decision, 2026-12-01): hybrid. Every repository uses KConfigXT-generated classes, and all of them write groups of their own in one `~/.config/ticktockrc`. This project has no user settings yet. When it gets one, a KConfigXT class in the host layer writes this component's group (the core stays on the standard library).
+- **Settings storage** (maintainer decision, 2026-12-01): hybrid. Every repository uses KConfigXT-generated classes, and all of them write groups of their own in one `~/.config/ticktockrc`. This project reads `[Animation] AllEffects` and its own `[Controls] ControlsSpeed` through a KConfigXT class in the host layer; the core stays on the standard library.
+- **Animation speed** (maintainer, 2026-12-01, through the integration session): the 29 Nov half-speed default holds, and standard is the half-speed look. Reel and dial momentum have no speed; the fold, the glide and a letter's spin follow it.
 - **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
 
 ## Open points

@@ -107,6 +107,17 @@ bool ReelController::moving() const
 {
     return m_model->moving();
 }
+double ReelController::motionScale() const
+{
+    return m_model->motionScale();
+}
+void ReelController::setMotionScale(double scale)
+{
+    if (scale != m_model->motionScale()) {
+        m_model->setMotionScale(scale);
+        Q_EMIT changed();
+    }
+}
 
 QVariantList ReelController::names() const
 {

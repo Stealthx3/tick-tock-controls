@@ -158,9 +158,15 @@ void ReelModel::setPosition(double p)
     notify();
 }
 
+void ReelModel::setMotionScale(double scale)
+{
+    m_motionScale = std::isfinite(scale) ? std::max(0.0, scale) : 1.0;
+}
+
 void ReelModel::glideTo(double target, double ms)
 {
     target = clampPos(target);
+    ms *= m_motionScale; // the animation speed setting; momentum has none
     if (ms <= 0) {
         m_motion = Motion::Still;
         setPosition(target);
