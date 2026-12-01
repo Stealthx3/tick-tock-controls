@@ -46,6 +46,17 @@ Item {
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
+                onBackRequested: root.host.back()
+                onMuteRequested: dialView.modelData.toggleMute()
+                ControlAccess {
+                    control: dialView.modelData
+                    active: dialView.modelData !== root.host.closing
+                    label: dialView.modelData.title
+                    text: dialView.modelData.valueText
+                    value: dialView.modelData.fraction * 100
+                    onIncrease: root.host.step(1)
+                    onDecrease: root.host.step(-1)
+                }
                 opacity: 1 - dialFold.progress
                 transform: [
                     ControlFold {
@@ -74,6 +85,17 @@ Item {
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
+                onBackRequested: root.host.back()
+                ControlAccess {
+                    control: detentView.modelData
+                    active: detentView.modelData !== root.host.closing
+                    label: detentView.modelData.title
+                    text: detentView.modelData.valueText
+                    value: detentView.modelData.fraction * 100
+                    stepSize: 100 / Math.max(1, detentView.modelData.stopCount - 1)
+                    onIncrease: root.host.step(1)
+                    onDecrease: root.host.step(-1)
+                }
                 opacity: 1 - detentFold.progress
                 transform: [
                     ControlFold {
@@ -102,6 +124,36 @@ Item {
                 height: root.height
                 wheel: modelData
                 motionScale: root.motionScale
+                onBackRequested: root.host.back()
+                ControlAccess { // two values: hue and softness (rule 2.13)
+                    control: wheelView.modelData
+                    active: wheelView.modelData !== root.host.closing
+                    role: Accessible.Grouping
+                    label: wheelView.modelData.title
+                    ControlAccess {
+                        control: wheelView.modelData
+                        active: wheelView.modelData !== root.host.closing
+                        role: Accessible.Slider
+                        label: "Hue" // PLACEHOLDER names, English
+                        text: Math.round(wheelView.modelData.hue) + "°"
+                        value: wheelView.modelData.hue
+                        maximumValue: 360
+                        stepSize: 5
+                        onIncrease: root.host.step(1)
+                        onDecrease: root.host.step(-1)
+                    }
+                    ControlAccess {
+                        control: wheelView.modelData
+                        active: wheelView.modelData !== root.host.closing
+                        role: Accessible.Slider
+                        label: "Softness"
+                        text: Math.round(wheelView.modelData.saturation * 100) + "%"
+                        value: wheelView.modelData.saturation * 100
+                        stepSize: 10
+                        onIncrease: root.host.step2(1)
+                        onDecrease: root.host.step2(-1)
+                    }
+                }
                 opacity: 1 - wheelFold.progress
                 transform: [
                     ControlFold {
@@ -130,6 +182,34 @@ Item {
                 height: root.height
                 pad: modelData
                 motionScale: root.motionScale
+                onBackRequested: root.host.back()
+                ControlAccess { // two values (rule 2.16)
+                    control: padView.modelData
+                    active: padView.modelData !== root.host.closing
+                    role: Accessible.Grouping
+                    label: padView.modelData.title
+                    ControlAccess {
+                        control: padView.modelData
+                        active: padView.modelData !== root.host.closing
+                        role: Accessible.Slider
+                        // Named by the direction that raises it (PLACEHOLDER).
+                        label: padView.modelData.padTop.length > 0 ? padView.modelData.padTop : "First value"
+                        text: padView.modelData.valueText
+                        value: padView.modelData.fraction * 100
+                        onIncrease: root.host.step(1)
+                        onDecrease: root.host.step(-1)
+                    }
+                    ControlAccess {
+                        control: padView.modelData
+                        active: padView.modelData !== root.host.closing
+                        role: Accessible.Slider
+                        label: padView.modelData.padRight.length > 0 ? padView.modelData.padRight : "Second value"
+                        text: padView.modelData.valueText2
+                        value: padView.modelData.fraction2 * 100
+                        onIncrease: root.host.step2(1)
+                        onDecrease: root.host.step2(-1)
+                    }
+                }
                 opacity: 1 - padFold.progress
                 transform: [
                     ControlFold {
@@ -158,6 +238,14 @@ Item {
                 height: root.height
                 reel: modelData
                 motionScale: root.motionScale
+                onBackRequested: root.host.back()
+                ControlAccess { // a list; its names are the items (ReelView)
+                    control: reelView.modelData
+                    active: reelView.modelData !== root.host.closing
+                    role: Accessible.List
+                    label: reelView.modelData.title
+                    text: reelView.modelData.markerLabel
+                }
                 opacity: 1 - reelFold.progress
                 transform: [
                     ControlFold {

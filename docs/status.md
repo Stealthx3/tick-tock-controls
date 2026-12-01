@@ -275,7 +275,7 @@ Maintainer decisions of 2026-12-01 (Decision log): controls and reels keep movin
 - **Tests** (`renderer.controlhost`): `aControlNearAnEdgeGlidesIntoPlace`. The harness gains `summonAt`.
 - **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 32, with no QML warnings; qmllint clean.
 
-## The animation speed setting (in review)
+## The animation speed setting (merged 2026-12-01)
 
 The ticktockrc conventions (tick-tock-themes#24) and the maintainer's answer of 2026-12-01: standard is the default half-speed look.
 - **`AnimationSpeed`** (new QML singleton in `org.ticktock.controls.desktop`, host layer): reads `[Controls] ControlsSpeed` in `~/.config/ticktockrc`, or `[Animation] AllEffects` when that key is absent. It reads them through a KConfigXT class (`src/host/settings/controlssettings.kcfg`) and never writes them. It follows changes live (KConfigWatcher).
@@ -285,6 +285,21 @@ The ticktockrc conventions (tick-tock-themes#24) and the maintainer's answer of 
   - `host.animation-speed` (new): the scales, the override and its absence, and that the file is never written;
   - `core.reel`: `motionScaleTimesTheGlidesNotTheFlick`.
 - **Lab** (Arch integration): 14 of 14, e2e included; `renderer.controlhost` 32, with no QML warnings; qmllint clean.
+
+## Screen readers see the controls (in review)
+
+Decision 12 (2026-12-01), built from the engine's convention (tick-tock-pie-engine#29, `docs/accessibility.md`, "For tick-tock-controls").
+- **`ControlAccess`** (new QML type): `ControlLayer` puts one over each open control.
+  - **Dials and detent dials**: a `Dial` named by the slice's label, with `valueText` as its description and the value as a share of the range, 0 to 100.
+  - **The reel**: a `List` named by its title. Its names are `ListItem`s, and the one at the marker is `selected`.
+  - **The color wheel**: a group of two `Slider`s, "Hue" (0 to 360°) and "Softness" (%).
+  - **The hub pad**: a group of two `Slider`s, named by the direction that raises each (`padTop`, `padRight`).
+  - Increase and decrease actions do what the keys do (`step`, `step2`).
+  - A control announces itself when it opens ("name, value"), and announces each value or marker change, as the engine announces the aim. A closing control's view is ignored and stays silent.
+- **Back and Mute** are `Button`s. A screen reader's press does what a click does (Mute through the new `DialController.toggleMute()`).
+- PLACEHOLDER: the names "Back", "Hue" and "Softness" and the hub pad's value names (English, as the rest of the controls' text; open point 37).
+- **Tests** (`renderer.controlhost`): `screenReadersSeeTheControls` reads the tree through `QAccessible`: role, name, description and value; increase; Mute and Back pressed; the reel's list with its marked item.
+- **Lab** (Arch integration): 13 of 13, e2e included; `renderer.controlhost` 33, with no QML warnings; qmllint clean.
 
 ## Next
 
@@ -367,10 +382,11 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 31. **The hub pad's keys**: the steps are settled for night light (5% and 100 K, rule 2.16). The wheel and Up and Down step the first value. Right and Left (and the D-pad's left and right) step the second (`step2`). A twist steps the second value too, 6° a step (guess). The pad takes no stick direction: the stick would drag the puck back to the middle as it springs back (interpretation); whether the stick should move the puck, and how, is open. The motion studies' "screen tint follows the values live" belongs to the binding.
 33. **Listed detents**: a page (Page Up and Down) is one stop (placeholder). Their spacing and labels are settled (rule 2.11, edition 5.13). Which values count as "round" over twelve stops, and that labels start from the first stop, are this project's reading of the rule.
 34. **Night light's warmth**: the pad saves the temperature of the phase in effect now: NightTemperature at night or with night light always on, DayTemperature by day. With night light off, warmth above none turns it on, always on. Warmth is linear in kelvin from 6500 K to 1000 K; the save waits 600 ms after the last change and the preview stops 400 ms after it (placeholders). The plate shows no answer for any of these.
+37. **Screen reader names**: Back is "Back" (the engine's Back slice says "Back to *level*"; the control does not know the level's name). The color wheel's values are "Hue" and "Softness". The hub pad's are named by the direction that raises them ("brighter", "warm" for night light), else "First value" and "Second value". All are English until the shell has translations. Values are a share of the range, 0 to 100, except the hue in degrees. Recommended default: keep these until translations come; a binding could name its values later (an additive binding interface change).
 
 ## Interface needs
 
-- **tick-tock-pie-engine**: the accessibility convention for slices (decision 35, 2026-12-01). Each control here then follows it.
+- **tick-tock-pie-engine**: the accessibility convention for slices (decision 35, 2026-12-01) is merged (tick-tock-pie-engine#29), and the controls follow it.
 - **tick-tock-pie-engine**: re-bloom the restored pie when `controlActive` goes false (motion studies: "the pie's slices bloom back"), while `ControlLayer` folds the control into the hub. Asked by the integration session, 2026-11-30; confirmed by the maintainer, 2026-12-01.
 - **tick-tock-pie-engine**: rule 2.12 (edition 5.13) says a flip slice turns over like a card to show its new state. The engine draws flip slices, so the card turn is its part (or tick-tock-themes', for the look); nothing is needed from this project. Menu format version 2 (tick-tock-pie-engine#5) and pull past the rim (#6) are merged.
 - **tick-tock-input**: matrix format version 3 is merged (tick-tock-input#8) and wired here. Version 4 (tick-tock-input#11) reads `ControlHost.pullAimed` by name; this project provides it (merged).

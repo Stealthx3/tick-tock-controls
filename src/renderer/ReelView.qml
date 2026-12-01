@@ -17,6 +17,8 @@ Item {
 
     required property ReelController reel
     property real motionScale: 1
+    /// A screen reader pressed Back (a pointer goes through ControlHost).
+    signal backRequested
 
     ThemePalette { id: themePalette }
 
@@ -72,6 +74,11 @@ Item {
             opacity: modelData.enabled ? 1 : 0.35
             font.bold: modelData.atMarker
             color: modelData.atMarker ? themePalette.highlightedText : themePalette.buttonText
+            // A list item for screen readers, the marked one selected (decision 12).
+            Accessible.role: Accessible.ListItem
+            Accessible.name: modelData.label
+            Accessible.selectable: true
+            Accessible.selected: modelData.atMarker
         }
     }
 
@@ -123,6 +130,10 @@ Item {
 
     // Back, orbiting just outside the rim (rule 2.15).
     Rectangle {
+        // A button for screen readers (decision 12). PLACEHOLDER name, English.
+        Accessible.role: Accessible.Button
+        Accessible.name: "Back"
+        Accessible.onPressAction: view.backRequested()
         x: view.reel.backCenter.x - width / 2
         y: view.reel.backCenter.y - height / 2
         width: view.reel.backRadius * 2

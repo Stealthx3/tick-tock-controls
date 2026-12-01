@@ -7,6 +7,7 @@
 // menus open as the A to Z reel in place of the engine's list. The calls are
 // the ones PieInputArea makes (tick-tock-input), by name.
 
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QFile>
 #include <QPointer>
@@ -236,6 +237,99 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!closing->property("moving").toBool());
         QCOMPARE(volume->property("value").toDouble(), 0.58);
+    }
+
+    void screenReadersSeeTheControls()
+    {
+        // Decision 12 (2026-12-01), the engine's convention
+        // (tick-tock-pie-engine docs/accessibility.md, "For tick-tock-controls").
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        const auto accessible = [&](const char *type) {
+            QList<QQuickItem *> out;
+            std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+                for (QQuickItem *i : item->childItems()) {
+                    if (QString::fromLatin1(i->metaObject()->className()).startsWith(QLatin1String(type))) {
+                        out << i;
+                    }
+                    walk(i);
+                }
+            };
+            walk(qobject_cast<QQuickItem *>(layer));
+            return out;
+        };
+        click(sliceCentre(pie, 0));
+        QList<QQuickItem *> dialAccess = accessible("ControlAccess");
+        QCOMPARE(dialAccess.size(), 1);
+        QQuickItem *a = dialAccess.first();
+        QAccessibleInterface *iface = QAccessible::queryAccessibleInterface(a);
+        QVERIFY(iface);
+        QCOMPARE(iface->role(), QAccessible::Dial);
+        QCOMPARE(iface->text(QAccessible::Name), QStringLiteral("Volume")); // the slice's label
+        QCOMPARE(iface->text(QAccessible::Description), QStringLiteral("50%"));
+        QVERIFY(iface->valueInterface());
+        QCOMPARE(iface->valueInterface()->currentValue().toDouble(), 50.0);
+        QMetaObject::invokeMethod(a, "increase"); // a screen reader's increase action
+        QCOMPARE(volume->property("value").toDouble(), 0.52);
+        QCOMPARE(iface->text(QAccessible::Description), QStringLiteral("52%"));
+        // Mute and Back are buttons; pressing them does what a click does.
+        QList<QQuickItem *> buttons;
+        std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+            for (QQuickItem *i : item->childItems()) {
+                QAccessibleInterface *b = QAccessible::queryAccessibleInterface(i);
+                if (b && b->role() == QAccessible::Button) {
+                    buttons << i;
+                }
+                walk(i);
+            }
+        };
+        walk(qobject_cast<QQuickItem *>(layer));
+        QStringList names;
+        for (QQuickItem *b : buttons) {
+            names << QAccessible::queryAccessibleInterface(b)->text(QAccessible::Name);
+        }
+        QVERIFY2(names.contains(QStringLiteral("Back")) && names.size() == 2, qPrintable(names.join(QLatin1Char(','))));
+        for (QQuickItem *b : buttons) {
+            QAccessibleInterface *bi = QAccessible::queryAccessibleInterface(b);
+            if (bi->text(QAccessible::Name) != QLatin1String("Back")) {
+                QVERIFY(bi->actionInterface());
+                bi->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+                QVERIFY(volume->property("toggled").toBool()); // Mute
+            }
+        }
+        for (QQuickItem *b : buttons) {
+            QAccessibleInterface *bi = QAccessible::queryAccessibleInterface(b);
+            if (bi->text(QAccessible::Name) == QLatin1String("Back")) {
+                bi->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+                break;
+            }
+        }
+        QVERIFY(!dial());
+        // The reel is a list of its names, the marked one selected.
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        QAccessibleInterface *list = nullptr;
+        for (QQuickItem *i : accessible("ControlAccess")) {
+            QAccessibleInterface *x = QAccessible::queryAccessibleInterface(i);
+            if (x->role() == QAccessible::List) {
+                list = x;
+            }
+        }
+        QVERIFY(list);
+        QCOMPARE(list->text(QAccessible::Name), reel()->property("title").toString());
+        QCOMPARE(list->text(QAccessible::Description), QStringLiteral("ana"));
+        int selected = 0;
+        std::function<void(QQuickItem *)> items = [&](QQuickItem *item) {
+            for (QQuickItem *i : item->childItems()) {
+                QAccessibleInterface *x = QAccessible::queryAccessibleInterface(i);
+                if (x && x->role() == QAccessible::ListItem && x->state().selected) {
+                    ++selected;
+                    QCOMPARE(x->text(QAccessible::Name), QStringLiteral("ana"));
+                }
+                items(i);
+            }
+        };
+        items(qobject_cast<QQuickItem *>(layer));
+        QCOMPARE(selected, 1);
     }
 
     void dialMuteBackAndEnter()

@@ -22,6 +22,8 @@ Item {
 
     required property HubPadController pad
     property real motionScale: 1
+    /// A screen reader pressed Back (a pointer goes through ControlHost).
+    signal backRequested
 
     readonly property real cx: pad.center.x
     readonly property real cy: pad.center.y
@@ -145,6 +147,10 @@ Item {
     // Back, orbiting just outside the rim (rule 2.7).
     Rectangle {
         id: back
+        // A button for screen readers (decision 12). PLACEHOLDER name, English.
+        Accessible.role: Accessible.Button
+        Accessible.name: "Back"
+        Accessible.onPressAction: view.backRequested()
         property real progress: 0
         Component.onCompleted: orbitOut.start()
         NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }
