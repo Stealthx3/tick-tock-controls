@@ -18,6 +18,15 @@ Item {
     /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
     property real motionScale: 1
 
+    /// The model for one control type's view: the open control, else the
+    /// one of that type folding away, else nothing.
+    function shown(open: var, type: string): var {
+        if (open) {
+            return [open];
+        }
+        return root.host.closing && root.host.closingType === type ? [root.host.closing] : [];
+    }
+
     // The controls work in the intents' coordinates; draw them on the pie's screen.
     Item {
         x: -root.host.origin.x
@@ -25,56 +34,107 @@ Item {
         width: root.width
         height: root.height
 
-        // A model of the one open control: its view goes with it, and is never
-        // left looking at a control that has closed.
+        // A model of the one open control: its view goes with it. A control
+        // that has just closed stays as host.closing while its view folds
+        // into the hub (ControlFold), then goes too.
         Repeater {
-            model: root.host.dial && !root.host.dial.detent ? [root.host.dial] : []
+            model: root.shown(root.host.dial && !root.host.dial.detent ? root.host.dial : null, "dial")
             delegate: DialView {
+                id: v
                 required property var modelData
                 width: root.width
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
+                opacity: 1 - fold.progress
+                transform: ControlFold {
+                    id: fold
+                    control: v.modelData
+                    folding: v.modelData === root.host.closing
+                    authoredMs: 180
+                    motionScale: root.motionScale
+                    onDone: root.host.folded()
+                }
             }
         }
         Repeater {
-            model: root.host.dial && root.host.dial.detent ? [root.host.dial] : []
+            model: root.shown(root.host.dial && root.host.dial.detent ? root.host.dial : null, "detent-dial")
             delegate: DetentDialView {
+                id: v
                 required property var modelData
                 width: root.width
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
+                opacity: 1 - fold.progress
+                transform: ControlFold {
+                    id: fold
+                    control: v.modelData
+                    folding: v.modelData === root.host.closing
+                    authoredMs: 180
+                    motionScale: root.motionScale
+                    onDone: root.host.folded()
+                }
             }
         }
         Repeater {
-            model: root.host.colorWheel ? [root.host.colorWheel] : []
+            model: root.shown(root.host.colorWheel, "color-wheel")
             delegate: ColorWheelView {
+                id: v
                 required property var modelData
                 width: root.width
                 height: root.height
                 wheel: modelData
                 motionScale: root.motionScale
+                opacity: 1 - fold.progress
+                transform: ControlFold {
+                    id: fold
+                    control: v.modelData
+                    folding: v.modelData === root.host.closing
+                    authoredMs: 180
+                    motionScale: root.motionScale
+                    onDone: root.host.folded()
+                }
             }
         }
         Repeater {
-            model: root.host.hubPad ? [root.host.hubPad] : []
+            model: root.shown(root.host.hubPad, "hub-pad")
             delegate: HubPadView {
+                id: v
                 required property var modelData
                 width: root.width
                 height: root.height
                 pad: modelData
                 motionScale: root.motionScale
+                opacity: 1 - fold.progress
+                transform: ControlFold {
+                    id: fold
+                    control: v.modelData
+                    folding: v.modelData === root.host.closing
+                    authoredMs: 180
+                    motionScale: root.motionScale
+                    onDone: root.host.folded()
+                }
             }
         }
         Repeater {
-            model: root.host.reel ? [root.host.reel] : []
+            model: root.shown(root.host.reel, "reel")
             delegate: ReelView {
+                id: v
                 required property var modelData
                 width: root.width
                 height: root.height
                 reel: modelData
                 motionScale: root.motionScale
+                opacity: 1 - fold.progress
+                transform: ControlFold {
+                    id: fold
+                    control: v.modelData
+                    folding: v.modelData === root.host.closing
+                    authoredMs: 220
+                    motionScale: root.motionScale
+                    onDone: root.host.folded()
+                }
             }
         }
         // A slice pulled past the rim (rule 2.14): over the pie, which stays.
