@@ -32,5 +32,8 @@ set(TICKTOCK_CONTROLS_HAVE_VOLUME ${WIREPLUMBER_FOUND} PARENT_SCOPE) # the end-t
 target_include_directories(TickTockControlsDesktopQml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bindings ${CMAKE_CURRENT_SOURCE_DIR}/settings ${CMAKE_CURRENT_BINARY_DIR}) # for the generated type registration
 target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Qml Qt6::DBus KF6::ConfigCore KF6::ConfigGui tick_tock_controls_valuebinding)
 ecm_finalize_qml_module(TickTockControlsDesktopQml DESTINATION ${KDE_INSTALL_QMLDIR})
+# The [Controls] schema, for the Tick-Tock modules in System Settings, which
+# write it (tick-tock-themes docs/settings-conventions.md).
+install(FILES settings/controlssettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
 
 add_subdirectory(demo)
