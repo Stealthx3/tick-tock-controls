@@ -311,9 +311,13 @@ Context pies' e2e `menu` (`motion-scale-faster`) misses about one run in three: 
 - **Tests**: `followsNotifiedWritesToTwoGroups` (8 rows) and `followsAWriteWithoutNotify`.
 - If context pies still flakes with this, the cause is outside `AnimationSpeed` (for example the host reading another window's pie).
 
-## qmllint in CI (in review)
+## qmllint in CI (merged 2026-12-01)
 
 The duplicate ids that #20 brought in reached main because CI did not lint (fixed in #22). The `plasma-free` job now runs qmllint on the QML module with the module's own lint arguments. tick-tock-themes is not installed there, so its `[import]` warnings are off; any other finding fails the job. In the lab: exit 0 on main, and 255 with a duplicate id put back in.
+
+## The [Controls] schema is installed (in review)
+
+`controlssettings.kcfg` installs to `${KDE_INSTALL_KCFGDIR}` (`share/config.kcfg`). The Tick-Tock modules in System Settings read the `[Controls]` schema (`ControlsSpeed`) from it at run time and write through it (tick-tock-themes `docs/settings-conventions.md`; plan task 6.3). The lab (arch-plasma) shows the file installed.
 
 ## Next
 
