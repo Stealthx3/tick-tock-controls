@@ -358,7 +358,10 @@ private Q_SLOTS:
         // Wi-Fi's menu says off, its binding says on: the slice shows the binding.
         QVariantMap wifiSlice = newest(pie).value(QStringLiteral("slices")).toList().at(2).toMap();
         QVERIFY(wifiSlice.value(QStringLiteral("checked")).toBool());
-        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("1 on"));
+        // This pie mixes switches with other slices, so it counts nothing; an
+        // aimed switch says how to flip it (the engine's hub, plate ctl-toggles).
+        call("pointerMoved", sliceCentre(pie, 2));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Click to flip"));
         // A click flips Mute, the bound switch follows, the pie stays open.
         click(sliceCentre(pie, 1));
         QVERIFY(volume->property("toggled").toBool());
@@ -368,10 +371,10 @@ private Q_SLOTS:
         QVERIFY(!newest(pie).value(QStringLiteral("slices")).toList().at(1).toMap().value(QStringLiteral("checked")).toBool());
         click(sliceCentre(pie, 2));
         QVERIFY(!wifi->property("toggled").toBool());
-        // While a slice is aimed the hub names it (rule 1.3); back on the hub it counts.
+        // Back on the hub the hint goes.
         const QVariantMap lv = newest(pie);
         call("pointerMoved", QPointF(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble()));
-        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("0 on"));
+        QCOMPARE(pie->property("hubDescription").toString(), QString());
     }
 
     void longMenuIsAReel()
