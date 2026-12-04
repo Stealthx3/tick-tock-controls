@@ -82,7 +82,7 @@ Item {
                 x: view.cx + slice.labelR * Math.sin(slice.mid * Math.PI / 180) - width / 2
                 y: view.cy - slice.labelR * Math.cos(slice.mid * Math.PI / 180) - height / 2
                 text: slice.modelData.label
-                color: themePalette.buttonText
+                color: slice.modelData.current ? themePalette.highlight : themePalette.buttonText
                 font.bold: slice.modelData.current
             }
             SequentialAnimation {
@@ -114,10 +114,44 @@ Item {
         border.width: 2
         opacity: view.pad.available ? 1 : 0.35
 
-        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: themePalette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: themePalette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: themePalette.placeholderText; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: themePalette.placeholderText; font.pixelSize: 11 }
+        // Physical colors, from the plate: cool to warm, bright to dark.
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: width / 2
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#9cc3ff" }
+                GradientStop { position: 1.0; color: "#ffb46b" }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 2
+            radius: width / 2
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#00000000" }
+                GradientStop { position: 1.0; color: "#bf000000" }
+            }
+        }
+        Shape { // the two axes
+            anchors.fill: parent
+            ShapePath {
+                strokeColor: "#59ffffff"
+                strokeWidth: 1
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [3, 5]
+                startX: 0; startY: padRect.height / 2
+                PathLine { x: padRect.width; y: padRect.height / 2 }
+                PathMove { x: padRect.width / 2; y: 0 }
+                PathLine { x: padRect.width / 2; y: padRect.height }
+            }
+        }
+
+        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: "#ffffff"; font.pixelSize: 11 }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: "#ffffff"; font.pixelSize: 11 }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: "#ffffff"; font.pixelSize: 11 }
+        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: "#ffffff"; font.pixelSize: 11 }
         Text { // only when there is no value to show (the plate has no readout)
             anchors.centerIn: parent
             visible: !view.pad.available
@@ -140,9 +174,9 @@ Item {
         width: view.pad.dragging ? 22 : 18
         height: width
         radius: width / 2
-        color: themePalette.highlight
-        border.color: themePalette.window
-        border.width: 2
+        color: "#ffffff" // from the plate
+        border.color: themePalette.base
+        border.width: 3
     }
 
     // Back, orbiting just outside the rim (rule 2.7).

@@ -77,6 +77,18 @@ Item {
         }
     }
 
+    // The dark outer rim around the hues (plate "Pick a color").
+    Rectangle {
+        x: view.cx - width / 2
+        y: view.cy - height / 2
+        width: view.r * 2 + 2 * border.width
+        height: width
+        radius: width / 2
+        color: "transparent"
+        border.color: themePalette.base
+        border.width: Math.max(4, view.r * 0.06)
+    }
+
     // The knob on the chosen color.
     Rectangle {
         id: knob
@@ -88,8 +100,8 @@ Item {
         height: width
         radius: width / 2
         color: view.wheel.color
-        border.color: themePalette.window
-        border.width: 3
+        border.color: "#ffffff" // from the plate
+        border.width: 4
         visible: view.wheel.available
         Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
     }

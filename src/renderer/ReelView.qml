@@ -97,12 +97,14 @@ Item {
         model: view.reel.letters
         delegate: Text {
             required property var modelData
+            readonly property bool current: modelData.letter === String(view.reel?.markerLabel ?? "").charAt(0).toUpperCase()
             x: modelData.x - width / 2
             y: modelData.y - height / 2
             text: modelData.letter
             opacity: modelData.present ? 1 : 0.3
             font.pixelSize: 11
-            color: themePalette.buttonText
+            font.bold: current
+            color: current ? themePalette.highlight : themePalette.buttonText
         }
     }
 

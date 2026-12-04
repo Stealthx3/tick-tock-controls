@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Artbook walk: the controls (plan task 7.5, 2026-12-04)
 
-Method: each control rendered offscreen on the Dell (Ember, `motionScale` 0) beside its plate (`ctl-*`, `dial-desk`, artbook 5.13). The views are placeholder looks; colors and surfaces belong to tick-tock-themes.
+Method: each control rendered offscreen on the Dell (Ember, `motionScale` 0) beside its plate (`ctl-*`, `dial-desk`, artbook 5.13). The control drawing is ours, to the plates' geometry; colors come from tick-tock-themes (physical colors, such as hues and the pad's warmth, are the plates'). The pull uses the theme's `danger` role once it exists.
 
 Glyphs come from tick-tock-themes (`tt-ret`, `tt-mute`, `tt-volume`, `tt-timer`, themes pull request 60). Without them, Back and Mute show a text mark and the hub shows no glyph.
 
@@ -13,14 +13,14 @@ Glyphs come from tick-tock-themes (`tt-ret`, `tt-mute`, `tt-volume`, `tt-timer`,
 
 | Plate | Result | Fixed here | Differs still |
 | --- | --- | --- | --- |
-| dial-desk | differs (look) | Back return arrow, Mute and speaker glyphs | no knurled knob body or turning trail (ticks sit at the rim only); amber hub edge |
+| dial-desk | matches (shape) | knurled knob body with a trail while turning, rim, glyphs, Back with its orbit | – |
 | ctl-seek | not release 1 | – | seek and chapters come with the video pie; the caption's bumper jump was removed by the motion brief |
 | ctl-detent | differs: needs a decision | timer glyph, Back | plate: 60 min round a full circle, thick arc, labels on the arc, "clicks each minute". Code: rule 2.11's five sixths with a gap, thin arc at the rim |
 | ctl-toggles | engine and themes | – | flip slices are the pie's own slices: on/off pill, amber tint, "3 on / tap to flip" in the hub |
-| ctl-color | differs (look) | Back | no dark outer rim or separate hue band; knob has a dark ring (plate white); no inner softness mark; hub also names the target |
-| ctl-pull | differs (engine, look) | "pull to here" at the notch | not red, no dashed outline or pointer line; hub says the slice's name, not the file and "release early to cancel" |
-| ctl-reel | differs (small) | names upright, marker wedge inside the rim | no contacts glyph or "spin to scroll" (the hub names the marked item, rule 1.3); current letter not amber; no dotted arc or marker button; plate shows names both sides of the marker |
-| ctl-pad | differs (look) | text removed from under the puck, Back | no cool-to-warm and bright-to-dark fill, axis lines or dotted trail; chosen preset's text not amber |
+| ctl-color | differs (small) | dark outer rim, white knob ring, Back | one continuous hue-to-white disc (no separate band: the knob's softness mapping spans it); no inner softness mark; hub also names the target |
+| ctl-pull | differs (engine, small) | danger red, dashed outline, "pull to here" | no pointer line; hub says the slice's name, not the file and "release early to cancel" |
+| ctl-reel | differs (small) | names upright, marker wedge, current letter in the accent | no contacts glyph or "spin to scroll" (the hub names the marked item, rule 1.3); no dotted arc or marker button |
+| ctl-pad | matches | cool-to-warm and bright-to-dark fill, axis lines, amber preset text, white puck | no dotted drag trail |
 
 Not judged: the pie under a pull rendered with the engine's plain look, not the themed one.
 
