@@ -77,6 +77,18 @@ Item {
         }
     }
 
+    // The dark outer rim around the hues (plate "Pick a color").
+    Rectangle {
+        x: view.cx - width / 2
+        y: view.cy - height / 2
+        width: view.r * 2 + 2 * border.width
+        height: width
+        radius: width / 2
+        color: "transparent"
+        border.color: themePalette.base
+        border.width: Math.max(4, view.r * 0.06)
+    }
+
     // The knob on the chosen color.
     Rectangle {
         id: knob
@@ -88,8 +100,8 @@ Item {
         height: width
         radius: width / 2
         color: view.wheel.color
-        border.color: themePalette.window
-        border.width: 3
+        border.color: "#ffffff" // from the plate
+        border.width: 4
         visible: view.wheel.available
         Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
     }
@@ -129,22 +141,11 @@ Item {
     }
 
     // Back, orbiting just outside the rim (rule 2.7).
-    Rectangle {
-        id: back
-        // A button for screen readers (decision 12); its name is marked for translation.
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Back")
-        Accessible.onPressAction: view.backRequested()
-        property real progress: 0
-        Component.onCompleted: orbitOut.start()
-        NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }
-        x: view.cx + (view.wheel.backCenter.x - view.cx) * progress - width / 2
-        y: view.cy + (view.wheel.backCenter.y - view.cy) * progress - height / 2
-        width: view.wheel.backRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
+    ControlBack {
+        from: view.wheel.center
+        to: view.wheel.backCenter
+        radiusOfButton: view.wheel.backRadius
+        motionScale: view.motionScale
+        onPressed: view.backRequested()
     }
 }

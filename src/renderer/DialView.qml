@@ -28,34 +28,57 @@ Item {
 
     ThemePalette { id: themePalette }
 
-    // The disc and its tick marks, turning with the value.
-    Item {
-        id: disc
+    // The fixed rim, and inside it the knurled knob body, which turns as a
+    // whole with the value (plate "turn the volume"; rule 2.9).
+    Rectangle {
         x: view.dial.center.x - width / 2
         y: view.dial.center.y - height / 2
         width: view.dial.radius * 2
         height: width
+        radius: width / 2
+        color: themePalette.base
+        border.color: themePalette.light
+        border.width: 1.5
+    }
+    Rectangle {
+        id: disc
+        x: view.dial.center.x - width / 2
+        y: view.dial.center.y - height / 2
+        width: view.dial.radius * 1.68
+        height: width
+        radius: width / 2
+        color: themePalette.button
+        border.color: themePalette.light
+        border.width: 2
         rotation: view.dial.rotation
-        Behavior on rotation { NumberAnimation { duration: 120 * view.motionScale; easing.type: Easing.OutCubic } }
+        Behavior on rotation { NumberAnimation { id: turning; duration: 120 * view.motionScale; easing.type: Easing.OutCubic } }
 
-        Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: themePalette.button
-            border.color: themePalette.mid
-            border.width: 1
-        }
+        readonly property real inner: view.dial.hubRadius + view.dial.radius * 0.04
+        readonly property real outer: width / 2 * 0.98
+
+        // The trail: fainter copies of the knurl just behind, while turning.
         Repeater {
-            model: 60 // a mark every 6°: one per step (GUESS)
-            delegate: Rectangle {
-                id: mark
-                required property int index
-                width: index % 5 === 0 ? 3 : 1.5
-                height: index % 5 === 0 ? 14 : 8
-                color: themePalette.mid
-                x: disc.width / 2 - width / 2
-                y: 4
-                transform: Rotation { origin.x: mark.width / 2; origin.y: disc.height / 2 - 4; angle: mark.index * 6 }
+            model: [{ lag: 5, alpha: 0.12 }, { lag: 2.5, alpha: 0.2 }, { lag: 0, alpha: 1 }]
+            delegate: Item {
+                id: layer
+                required property var modelData
+                anchors.fill: parent
+                rotation: -modelData.lag
+                visible: modelData.lag === 0 || turning.running
+                Repeater {
+                    model: 60 // a ridge every 6°: one per step (GUESS)
+                    delegate: Rectangle {
+                        id: ridge
+                        required property int index
+                        width: 1.5
+                        height: disc.outer - disc.inner
+                        color: layer.modelData.lag === 0 ? themePalette.mid : themePalette.highlight
+                        opacity: layer.modelData.alpha
+                        x: disc.width / 2 - width / 2
+                        y: disc.height / 2 - disc.outer
+                        transform: Rotation { origin.x: ridge.width / 2; origin.y: disc.outer; angle: ridge.index * 6 }
+                    }
+                }
             }
         }
     }
@@ -73,8 +96,15 @@ Item {
         border.width: 2
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: parent.height * 0.18
+            y: parent.height * 0.1
             width: parent.width * 0.9
+            ControlGlyph { // what the value is (plates pp. 38 to 40)
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: view.dial.hubRadius * 0.3
+                visible: view.dial.bindingId === "output-volume"
+                name: "tt-volume"
+                color: themePalette.windowText
+            }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -128,31 +158,21 @@ Item {
         radius: width / 2
         color: view.dial.muted ? themePalette.highlight : themePalette.window
         border.color: themePalette.mid
-        Text {
+        ControlGlyph {
             anchors.centerIn: parent
-            text: view.dial.muted ? "🔇" : "🔈"
-            font.pixelSize: parent.width * 0.5
+            size: parent.width * 0.55
+            name: "tt-mute"
+            fallback: "×"
+            color: view.dial.muted ? themePalette.highlightedText : themePalette.windowText
         }
     }
 
-    // Back, orbiting just outside the rim (rule 2.7): it orbits out from the
-    // dial's place when the dial opens.
-    Rectangle {
-        id: back
-        // A button for screen readers (decision 12); its name is marked for translation.
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Back")
-        Accessible.onPressAction: view.backRequested()
-        property real progress: 0
-        Component.onCompleted: orbitOut.start()
-        NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }
-        x: view.dial.center.x + (view.dial.backCenter.x - view.dial.center.x) * progress - width / 2
-        y: view.dial.center.y + (view.dial.backCenter.y - view.dial.center.y) * progress - height / 2
-        width: view.dial.backRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
+    // Back, orbiting just outside the rim (rule 2.7).
+    ControlBack {
+        from: view.dial.center
+        to: view.dial.backCenter
+        radiusOfButton: view.dial.backRadius
+        motionScale: view.motionScale
+        onPressed: view.backRequested()
     }
 }

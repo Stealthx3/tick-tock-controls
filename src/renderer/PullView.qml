@@ -41,15 +41,20 @@ Item {
     function py(angle, r) { return cy - r * Math.cos(angle * Math.PI / 180) }
 
     ThemePalette { id: themePalette }
+    // The theme's danger role; the plate's red until the theme has one.
+    readonly property var roles: themePalette
+    readonly property color danger: view.roles["danger"] ?? "#ff5a5a"
 
     // The stretched slice: from its inner edge out to where it is pulled.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            fillColor: Qt.rgba(themePalette.highlight.r, themePalette.highlight.g, themePalette.highlight.b, 0.35 + 0.5 * view.pull.progress)
-            strokeColor: themePalette.highlight
-            strokeWidth: 1
+            fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, 0.35 + 0.5 * view.pull.progress)
+            strokeColor: view.danger
+            strokeWidth: 2
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [3, 2.5]
             PathAngleArc {
                 centerX: view.cx; centerY: view.cy
                 radiusX: view.outer; radiusY: view.outer
@@ -75,7 +80,7 @@ Item {
         property real flash: 0
         ShapePath {
             fillColor: "transparent"
-            strokeColor: view.pull.locked ? themePalette.highlight : themePalette.text
+            strokeColor: view.danger
             strokeWidth: 3 + 4 * notch.flash
             capStyle: ShapePath.RoundCap
             PathAngleArc {
@@ -94,11 +99,11 @@ Item {
     }
 
     Text {
-        x: view.px(view.pull.angle, view.outer + 18) - width / 2
-        y: view.py(view.pull.angle, view.outer + 18) - height / 2
-        text: view.pull.label
-        color: themePalette.text
-        font.bold: view.pull.locked
+        x: view.px(view.pull.angle, view.pull.grab + view.pull.notch + 18) - width / 2
+        y: view.py(view.pull.angle, view.pull.grab + view.pull.notch + 18) - height / 2
+        text: qsTr("pull to here") // by the notch (plate "Delete by pulling past the rim")
+        color: view.danger
+        font.bold: true
         opacity: view.pull.held ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 360 * view.motionScale } }
     }

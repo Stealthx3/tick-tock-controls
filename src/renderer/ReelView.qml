@@ -10,6 +10,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import org.ticktock.themes
 
 Item {
@@ -31,7 +32,7 @@ Item {
     }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
-    readonly property real nameRadius: reel.radius - 24
+    readonly property real nameRadius: reel.radius * 0.785
 
     Rectangle { // the disc
         x: view.reel.center.x - width / 2
@@ -43,17 +44,27 @@ Item {
         border.color: themePalette.mid
     }
 
-    // The marker band at its fixed place.
-    Rectangle {
-        readonly property real a: view.rad(view.reel.markerAngle)
-        width: 120 * Math.max(0.5, view.reel.radius / 150)
-        height: 26
-        radius: 13
-        x: view.reel.center.x + view.nameRadius * Math.cos(a) - width / 2
-        y: view.reel.center.y + view.nameRadius * Math.sin(a) - height / 2
-        rotation: view.reel.markerAngle - 90
-        color: themePalette.highlight
-        opacity: 0.85
+    // The marker wedge at its fixed place, inside the rim.
+    Shape {
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: themePalette.highlight
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: view.reel.center.x; centerY: view.reel.center.y
+                radiusX: view.reel.radius * 0.97; radiusY: radiusX
+                startAngle: view.reel.markerAngle - 90 - 7
+                sweepAngle: 14
+            }
+            PathAngleArc {
+                moveToStart: false
+                centerX: view.reel.center.x; centerY: view.reel.center.y
+                radiusX: view.reel.radius * 0.6; radiusY: radiusX
+                startAngle: view.reel.markerAngle - 90 + 7
+                sweepAngle: -14
+            }
+        }
     }
 
     // The names along the rim.
@@ -66,9 +77,8 @@ Item {
             readonly property real a: view.rad(modelData.angle)
             x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
             y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
-            width: 110
+            width: (view.reel?.radius ?? 0) * 0.34 // upright (plate "Spin through contacts")
             horizontalAlignment: Text.AlignHCenter
-            rotation: modelData.angle - 90
             elide: Text.ElideRight
             text: modelData.label
             opacity: modelData.enabled ? 1 : 0.35
@@ -87,12 +97,14 @@ Item {
         model: view.reel.letters
         delegate: Text {
             required property var modelData
+            readonly property bool current: modelData.letter === String(view.reel?.markerLabel ?? "").charAt(0).toUpperCase()
             x: modelData.x - width / 2
             y: modelData.y - height / 2
             text: modelData.letter
             opacity: modelData.present ? 1 : 0.3
             font.pixelSize: 11
-            color: themePalette.buttonText
+            font.bold: current
+            color: current ? themePalette.highlight : themePalette.buttonText
         }
     }
 
@@ -128,19 +140,12 @@ Item {
         }
     }
 
-    // Back, orbiting just outside the rim (rule 2.15).
-    Rectangle {
-        // A button for screen readers (decision 12); its name is marked for translation.
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Back")
-        Accessible.onPressAction: view.backRequested()
-        x: view.reel.backCenter.x - width / 2
-        y: view.reel.backCenter.y - height / 2
-        width: view.reel.backRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
+    // Back, orbiting just outside the rim (rule 2.7).
+    ControlBack {
+        from: view.reel.center
+        to: view.reel.backCenter
+        radiusOfButton: view.reel.backRadius
+        motionScale: view.motionScale
+        onPressed: view.backRequested()
     }
 }
