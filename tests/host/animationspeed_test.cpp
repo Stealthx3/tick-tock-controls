@@ -88,14 +88,15 @@ private Q_SLOTS:
 
     void followsNotifiedWritesToTwoGroups()
     {
-        // As another process sets them (kwriteconfig6 --notify): AllEffects,
+        // As another process sets them (kwriteconfig6, then its signal): AllEffects,
         // then the controls' own key, in quick succession (context pies' e2e
         // "motion-scale-faster" saw the second one missed).
         QFETCH(int, gap);
         QFETCH(bool, tool);
         const QString kwriteconfig = QStandardPaths::findExecutable(QStringLiteral("kwriteconfig6"));
-        if (tool && kwriteconfig.isEmpty()) {
-            QSKIP("kwriteconfig6 is not installed");
+        const QString gdbus = QStandardPaths::findExecutable(QStringLiteral("gdbus"));
+        if (tool && (kwriteconfig.isEmpty() || gdbus.isEmpty())) {
+            QSKIP("kwriteconfig6 or gdbus is not installed");
         }
         const auto notify = [&](const char *group, const char *key, const QString &value) {
             if (tool) {
@@ -106,8 +107,18 @@ private Q_SLOTS:
                                             QString::fromLatin1(group),
                                             QStringLiteral("--key"),
                                             QString::fromLatin1(key),
-                                            QStringLiteral("--notify"),
                                             value}),
+                         0);
+                // Not `kwriteconfig6 --notify`: it can exit before its signal
+                // leaves (about 12 in 100 lost; tick-tock-timepiece, PR 76).
+                QCOMPARE(QProcess::execute(gdbus,
+                                           {QStringLiteral("emit"),
+                                            QStringLiteral("--session"),
+                                            QStringLiteral("--object-path"),
+                                            QStringLiteral("/ticktockrc"),
+                                            QStringLiteral("--signal"),
+                                            QStringLiteral("org.kde.kconfig.notify.ConfigChanged"),
+                                            QStringLiteral("{'%1': [b'%2']}").arg(QLatin1String(group), QLatin1String(key))}),
                          0);
                 return;
             }
