@@ -96,7 +96,7 @@ Item {
     Text {
         x: view.px(view.pull.angle, view.outer + 18) - width / 2
         y: view.py(view.pull.angle, view.outer + 18) - height / 2
-        text: view.pull.label
+        text: qsTr("pull to here") // by the notch (plate "Delete by pulling past the rim")
         color: themePalette.text
         font.bold: view.pull.locked
         opacity: view.pull.held ? 1 : 0

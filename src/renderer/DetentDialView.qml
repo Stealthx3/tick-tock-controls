@@ -126,6 +126,13 @@ Item {
         Column {
             anchors.centerIn: parent
             width: parent.width * 0.9
+            ControlGlyph {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: view.dial.hubRadius * 0.3
+                visible: view.dial.bindingId === "timer"
+                name: "tt-timer"
+                color: themePalette.windowText
+            }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -148,22 +155,11 @@ Item {
     }
 
     // Back, orbiting just outside the rim (rule 2.7).
-    Rectangle {
-        id: back
-        // A button for screen readers (decision 12); its name is marked for translation.
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Back")
-        Accessible.onPressAction: view.backRequested()
-        property real progress: 0
-        Component.onCompleted: orbitOut.start()
-        NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }
-        x: view.cx + (view.dial.backCenter.x - view.cx) * progress - width / 2
-        y: view.cy + (view.dial.backCenter.y - view.cy) * progress - height / 2
-        width: view.dial.backRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
+    ControlBack {
+        from: view.dial.center
+        to: view.dial.backCenter
+        radiusOfButton: view.dial.backRadius
+        motionScale: view.motionScale
+        onPressed: view.backRequested()
     }
 }

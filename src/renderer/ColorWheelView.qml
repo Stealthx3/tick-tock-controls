@@ -129,22 +129,11 @@ Item {
     }
 
     // Back, orbiting just outside the rim (rule 2.7).
-    Rectangle {
-        id: back
-        // A button for screen readers (decision 12); its name is marked for translation.
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Back")
-        Accessible.onPressAction: view.backRequested()
-        property real progress: 0
-        Component.onCompleted: orbitOut.start()
-        NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }
-        x: view.cx + (view.wheel.backCenter.x - view.cx) * progress - width / 2
-        y: view.cy + (view.wheel.backCenter.y - view.cy) * progress - height / 2
-        width: view.wheel.backRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
+    ControlBack {
+        from: view.wheel.center
+        to: view.wheel.backCenter
+        radiusOfButton: view.wheel.backRadius
+        motionScale: view.motionScale
+        onPressed: view.backRequested()
     }
 }

@@ -118,10 +118,11 @@ Item {
         Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: themePalette.placeholderText; font.pixelSize: 11 }
         Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: themePalette.placeholderText; font.pixelSize: 11 }
         Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: themePalette.placeholderText; font.pixelSize: 11 }
-        Column {
+        Text { // only when there is no value to show (the plate has no readout)
             anchors.centerIn: parent
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.label !== "" ? view.pad.label : view.pad.title; color: themePalette.windowText; font.bold: true }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: view.pad.available ? view.pad.valueText + " · " + view.pad.valueText2 : "—"; color: themePalette.windowText }
+            visible: !view.pad.available
+            text: "—"
+            color: themePalette.windowText
         }
     }
 
@@ -145,22 +146,11 @@ Item {
     }
 
     // Back, orbiting just outside the rim (rule 2.7).
-    Rectangle {
-        id: back
-        // A button for screen readers (decision 12); its name is marked for translation.
-        Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Back")
-        Accessible.onPressAction: view.backRequested()
-        property real progress: 0
-        Component.onCompleted: orbitOut.start()
-        NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * view.motionScale; easing.type: Easing.OutCubic }
-        x: view.cx + (view.pad.backCenter.x - view.cx) * progress - width / 2
-        y: view.cy + (view.pad.backCenter.y - view.cy) * progress - height / 2
-        width: view.pad.backRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        Text { anchors.centerIn: parent; text: "‹"; font.pixelSize: parent.width * 0.7; color: themePalette.windowText }
+    ControlBack {
+        from: view.pad.center
+        to: view.pad.backCenter
+        radiusOfButton: view.pad.backRadius
+        motionScale: view.motionScale
+        onPressed: view.backRequested()
     }
 }

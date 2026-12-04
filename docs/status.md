@@ -1,5 +1,9 @@
 # Status
 
+## Artbook walk (2026-12-04)
+
+Done: see `docs/artbook-walk.md`. Back, Mute and hub glyphs, upright reel names, pad and pull fixes. Open: the detent plate against rule 2.11 (decision), the look differences (themes), the pull's hub text (engine), Back's orbit start point.
+
 ## Check first: the haptic tick on haptic touchpads (answered 2026-11-29)
 
 **Result: the hardware and the kernel can tick, but nothing lets a Wayland client ask for it today.** The dial, the detent dial and the reel report every tick as an event (`ControlHost.tick`), so a haptic route can be added later without touching the controls; until then the tick is visual only (the dial turns one tick mark).
