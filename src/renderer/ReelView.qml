@@ -79,61 +79,77 @@ Item {
             dashPattern: [2, 2]
             PathAngleArc {
                 centerX: view.reel.center.x; centerY: view.reel.center.y
-                radiusX: view.reel.radius * 1.08; radiusY: radiusX
+                radiusX: view.reel.radius * 1.18; radiusY: radiusX // outside the tick ring
                 startAngle: view.reel.markerAngle - 90 - 17
                 sweepAngle: 34 // short, centred on the marker (maintainer, 2026-12-04)
             }
         }
     }
-    // The marker: a dot held in a brace, a saddle clamped across the rim like a
-    // bezel's index in its clip, with a notch either side of the dot
-    // (maintainer, 2026-12-04). Hairline rim; amber only for the live dot.
-    Item {
+    // The marker: a dot held in a brace that follows the rim and melds into
+    // the tick ring's outer edge (maintainer, 2026-12-04): an arc segment from
+    // the reel's rim to the ring's rim, tapering smoothly into it at both ends,
+    // in the ring's glass and hairline. Amber only for the live dot. The ring is
+    // the theme's (ThemedLook draws it): from the reel's radius out to
+    // discOuter times it.
+    Shape {
+        id: brace
         objectName: "reelBrace"
-        readonly property real unit: view.reel.radius
-        // The metal's faint white hairline (the theme's rim color is too dim at this size).
-        readonly property color edge: Qt.alpha(themePalette.windowText, 0.45)
-        x: view.reel.center.x + unit * Math.cos(view.rad(view.reel.markerAngle))
-        y: view.reel.center.y + unit * Math.sin(view.rad(view.reel.markerAngle))
-        // Its x axis points out along the radius.
-        rotation: view.reel.markerAngle - 90
-        Rectangle { // the saddle
-            anchors.centerIn: parent
-            width: Math.max(12, parent.unit * 0.13)
-            height: Math.max(14, parent.unit * 0.16)
-            radius: width * 0.28
-            color: themePalette.window
-            border.color: parent.edge
-            border.width: 1
-            antialiasing: true
-            Rectangle { // the dot's seat
-                anchors.centerIn: parent
-                width: parent.width * 0.62
-                height: width
-                radius: width / 2
-                color: themePalette.base
-                border.color: Qt.alpha(themePalette.windowText, 0.25)
-                border.width: 1
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: parent.width * 0.56
-                    height: width
-                    radius: width / 2
-                    color: themePalette.highlight
-                }
-            }
-            Repeater { // the notches, above and below the dot
-                model: 2
-                delegate: Rectangle {
-                    required property int index
-                    anchors.horizontalCenter: parent?.horizontalCenter
-                    y: index === 0 ? 0 : (parent?.height ?? 0) - height
-                    width: Math.max(2, (parent?.width ?? 0) * 0.18)
-                    height: Math.max(2, (parent?.height ?? 0) * 0.14)
-                    color: Qt.alpha(themePalette.windowText, 0.45)
-                }
-            }
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        readonly property var spec: ActiveTheme.theme.shape
+        readonly property var tones: ActiveTheme.theme.colors
+        readonly property real inner: view.reel.radius * 0.985
+        readonly property real outer: view.reel.radius * (spec.discOuter ?? 1.129)
+        readonly property real halfSpan: 14 // degrees; PLACEHOLDER
+        readonly property real flat: 5 // degrees either side at full depth
+        function at(offset, r) {
+            const a = view.rad(view.reel.markerAngle + offset)
+            return Qt.point(view.reel.center.x + r * Math.cos(a), view.reel.center.y + r * Math.sin(a))
         }
+        // The inner edge, easing from the ring's rim down to the reel's.
+        readonly property var innerEdge: {
+            const out = []
+            for (let d = -halfSpan; d <= halfSpan; d += 1) {
+                const u = Math.min(1, (halfSpan - Math.abs(d)) / (halfSpan - flat))
+                out.push(at(d, outer - (outer - inner) * u * u * (3 - 2 * u)))
+            }
+            return out
+        }
+        readonly property var outline: {
+            const out = innerEdge.slice()
+            for (let d = halfSpan; d >= -halfSpan; d -= 1) {
+                out.push(at(d, outer))
+            }
+            return out
+        }
+        ShapePath {
+            fillColor: brace.tones.surface
+            strokeColor: "transparent"
+            PathPolyline { path: brace.outline }
+        }
+        ShapePath {
+            fillColor: brace.tones.fill
+            strokeColor: "transparent"
+            PathPolyline { path: brace.outline }
+        }
+        ShapePath { // the hairline, as the rim's
+            fillColor: "transparent"
+            strokeColor: brace.tones.surfaceEdge
+            strokeWidth: Math.max(1, (brace.spec.edgeWidth ?? 1.5) * view.reel.radius / 150)
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathPolyline { path: brace.innerEdge }
+        }
+    }
+    Rectangle { // the live dot, midway across the brace
+        readonly property point place: brace.at(0, (brace.inner + brace.outer) / 2)
+        x: place.x - width / 2
+        y: place.y - height / 2
+        width: Math.max(4, view.reel.radius * 0.06)
+        height: width
+        radius: width / 2
+        color: themePalette.highlight
+        antialiasing: true
     }
 
     // The names along the rim.
