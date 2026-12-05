@@ -32,7 +32,7 @@ Item {
     }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
-    readonly property real nameRadius: reel.radius * (reel.hasIcons ? 0.71 : 0.785)
+    readonly property real nameRadius: reel.radius * 0.785
 
     Rectangle { // the disc
         x: view.reel.center.x - width / 2
@@ -125,9 +125,12 @@ Item {
         delegate: Text {
             required property var modelData
             readonly property real a: view.rad(modelData.angle)
-            x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
-            y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
-            width: (view.reel?.radius ?? 0) * (view.reel?.hasIcons ? 0.28 : 0.34) // upright (plate "Spin through contacts")
+            // The marked name makes room for the bead.
+            readonly property bool beside: modelData.atMarker && (view.reel?.hasIcons ?? false)
+            readonly property real out: beside ? (view.reel?.radius ?? 0) * 0.71 : view.nameRadius
+            x: (view.reel?.center.x ?? 0) + out * Math.cos(a) - width / 2
+            y: (view.reel?.center.y ?? 0) + out * Math.sin(a) - height / 2
+            width: (view.reel?.radius ?? 0) * (beside ? 0.28 : 0.34) // upright (plate "Spin through contacts")
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: modelData.label
