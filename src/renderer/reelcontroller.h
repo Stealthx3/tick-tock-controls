@@ -48,6 +48,8 @@ class ReelController : public QObject
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
     Q_PROPERTY(double hubRadius READ hubRadius NOTIFY changed)
     Q_PROPERTY(double radius READ radius NOTIFY changed)
+    Q_PROPERTY(double letterBandInner READ letterBandInner NOTIFY changed)
+    Q_PROPERTY(double letterBandOuter READ letterBandOuter NOTIFY changed)
     Q_PROPERTY(QPointF backCenter READ backCenter NOTIFY changed)
     Q_PROPERTY(double backRadius READ backRadius NOTIFY changed)
 
@@ -104,6 +106,14 @@ public:
     QPointF center() const;
     double hubRadius() const;
     double radius() const;
+    double letterBandInner() const
+    {
+        return m_model->letterBandInner();
+    }
+    double letterBandOuter() const
+    {
+        return m_model->letterBandOuter();
+    }
     QPointF backCenter() const;
     double backRadius() const;
 
