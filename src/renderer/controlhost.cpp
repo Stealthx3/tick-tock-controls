@@ -643,19 +643,25 @@ bool ControlHost::overReelHub(qreal x, qreal y) const
     return QLineF(m_reel->center(), QPointF(x, y)).length() <= m_reel->hubRadius();
 }
 
-// Enter lights the reel's hub while it is held. The input layer tells nothing
-// of a key until it is let go (it selects then), so the key is watched here and
-// passed on untouched. A gamepad's A is no Qt event: not seen (interface need).
+// Enter lights the reel's hub while it is held. The input layer does not yet
+// call activationHeld(), so the key is watched here and passed on untouched.
 bool ControlHost::eventFilter(QObject *watched, QEvent *event)
 {
     const QEvent::Type type = event->type();
     if (m_reel && (type == QEvent::KeyPress || type == QEvent::KeyRelease)) {
         const auto *key = static_cast<QKeyEvent *>(event);
         if (!key->isAutoRepeat() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
-            m_reel->setHubHeld(type == QEvent::KeyPress);
+            activationHeld(type == QEvent::KeyPress);
         }
     }
     return QObject::eventFilter(watched, event);
+}
+
+void ControlHost::activationHeld(bool held)
+{
+    if (m_reel) {
+        m_reel->setHubHeld(held);
+    }
 }
 
 void ControlHost::pointerMoved(qreal x, qreal y)

@@ -24,9 +24,10 @@ Open points: the amounts are placeholders; the cursor has not been seen in a
 live session. The highlight stays if the pointer leaves the pie's window from
 the hub, as no leave event reaches ControlHost.
 
-Interface need (tick-tock-input): a key or button press that will select on
-release sends the controller nothing, so a gamepad's A cannot light the hub
-(Enter is watched as a Qt key event).
+Interface need (tick-tock-input, asked by the integration session): a
+press-phase activate signal. `ControlHost.activationHeld(bool)` is ready for it
+(home-search's input wrapper must forward it); the name may change to input's.
+Until then a gamepad's A does not light the hub; Enter is watched as a Qt key.
 
 ## The reel's hub shows the icon (2026-12-04)
 
