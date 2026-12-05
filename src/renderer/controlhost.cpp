@@ -3,6 +3,7 @@
 
 #include "controlhost.h"
 
+#include <QLineF>
 #include <QLoggingCategory>
 #include <QRectF>
 #include <QTimer>
@@ -640,8 +641,14 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         m_color->model().move(pt(x, y));
     } else if (m_dial && m_pointerDown) {
         m_dial->model().move(pt(x, y), m_dial->now());
-    } else if (m_reel && m_pointerDown) {
-        m_reel->model().move(pt(x, y), m_reel->now());
+    } else if (m_reel) {
+        // The hub's hover highlight: only an unpressed move starts it (a
+        // finger moves only while down), a drag off the hub ends it.
+        const bool over = QLineF(m_reel->center(), QPointF(x, y)).length() <= m_reel->hubRadius();
+        m_reel->setHubHovered(over && (!m_pointerDown || m_reel->hubHovered()));
+        if (m_pointerDown) {
+            m_reel->model().move(pt(x, y), m_reel->now());
+        }
     } else if (!controlActive() && m_pie) {
         if (m_triggerPull) {
             return; // the trigger is pulling: the pointer waits

@@ -37,6 +37,9 @@ class ReelController : public QObject
     /// The animation speed setting, as ControlLayer's motionScale (ReelView
     /// sets it): it scales a letter's spin and settling, not momentum.
     Q_PROPERTY(double motionScale READ motionScale WRITE setMotionScale NOTIFY changed)
+    /// A mouse pointer is over the hub, which a click picks (ControlHost sets
+    /// it; touch and keyboard never do).
+    Q_PROPERTY(bool hubHovered READ hubHovered NOTIFY hubHoveredChanged)
     /// The names showing along the rim: label, icon, angle, enabled, atMarker.
     Q_PROPERTY(QVariantList names READ names NOTIFY changed)
     /// The inner ring: letter, present, x, y.
@@ -67,6 +70,18 @@ public:
     /// Run the spin forward by hand (tests); stops the frame timer.
     Q_INVOKABLE void advance(double ms);
 
+    bool hubHovered() const
+    {
+        return m_hubHovered;
+    }
+    void setHubHovered(bool hovered)
+    {
+        if (m_hubHovered != hovered) {
+            m_hubHovered = hovered;
+            Q_EMIT hubHoveredChanged();
+        }
+    }
+
     int count() const;
     QString title() const;
     QString markerLabel() const;
@@ -89,6 +104,7 @@ public:
 Q_SIGNALS:
     void changed();
     void ticked(int direction);
+    void hubHoveredChanged();
 
 protected:
     void timerEvent(QTimerEvent *event) override;
@@ -100,4 +116,5 @@ private:
     QElapsedTimer m_clock;
     QBasicTimer m_frames;
     qint64 m_lastFrame = 0;
+    bool m_hubHovered = false;
 };

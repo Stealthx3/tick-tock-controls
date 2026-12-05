@@ -1177,6 +1177,34 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "back");
     }
 
+    void aMouseOverTheReelsHubHighlightsIt()
+    {
+        openApps();
+        const QPointF c = reel()->property("center").toPointF();
+        const double r = reel()->property("hubRadius").toDouble();
+        const auto at = [&](const char *intent, const QPointF &p) {
+            QMetaObject::invokeMethod(host, intent, Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y()));
+        };
+        const auto hovered = [&] {
+            return reel()->property("hubHovered").toBool();
+        };
+        QVERIFY(!hovered());
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // a key does not
+        QVERIFY(!hovered());
+        at("pointerMoved", c);
+        QVERIFY(hovered());
+        at("pointerMoved", c + QPointF(r + 5, 0));
+        QVERIFY(!hovered());
+        // A finger moves only while down: dragging onto the hub does not.
+        at("pointerPressed", c + QPointF(r + 5, 0));
+        at("pointerMoved", c);
+        QVERIFY(!hovered());
+        at("pointerMoved", c + QPointF(r + 5, 0));
+        at("pointerReleased", c + QPointF(r + 5, 0));
+        QVERIFY(!hovered());
+        QMetaObject::invokeMethod(host, "back");
+    }
+
     void theReelsHubOpensTheEntry_data()
     {
         QTest::addColumn<QString>("input");

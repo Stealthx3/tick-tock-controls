@@ -202,6 +202,17 @@ Item {
         readonly property string icon: view.reel.markerIcon
         readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
         readonly property bool hasIcon: icon !== ""
+        // A mouse over the hub shows it can be clicked (maintainer,
+        // 2026-12-04): thicker amber ring, soft amber fill and glow, a slight
+        // rise. PLACEHOLDER amounts.
+        readonly property bool highlighted: view.reel.hubHovered && view.reel.markerEnabled
+        property real lift: highlighted ? 1 : 0
+        Behavior on lift {
+            enabled: view.motionScale > 0
+            NumberAnimation { duration: 140 * view.motionScale; easing.type: Easing.OutCubic }
+        }
+        objectName: "reelHub"
+        scale: 1 + 0.04 * lift
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.reel.hubRadius * 2
@@ -209,7 +220,35 @@ Item {
         radius: width / 2
         color: themePalette.window
         border.color: themePalette.highlight
-        border.width: 2
+        border.width: 2 + 2 * lift
+
+        Repeater { // the glow: soft amber rings fading outwards
+            model: 4
+            delegate: Rectangle {
+                required property int index
+                anchors.centerIn: parent
+                width: hub.width + (index + 1) * 5
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.width: 3
+                border.color: themePalette.highlight
+                opacity: hub.lift * (0.28 - index * 0.065)
+            }
+        }
+        Rectangle { // the inner fill
+            anchors.fill: parent
+            radius: width / 2
+            color: themePalette.highlight
+            opacity: 0.18 * hub.lift
+        }
+        MouseArea { // the cursor only: it takes no buttons and no hover
+            objectName: "reelHubCursor"
+            anchors.fill: parent
+            visible: hub.highlighted
+            acceptedButtons: Qt.NoButton
+            cursorShape: Qt.PointingHandCursor
+        }
         Column {
             anchors.centerIn: parent
             width: parent.width * 0.85
