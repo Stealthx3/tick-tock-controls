@@ -202,17 +202,16 @@ Item {
         readonly property string icon: view.reel.markerIcon
         readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
         readonly property bool hasIcon: icon !== ""
-        // A mouse over the hub shows it can be clicked (maintainer,
-        // 2026-12-04): thicker amber ring, soft amber fill and glow, a slight
-        // rise. PLACEHOLDER amounts.
-        readonly property bool highlighted: view.reel.hubHovered && view.reel.markerEnabled
+        // A mouse over the hub shows it can be clicked, and a tap or Enter
+        // lights it while held (maintainer, 2026-12-04): thicker amber ring,
+        // soft amber fill and glow, no growing. PLACEHOLDER amounts.
+        readonly property bool highlighted: view.reel.hubLit && view.reel.markerEnabled
         property real lift: highlighted ? 1 : 0
         Behavior on lift {
             enabled: view.motionScale > 0
             NumberAnimation { duration: 140 * view.motionScale; easing.type: Easing.OutCubic }
         }
         objectName: "reelHub"
-        scale: 1 + 0.04 * lift
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.reel.hubRadius * 2

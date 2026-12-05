@@ -1,17 +1,20 @@
 # Status
 
-## Reel hub hover highlight (2026-12-04)
+## Reel hub highlight (2026-12-04)
 
-Done: a mouse over the reel's hub thickens its amber ring, adds a soft fill and
-glow, rises it to 1.04 (140 ms times AnimationSpeed; instant with effects off)
-and shows a pointing hand. `ReelController.hubHovered` is set by
-`ControlHost.pointerMoved`; touch (moves only while down) and keys do not set
-it. The reel's hub is the only hub that a click picks; the dial, colour wheel
-and hub pad hubs are unchanged.
+Done: the reel's hub, which a click picks, shows a thicker amber ring and a
+soft fill and glow (140 ms times AnimationSpeed; instant with effects off; no
+growing) while a mouse is over it, with a pointing hand, and while a tap or
+Enter is held on it. `ReelController.hubLit`, set by `ControlHost`. No other
+control has a hub that a click picks.
 
-Open points: the amounts are placeholders; the pointing hand has not been seen
-in a live session (offscreen frames only). The highlight stays if the pointer
-leaves the pie's window from the hub, as no leave event reaches ControlHost.
+Open points: the amounts are placeholders; the cursor has not been seen in a
+live session. The highlight stays if the pointer leaves the pie's window from
+the hub, as no leave event reaches ControlHost.
+
+Interface need (tick-tock-input): a key or button press that will select on
+release sends the controller nothing, so a gamepad's A cannot light the hub
+(Enter is watched as a Qt key event).
 
 ## The reel's hub shows the icon (2026-12-04)
 

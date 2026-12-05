@@ -3,6 +3,8 @@
 
 #include "controlhost.h"
 
+#include <QCoreApplication>
+#include <QKeyEvent>
 #include <QLineF>
 #include <QLoggingCategory>
 #include <QRectF>
@@ -70,6 +72,9 @@ ticktock::controls::Point pt(qreal x, qreal y)
 ControlHost::ControlHost(QObject *parent)
     : QObject(parent)
 {
+    if (auto *app = QCoreApplication::instance()) {
+        app->installEventFilter(this);
+    }
     m_foldTimeout.setSingleShot(true);
     m_foldTimeout.setInterval(foldTimeoutMs);
     connect(&m_foldTimeout, &QTimer::timeout, this, &ControlHost::folded);
@@ -633,6 +638,26 @@ void ControlHost::invokePie(const char *method)
     }
 }
 
+bool ControlHost::overReelHub(qreal x, qreal y) const
+{
+    return QLineF(m_reel->center(), QPointF(x, y)).length() <= m_reel->hubRadius();
+}
+
+// Enter lights the reel's hub while it is held. The input layer tells nothing
+// of a key until it is let go (it selects then), so the key is watched here and
+// passed on untouched. A gamepad's A is no Qt event: not seen (interface need).
+bool ControlHost::eventFilter(QObject *watched, QEvent *event)
+{
+    const QEvent::Type type = event->type();
+    if (m_reel && (type == QEvent::KeyPress || type == QEvent::KeyRelease)) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (!key->isAutoRepeat() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
+            m_reel->setHubHeld(type == QEvent::KeyPress);
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}
+
 void ControlHost::pointerMoved(qreal x, qreal y)
 {
     if (m_pad && m_pointerDown) {
@@ -644,7 +669,10 @@ void ControlHost::pointerMoved(qreal x, qreal y)
     } else if (m_reel) {
         // The hub's hover highlight: only an unpressed move starts it (a
         // finger moves only while down), a drag off the hub ends it.
-        const bool over = QLineF(m_reel->center(), QPointF(x, y)).length() <= m_reel->hubRadius();
+        const bool over = overReelHub(x, y);
+        if (!over) {
+            m_reel->setHubHeld(false);
+        }
         m_reel->setHubHovered(over && (!m_pointerDown || m_reel->hubHovered()));
         if (m_pointerDown) {
             m_reel->model().move(pt(x, y), m_reel->now());
@@ -687,6 +715,7 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_dial->model().press(pt(x, y), m_dial->now());
     } else if (m_reel) {
         m_pointerDown = true;
+        m_reel->setHubHeld(overReelHub(x, y));
         m_reel->model().press(pt(x, y), m_reel->now());
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
@@ -739,6 +768,7 @@ void ControlHost::pointerReleased(qreal x, qreal y)
     if (m_reel) {
         const bool wasDown = m_pointerDown;
         m_pointerDown = false;
+        m_reel->setHubHeld(false); // a tap ended or cancelled
         if (!wasDown) {
             return; // the release of the press that opened it
         }

@@ -1177,7 +1177,7 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "back");
     }
 
-    void aMouseOverTheReelsHubHighlightsIt()
+    void theReelsHubLightsOnHoverAndActivation()
     {
         openApps();
         const QPointF c = reel()->property("center").toPointF();
@@ -1186,7 +1186,7 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(host, intent, Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y()));
         };
         const auto hovered = [&] {
-            return reel()->property("hubHovered").toBool();
+            return reel()->property("hubLit").toBool();
         };
         QVERIFY(!hovered());
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // a key does not
@@ -1201,6 +1201,19 @@ private Q_SLOTS:
         QVERIFY(!hovered());
         at("pointerMoved", c + QPointF(r + 5, 0));
         at("pointerReleased", c + QPointF(r + 5, 0));
+        QVERIFY(!hovered());
+        // A tap lights it from the touch down; dragging off ends it.
+        at("pointerPressed", c);
+        QVERIFY(hovered());
+        at("pointerMoved", c + QPointF(r + 5, 0));
+        QVERIFY(!hovered());
+        at("pointerReleased", c + QPointF(r + 5, 0));
+        // Enter, while held.
+        QKeyEvent down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(host, &down);
+        QVERIFY(hovered());
+        QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
+        QCoreApplication::sendEvent(host, &up);
         QVERIFY(!hovered());
         QMetaObject::invokeMethod(host, "back");
     }
