@@ -67,8 +67,7 @@ Item {
         }
     }
 
-    // The dotted arc outside the rim by the marker, and the marker's button
-    // on the rim (plate "Spin through contacts").
+    // The dotted arc outside the rim by the marker (plate "Spin through contacts").
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
@@ -86,21 +85,22 @@ Item {
             }
         }
     }
+    // The marker on the rim: a quiet dot.
     Rectangle {
         x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
         y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
-        width: Math.max(12, view.reel.radius * 0.13)
+        width: Math.max(10, view.reel.radius * 0.09)
         height: width
         radius: width / 2
         color: themePalette.window
-        border.color: themePalette.windowText
-        border.width: 2
+        border.color: themePalette.mid
+        border.width: 1
         Rectangle {
             anchors.centerIn: parent
-            width: parent.width * 0.3
+            width: parent.width * 0.4
             height: width
             radius: width / 2
-            color: themePalette.windowText
+            color: themePalette.highlight
         }
     }
 
@@ -145,8 +145,15 @@ Item {
         }
     }
 
-    // The hub: the name at the marker (rule 1.3) and the count.
+    // The hub (rule 1.3). A marked entry with an icon shows it large with
+    // "Open" under it, so people know the hub opens it (maintainer,
+    // 2026-12-04); one without shows its name and the count. The icon is the
+    // item's `icon`: a theme icon name, or a file's path or file: URL.
     Rectangle {
+        id: hub
+        readonly property string icon: view.reel.markerIcon
+        readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
+        readonly property bool hasIcon: icon !== ""
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.reel.hubRadius * 2
@@ -158,17 +165,40 @@ Item {
         Column {
             anchors.centerIn: parent
             width: parent.width * 0.85
+            opacity: view.reel.markerEnabled ? 1 : 0.4
+            Item {
+                objectName: "reelHubIcon"
+                property string name: hub.icon
+                visible: hub.hasIcon
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: hub.width * 0.46
+                height: width
+                ThemeIcon {
+                    anchors.fill: parent
+                    visible: !hub.isFile
+                    name: hub.isFile ? "" : hub.icon
+                    color: themePalette.windowText
+                }
+                Image {
+                    anchors.fill: parent
+                    visible: hub.isFile
+                    source: !hub.isFile ? "" : hub.icon.startsWith("/") ? "file://" + hub.icon : hub.icon
+                    sourceSize: Qt.size(width * 2, height * 2)
+                    fillMode: Image.PreserveAspectFit
+                }
+            }
             Text {
+                objectName: "reelHubText"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: view.reel.markerLabel
+                text: hub.hasIcon ? qsTr("Open") : view.reel.markerLabel
                 font.bold: true
                 color: themePalette.windowText
-                opacity: view.reel.markerEnabled ? 1 : 0.4
             }
             Text {
                 width: parent.width
+                visible: !hub.hasIcon
                 horizontalAlignment: Text.AlignHCenter
                 text: view.reel.count
                 font.pixelSize: 10

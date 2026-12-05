@@ -1,5 +1,9 @@
 # Status
 
+## The reel's hub shows the icon (2026-12-04)
+
+Maintainer decision, replacing the 3 o'clock icon bead: when the marked entry has an icon (the menu item's `icon`: a theme icon name, or a file path or file: URL), the reel's hub shows it with "Open" instead of the name; without one, the name and count. The hub opens the entry by click, tap, Enter and A. The marker on the rim is a quiet dot. The reel's hub is drawn here (`ReelView`), not by the engine or themes' look, which skip reel levels. Interface needs: home and search set `icon` on app items; themes draws Ember's rim ticks around the reel (`ControlHost.reel.center` and `radius`).
+
 ## The tick sound (2026-12-04)
 
 Maintainer request: a light ratchet tick where the motion studies have a haptic tick. `ControlLayer` calls the themes' `FeedbackSounds.tick()` once per `ControlHost.ticked`: dial and detent notches, reel steps, hue and softness steps, hub pad steps, and the pull locking. Not the pull's rumble pulses, and not a drag in the softness disc, which has no steps. Needs tick-tock-themes with `tick()` (themes#79). Hand check: turn the volume dial slowly with the wheel: one light tick a notch.
