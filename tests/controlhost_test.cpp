@@ -964,7 +964,9 @@ private Q_SLOTS:
             for (int i = 1; i <= 15; ++i) {
                 QTest::touchEvent(&window, screen.get()).move(0, at(i * 2.0).toPoint(), &window);
             }
-            QTest::touchEvent(&window, screen.get()).release(0, at(30).toPoint(), &window);
+            // Whole pixels: end a little past the fifth tick (30 degrees).
+            QTest::touchEvent(&window, screen.get()).move(0, at(33).toPoint(), &window);
+            QTest::touchEvent(&window, screen.get()).release(0, at(33).toPoint(), &window);
         } else if (input == QLatin1String("touch-twist")) {
             // Two fingers opposite each other, turned 13 degrees: two ticks.
             QTest::touchEvent(&window, screen.get()).press(0, at(270).toPoint(), &window).press(1, at(90).toPoint(), &window);
