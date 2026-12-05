@@ -127,10 +127,12 @@ class ControlHostTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
-        engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
         for (const QString &p : QStringLiteral(EXTRA_QML_DIRS).split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
             engine.addImportPath(p);
         }
+        // Last, so it is searched first: another build of this module in those
+        // folders (a whole-shell build) must not stand in for the one under test.
+        engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
         QQmlComponent c(&engine, QUrl::fromLocalFile(QStringLiteral(HARNESS)));
         root.reset(c.create());
         QVERIFY2(root, qPrintable(c.errorString()));
