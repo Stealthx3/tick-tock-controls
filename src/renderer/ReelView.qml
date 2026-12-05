@@ -32,7 +32,7 @@ Item {
     }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
-    readonly property real nameRadius: reel.radius * 0.785
+    readonly property real nameRadius: reel.radius * (reel.hasIcons ? 0.71 : 0.785)
 
     Rectangle { // the disc
         x: view.reel.center.x - width / 2
@@ -67,8 +67,7 @@ Item {
         }
     }
 
-    // The dotted arc outside the rim by the marker, and the marker's button
-    // on the rim (plate "Spin through contacts").
+    // The dotted arc outside the rim by the marker (plate "Spin through contacts").
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
@@ -86,34 +85,34 @@ Item {
             }
         }
     }
+    // The marker on the rim: the icon bead where the items carry icons, else a
+    // quiet dot (maintainer, 2026-12-04).
     Rectangle {
-        visible: !view.reel.hasIcons // the bead stands there instead
+        visible: !view.reel.hasIcons
         x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
         y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
-        width: Math.max(12, view.reel.radius * 0.13)
+        width: Math.max(10, view.reel.radius * 0.09)
         height: width
         radius: width / 2
         color: themePalette.window
-        border.color: themePalette.windowText
-        border.width: 2
+        border.color: themePalette.mid
+        border.width: 1
         Rectangle {
             anchors.centerIn: parent
-            width: parent.width * 0.3
+            width: parent.width * 0.4
             height: width
             radius: width / 2
-            color: themePalette.windowText
+            color: themePalette.highlight
         }
     }
-
-    // The bead with the marked item's icon, just outside the rim at the marker.
     ReelBead {
         objectName: "reelBead"
         visible: view.reel.hasIcons
-        width: view.reel.radius * 40 / 150
+        z: 1 // over the names' ends
+        width: view.reel.radius * 44 / 150
         height: width
-        readonly property real out: view.reel.radius + width / 2
-        x: view.reel.center.x + out * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
-        y: view.reel.center.y + out * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
+        x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
+        y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
         icon: view.reel.markerIcon
         motionScale: view.motionScale
     }
@@ -128,7 +127,7 @@ Item {
             readonly property real a: view.rad(modelData.angle)
             x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
             y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
-            width: (view.reel?.radius ?? 0) * 0.34 // upright (plate "Spin through contacts")
+            width: (view.reel?.radius ?? 0) * (view.reel?.hasIcons ? 0.28 : 0.34) // upright (plate "Spin through contacts")
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: modelData.label

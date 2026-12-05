@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Tick-Tock contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The bead at 3 o'clock on the A to Z reel (maintainer, 2026-12-04): a small
-// round disc just outside the rim with the icon of the item at the marker,
+// The bead at 3 o'clock on the A to Z reel (maintainer, 2026-12-04): the
+// marker on the rim, a small round disc with the icon of the item at the marker,
 // crossfading as the reel steps. The icon is the slice's `icon`: a theme icon
-// name, or a file's path or file: URL. PLACEHOLDER size: the notification
-// bead's 40 px at the reel's plain size (radius 150), scaling with the reel.
+// name, or a file's path or file: URL. PLACEHOLDER size: 44 px (about the
+// notification bead's 40) at the reel's plain size (radius 150), scaling with
+// the reel.
 
 pragma ComponentBehavior: Bound
 
@@ -49,7 +50,7 @@ Rectangle {
         property bool current
         readonly property bool isFile: name.startsWith("/") || name.startsWith("file:")
         anchors.fill: parent
-        anchors.margins: parent.width * 0.2
+        anchors.margins: parent.width * 0.16
         opacity: current ? 1 : 0
         // PLACEHOLDER: 60 ms authored, doubled for the default half-speed look.
         Behavior on opacity { NumberAnimation { duration: 120 * bead.motionScale } }
