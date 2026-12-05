@@ -22,6 +22,8 @@ endforeach()
 # org.ticktock.themes) in the same build, beside the engine's or at
 # TICKTOCK_THEMES_QML_DIR.
 set(TICKTOCK_PIEENGINE_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.pieengine QML module, for the renderer tests")
+set(TICKTOCK_INPUT_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.input QML module, for the renderer tests")
+set(TICKTOCK_INPUT_MATRIX "" CACHE FILEPATH "tick-tock-input's data/desktop-release1.json, for the renderer tests")
 set(TICKTOCK_THEMES_QML_DIR "" CACHE PATH "Folder holding the org.ticktock.themes QML module, for the renderer tests")
 if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR))
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
@@ -30,7 +32,7 @@ if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGIN
         LINK_LIBRARIES Qt6::Quick Qt6::Test)
     target_compile_definitions(tick-tock-controls.renderer.controlhost PRIVATE
         QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
-        EXTRA_QML_DIRS="${TICKTOCK_PIEENGINE_QML_DIR}:${TICKTOCK_THEMES_QML_DIR}"
+        EXTRA_QML_DIRS="${TICKTOCK_PIEENGINE_QML_DIR}:${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_INPUT_QML_DIR}"
         HARNESS="${CMAKE_CURRENT_SOURCE_DIR}/qml/Harness.qml")
     set_tests_properties(tick-tock-controls.renderer.controlhost PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_dependencies(tick-tock-controls.renderer.controlhost TickTockControlsQml)
@@ -50,6 +52,9 @@ if(TICKTOCK_BUILD_RENDERER AND (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGIN
     if(TARGET TickTockInputQml AND TickTockInput_SOURCE_DIR)
         target_compile_definitions(tick-tock-controls.renderer.controlhost PRIVATE TICKTOCK_INPUT_DATA="${TickTockInput_SOURCE_DIR}/data")
         add_dependencies(tick-tock-controls.renderer.controlhost TickTockInputQml)
+    elseif(TICKTOCK_INPUT_QML_DIR AND TICKTOCK_INPUT_MATRIX)
+        get_filename_component(_ticktock_input_data "${TICKTOCK_INPUT_MATRIX}" DIRECTORY)
+        target_compile_definitions(tick-tock-controls.renderer.controlhost PRIVATE TICKTOCK_INPUT_DATA="${_ticktock_input_data}")
     endif()
 else()
     message(STATUS "tick-tock-controls: the ControlHost test needs the org.ticktock.pieengine QML module; skipped")

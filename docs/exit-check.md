@@ -1,0 +1,56 @@
+<!--
+SPDX-FileCopyrightText: Tick-Tock contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
+# Exit check pre-run: the controls (plan task 7.6, 2026-12-04)
+
+Done when (plan 5.4): one binding works unchanged with every input row in scope, and each control matches its plate.
+
+Run on the Dell (Plasma 6.7.5): `scripts/dell-test.sh controls exit-check` (tick-tock-shell), 14 of 14. `e2e.dial-volume` was run by hand against the Dell's integration build, so against the controls pinned there, and passed. Rules win over plates; where no rule speaks, the plate stands.
+
+## One binding, every release 1 input row
+
+| Check | Proof | Result |
+| --- | --- | --- |
+| Mouse: wheel and drag round the rim | `renderer.controlhost` `everyReleaseRowTurnsTheSameBinding` (new; real Qt events through tick-tock-input's `PieInputArea` and its desktop matrix) | pass |
+| Touchpad: two-finger scroll and twist | same, with a touchpad device and a rotate gesture | pass; hand check 1 |
+| Keyboard: Up, Page Up | same | pass |
+| Pen: tip round the rim | same, with a stylus device | pass; hand check 3 |
+| Touch screen: finger round the rim, two-finger twist | same, with touch events | pass; hand check 2 |
+| Real compositor and real volume (wheel, keys, rim, twist) | `e2e.dial-volume` | pass |
+| The binding model gives every input the same value | `core.dial` `everyInputMovesTheSameBinding` | pass |
+
+The release 2 controller is not in scope.
+
+## Each control against its plate
+
+From `docs/artbook-walk.md`; behavior is covered by `core.*` and `renderer.controlhost`.
+
+| Control | Result |
+| --- | --- |
+| Dial | pass |
+| Detent dial | pass: rule 2.11 (five sixths, with a gap) wins over the plate's full circle |
+| Flip slices | not provable here: the pie's own slices, drawn by the engine and themes (their walks) |
+| Color wheel | **fail**: the plate has a separate hue ring around a softness disc with its own mark; ours is one hue-to-white disc. Needs a decision (below) |
+| Pull past the rim | pass (pointer line added); the hub's words are the engine's |
+| Reel | pass (dotted arc and marker added); the hub names the marked item (rule 1.3) instead of "spin to scroll" |
+| Hub pad | pass, without the plate's drag trail (a motion frame) |
+| Seek | not release 1 |
+
+## Hand checks for the Dell test sheet
+
+In the Tick-Tock session, open the volume dial.
+
+1. Touchpad: scroll two fingers up, then twist them clockwise. Both should raise the volume, one tick per step. (With tick-tock-input's item 9.)
+2. Touch screen, if attached: circle one finger round the rim, then twist two fingers. Clockwise raises the volume.
+3. Pen, if attached: drag the tip round the rim clockwise. The volume rises.
+4. Mouse wheel: one notch changes the volume by exactly one step (2%).
+
+## Needs a decision
+
+- **Color wheel**: draw the plate's separate ring and inner softness disc? That also changes how softness is picked (today: distance from the hub), so it is not a drawing fix only. Recommendation: accept the single disc for release 1.
+
+## Not part of "done when"
+
+The haptic tick (check first) has no route to a Wayland client (`docs/status.md`). Back orbits out from the control's center, not the chosen slice (motion).

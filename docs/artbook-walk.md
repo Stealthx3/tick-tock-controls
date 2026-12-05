@@ -18,8 +18,8 @@ Glyphs come from tick-tock-themes (`tt-ret`, `tt-mute`, `tt-volume`, `tt-timer`,
 | ctl-detent | differs: needs a decision | timer glyph, Back | plate: 60 min round a full circle, thick arc, labels on the arc, "clicks each minute". Code: rule 2.11's five sixths with a gap, thin arc at the rim |
 | ctl-toggles | engine and themes | – | flip slices are the pie's own slices: on/off pill, amber tint, "3 on / tap to flip" in the hub |
 | ctl-color | differs (small) | dark outer rim, white knob ring, Back | one continuous hue-to-white disc (no separate band: the knob's softness mapping spans it); no inner softness mark; hub also names the target |
-| ctl-pull | differs (engine, small) | danger red, dashed outline, "pull to here" | no pointer line; hub says the slice's name, not the file and "release early to cancel" |
-| ctl-reel | differs (small) | names upright, marker wedge, current letter in the accent | no contacts glyph or "spin to scroll" (the hub names the marked item, rule 1.3); no dotted arc or marker button |
+| ctl-pull | differs (engine, small) | danger red, dashed outline, "pull to here" | pointer line added 2026-12-04; hub says the slice's name, not the file and "release early to cancel" |
+| ctl-reel | differs (small) | names upright, marker wedge, current letter in the accent | no contacts glyph or "spin to scroll" (the hub names the marked item, rule 1.3); dotted arc and marker button added 2026-12-04 |
 | ctl-pad | matches | cool-to-warm and bright-to-dark fill, axis lines, amber preset text, white puck | no dotted drag trail |
 
 Not judged: the pie under a pull rendered with the engine's plain look, not the themed one.

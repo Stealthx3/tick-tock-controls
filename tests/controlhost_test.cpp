@@ -12,10 +12,15 @@
 #include <QFile>
 #include <QPointer>
 #include <QKeyEvent>
+#include <QMouseEvent>
+#include <QNativeGestureEvent>
+#include <QPointingDevice>
+#include <QWheelEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QColor>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -874,6 +879,106 @@ private Q_SLOTS:
             qInfo("the draft controller row has no pull-slice binding yet (matrix format version 3)");
         }
         area->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
+#endif
+    }
+
+    // The exit check (release plan 7.6): one binding, unchanged, turned by
+    // every input row of release 1's desktop matrix, from real Qt events.
+    void everyReleaseRowTurnsTheSameBinding_data()
+    {
+        QTest::addColumn<QString>("input");
+        QTest::addColumn<double>("expected");
+        QTest::newRow("mouse: wheel notch") << "mouse-wheel" << 0.52;
+        QTest::newRow("mouse: drag round the rim") << "mouse-rim" << 0.60;
+        QTest::newRow("touchpad: two-finger scroll") << "touchpad-scroll" << 0.52;
+        QTest::newRow("touchpad: two-finger twist") << "touchpad-twist" << 0.54;
+        QTest::newRow("keyboard: Up") << "key-up" << 0.52;
+        QTest::newRow("keyboard: Page Up") << "key-pgup" << 0.60;
+        QTest::newRow("pen: tip round the rim") << "pen-rim" << 0.60;
+        QTest::newRow("touch screen: finger round the rim") << "touch-rim" << 0.60;
+        QTest::newRow("touch screen: two-finger twist") << "touch-twist" << 0.54;
+    }
+
+    void everyReleaseRowTurnsTheSameBinding()
+    {
+#ifndef TICKTOCK_INPUT_DATA
+        QSKIP("needs tick-tock-input's QML module and data (TICKTOCK_INPUT_QML_DIR and TICKTOCK_INPUT_MATRIX)");
+#else
+        QFETCH(QString, input);
+        QFETCH(double, expected);
+        const std::unique_ptr<QObject> object = inputArea();
+        auto *area = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(area);
+        QQuickWindow window;
+        window.resize(2000, 2000);
+        area->setSize(QSizeF(2000, 2000));
+        area->setParentItem(window.contentItem());
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        const QPointF c = dial()->property("center").toPointF();
+        const double r = dial()->property("radius").toDouble() * 0.8;
+        const auto at = [&](double degrees) { // clockwise from 12 o'clock
+            const double a = (degrees - 90) * M_PI / 180;
+            return c + QPointF(r * std::cos(a), r * std::sin(a));
+        };
+        const std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        const QPointingDevice pen(QStringLiteral("pen"), 7, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
+                                  QInputDevice::Capability::Position, 1, 3);
+        const QPointingDevice *mouse = QPointingDevice::primaryPointingDevice();
+
+        const auto wheel = [&](const QPointingDevice *device) {
+            QWheelEvent e(c, c, QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false, Qt::MouseEventNotSynthesized, device);
+            QCoreApplication::sendEvent(area, &e);
+        };
+        const auto pointer = [&](QEvent::Type type, QPointF p, const QPointingDevice *device) {
+            QMouseEvent e(type, p, p, p, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier, device);
+            QCoreApplication::sendEvent(area, &e);
+        };
+        const auto rim = [&](const QPointingDevice *device) { // 30 degrees, five ticks
+            pointer(QEvent::MouseButtonPress, at(0), device);
+            for (int i = 1; i <= 15; ++i) {
+                pointer(QEvent::MouseMove, at(i * 2.0), device);
+            }
+            pointer(QEvent::MouseButtonRelease, at(30), device);
+        };
+
+        if (input == QLatin1String("mouse-wheel")) {
+            wheel(mouse);
+        } else if (input == QLatin1String("mouse-rim")) {
+            rim(mouse);
+        } else if (input == QLatin1String("pen-rim")) {
+            rim(&pen);
+        } else if (input == QLatin1String("touchpad-scroll")) {
+            wheel(pad.get());
+        } else if (input == QLatin1String("touchpad-twist")) {
+            QNativeGestureEvent e(Qt::RotateNativeGesture, pad.get(), 2, c, c, c, 12, QPointF());
+            QCoreApplication::sendEvent(area, &e);
+        } else if (input == QLatin1String("key-up")) {
+            key(area, Qt::Key_Up);
+        } else if (input == QLatin1String("key-pgup")) {
+            key(area, Qt::Key_PageUp);
+        } else if (input == QLatin1String("touch-rim")) {
+            QTest::touchEvent(&window, screen.get()).press(0, at(0).toPoint(), &window);
+            for (int i = 1; i <= 15; ++i) {
+                QTest::touchEvent(&window, screen.get()).move(0, at(i * 2.0).toPoint(), &window);
+            }
+            // Whole pixels: end a little past the fifth tick (30 degrees).
+            QTest::touchEvent(&window, screen.get()).move(0, at(33).toPoint(), &window);
+            QTest::touchEvent(&window, screen.get()).release(0, at(33).toPoint(), &window);
+        } else if (input == QLatin1String("touch-twist")) {
+            // Two fingers opposite each other, turned 13 degrees: two ticks.
+            QTest::touchEvent(&window, screen.get()).press(0, at(270).toPoint(), &window).press(1, at(90).toPoint(), &window);
+            for (double a : {0.0, 4.0, 8.0, 13.0}) {
+                QTest::touchEvent(&window, screen.get()).move(0, at(270 + a).toPoint(), &window).move(1, at(90 + a).toPoint(), &window);
+            }
+            QTest::touchEvent(&window, screen.get()).release(0, at(283).toPoint(), &window).release(1, at(103).toPoint(), &window);
+        }
+        QVERIFY2(std::abs(volume->property("current").toDouble() - expected) < 1e-9,
+                 qPrintable(QString::number(volume->property("current").toDouble())));
+        object->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
+        area->setParentItem(nullptr);
 #endif
     }
 

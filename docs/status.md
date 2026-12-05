@@ -1,5 +1,9 @@
 # Status
 
+## Exit check pre-run (2026-12-04)
+
+See `docs/exit-check.md`: every release 1 input row passes; the color wheel differs from its plate (decision). Hand checks are listed there. Interface: the renderer test takes `TICKTOCK_INPUT_QML_DIR` and `TICKTOCK_INPUT_MATRIX` (`dell-test.sh` already passes both).
+
 ## Artbook walk (2026-12-04)
 
 Done: see `docs/artbook-walk.md`. Back, Mute and hub glyphs, upright reel names, pad and pull fixes. Open: the detent plate against rule 2.11 (decision), the look differences (themes), the pull's hub text (engine), Back's orbit start point.
