@@ -52,24 +52,41 @@ private Q_SLOTS:
         QCOMPARE(colorCode({360, 1, 1}), std::string("#FF0000"));
     }
 
-    void pointSetsHueAndSaturation()
+    void theRingSetsTheHueOnly()
     {
-        Wheel w;
-        // Straight right (3 o'clock): hue 90; halfway from hub to rim: 0.5.
-        w.model.press({centre.x + 48 + 51, centre.y});
+        Wheel w; // hub 48, radius 150: the disc ends at 100.5
+        QCOMPARE(w.model.discRadius(), 100.5);
+        w.model.press({centre.x + 120, centre.y}); // 3 o'clock on the ring
         QVERIFY(std::abs(w.model.color().h - 90) < 1e-9);
-        QVERIFY(std::abs(w.model.color().s - 0.5) < 1e-9);
+        QCOMPARE(w.model.color().s, 0.5); // softness kept
         QCOMPARE(w.model.color().v, 0.8); // brightness kept
         QCOMPARE(w.binding.color(), w.model.color());
-        // Past the rim: full saturation (the targets reach the screen edge).
+        // Past the rim, and a drag in over the disc: still the hue.
         w.model.move({centre.x, centre.y + 400});
+        w.model.move({centre.x, centre.y + 60});
         QVERIFY(std::abs(w.model.color().h - 180) < 1e-9);
-        QCOMPARE(w.model.color().s, 1.0);
-        // The knob sits on it, at the rim.
-        QVERIFY(std::abs(w.model.knob().y - (centre.y + 150)) < 1e-9);
-        QCOMPARE(w.model.release({centre.x, centre.y + 400}), ColorWheelModel::Outcome::None);
-        // Ticks: one per 5 degrees of hue crossed.
+        QCOMPARE(w.model.color().s, 0.5);
+        QVERIFY(std::abs(w.model.hueMark().y - (centre.y + 125.25)) < 1e-9);
+        QCOMPARE(w.model.release({centre.x, centre.y + 60}), ColorWheelModel::Outcome::None);
         QCOMPARE(int(w.ticks.size()), 22 + 18); // 200 back to 90, then on to 180
+    }
+
+    void theDiscSetsTheSoftnessOnly()
+    {
+        Wheel w;
+        w.model.press({centre.x + 48 + 52.5 * 0.2, centre.y});
+        QVERIFY(std::abs(w.model.color().s - 0.2) < 1e-9);
+        QCOMPARE(w.model.color().h, 200.0); // hue kept
+        QCOMPARE(w.model.color().v, 0.8);
+        // Dragged out over the ring: full color, the hue still kept.
+        w.model.move({centre.x, centre.y - 140});
+        QCOMPARE(w.model.color().s, 1.0);
+        QCOMPARE(w.model.color().h, 200.0);
+        w.model.move({centre.x, centre.y - 10}); // into the hub: none
+        QCOMPARE(w.model.color().s, 0.0);
+        QVERIFY(std::abs(distance(w.model.softMark(), centre) - 48) < 1e-9);
+        w.model.release({centre.x, centre.y - 10});
+        QVERIFY(w.ticks.empty());
     }
 
     void hubDoesNothing()

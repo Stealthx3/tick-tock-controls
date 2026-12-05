@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // PLACEHOLDER LOOK (milestone M5): the color wheel (rule 2.13; plate p. 42).
-// Hue around the ring (red at 12 o'clock, clockwise), softer tints toward the
-// hub, a knob on the chosen color, and the hub filled with it and its code.
+// A hue ring (red at 12 o'clock, clockwise) around a softness disc of the
+// chosen hue, whiter toward the hub; a mark on each, and the hub filled with
+// the chosen color and its code.
 // Back orbits just outside the rim. tick-tock-themes owns the look.
 //
 // Timings at the default half-speed look (motion studies, "Color wheel"):
-// the knob follows the pen with a 50 ms lag and the hub follows the knob,
+// the marks follow the pen with a 50 ms lag and the hub follows them,
 // 50 ms (25 ms authored, guesses); Back orbits out in 440 ms.
 
 pragma ComponentBehavior: Bound
@@ -57,21 +58,26 @@ Item {
                 startAngle: 0; sweepAngle: 360
             }
         }
-        // Softer tints toward the hub: the grey of the same brightness, fading out
-        // from the hub's rim to the ring's.
+    }
+
+    // The softness disc: the chosen hue at its edge, none at the hub.
+    Shape {
+        anchors.fill: parent
+        opacity: view.wheel.available ? 1 : 0.35
+        preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeColor: "transparent"
             fillGradient: RadialGradient {
                 centerX: view.cx; centerY: view.cy
-                centerRadius: view.r
+                centerRadius: view.wheel.discRadius
                 focalX: view.cx; focalY: view.cy
                 focalRadius: view.wheel.hubRadius
                 GradientStop { position: 0.0; color: Qt.hsva(0, 0, view.wheel.brightness, 1) }
-                GradientStop { position: 1.0; color: Qt.hsva(0, 0, view.wheel.brightness, 0) }
+                GradientStop { position: 1.0; color: Qt.hsva(view.wheel.hue / 360, 1, view.wheel.brightness, 1) }
             }
             PathAngleArc {
                 centerX: view.cx; centerY: view.cy
-                radiusX: view.r; radiusY: view.r
+                radiusX: view.wheel.discRadius; radiusY: view.wheel.discRadius
                 startAngle: 0; sweepAngle: 360
             }
         }
@@ -89,21 +95,35 @@ Item {
         border.width: Math.max(4, view.r * 0.06)
     }
 
-    // The knob on the chosen color.
+    // The ring's mark, on the chosen hue (plate: a white ring).
     Rectangle {
-        id: knob
-        property point at: view.wheel.knob
+        property point at: view.wheel.hueMark
         Behavior on at { enabled: view.motionScale > 0; PropertyAnimation { duration: 50 * view.motionScale } }
         x: at.x - width / 2
         y: at.y - height / 2
         width: view.wheel.dragging ? 26 : 20
         height: width
         radius: width / 2
-        color: view.wheel.color
+        color: "transparent"
         border.color: "#ffffff" // from the plate
-        border.width: 4
+        border.width: 3
         visible: view.wheel.available
         Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
+    }
+
+    // The disc's mark, on the chosen softness (plate: a thin dark ring).
+    Rectangle {
+        property point at: view.wheel.softMark
+        Behavior on at { enabled: view.motionScale > 0; PropertyAnimation { duration: 50 * view.motionScale } }
+        x: at.x - width / 2
+        y: at.y - height / 2
+        width: view.wheel.softening ? 18 : 12
+        height: width
+        radius: width / 2
+        color: "transparent"
+        border.color: "#000000" // from the plate
+        border.width: 2
+        visible: view.wheel.available
     }
 
     // The hub: the chosen color and its code.

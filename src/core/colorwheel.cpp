@@ -54,10 +54,20 @@ Hsv ColorWheelModel::color() const
     return m_target.value_or(m_binding.color());
 }
 
-Point ColorWheelModel::knob() const
+double ColorWheelModel::discRadius() const
+{
+    return std::max(m_hubRadius, m_radius * m_metrics.discRatio);
+}
+
+Point ColorWheelModel::hueMark() const
+{
+    return pointAt(m_center, color().h, (discRadius() + m_radius) / 2);
+}
+
+Point ColorWheelModel::softMark() const
 {
     const Hsv c = color();
-    return pointAt(m_center, c.h, m_hubRadius + std::clamp(c.s, 0.0, 1.0) * (m_radius - m_hubRadius));
+    return pointAt(m_center, c.h, m_hubRadius + std::clamp(c.s, 0.0, 1.0) * (discRadius() - m_hubRadius));
 }
 
 Point ColorWheelModel::backCenter() const
@@ -77,6 +87,9 @@ ColorWheelModel::Part ColorWheelModel::partAt(Point p) const
     }
     if (distance(p, m_center) < m_hubRadius) {
         return Part::Hub;
+    }
+    if (distance(p, m_center) < discRadius()) {
+        return Part::Disc;
     }
     return Part::Ring; // out to the screen edge (rule 1.12)
 }
@@ -185,28 +198,35 @@ int ColorWheelModel::step2(int steps)
 
 int ColorWheelModel::setFromPoint(Point p)
 {
-    const double d = distance(p, m_center);
     Hsv c = color();
-    c.h = angleOf(m_center, p);
-    c.s = m_radius > m_hubRadius ? std::clamp((d - m_hubRadius) / (m_radius - m_hubRadius), 0.0, 1.0) : 1;
     if (c.v <= 0) {
-        c.v = 1; // black has no hue to show: pick at full brightness (PLACEHOLDER)
+        c.v = 1; // black has no color to show: pick at full brightness (PLACEHOLDER)
     }
-    return setColor(c);
+    if (m_pressed == Part::Disc) {
+        const double span = discRadius() - m_hubRadius;
+        c.s = span > 0 ? std::clamp((distance(p, m_center) - m_hubRadius) / span, 0.0, 1.0) : 1;
+        return setColor(c, 0.0);
+    }
+    const double from = c.h;
+    c.h = angleOf(m_center, p);
+    if (c.s <= 0) {
+        c.s = 1; // a grey has no hue to show: start from the full color (PLACEHOLDER, as step)
+    }
+    return setColor(c, wrapDelta(c.h - from));
 }
 
 void ColorWheelModel::press(Point p)
 {
     m_pressed = partAt(p);
-    if (m_pressed == Part::Ring) {
-        setFromPoint(p); // the knob jumps to the press
+    if (m_pressed == Part::Ring || m_pressed == Part::Disc) {
+        setFromPoint(p); // the mark jumps to the press
     }
     notify();
 }
 
 int ColorWheelModel::move(Point p)
 {
-    return m_pressed == Part::Ring ? setFromPoint(p) : 0;
+    return m_pressed == Part::Ring || m_pressed == Part::Disc ? setFromPoint(p) : 0;
 }
 
 ColorWheelModel::Outcome ColorWheelModel::release(Point p)
