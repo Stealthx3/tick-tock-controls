@@ -7,6 +7,7 @@
 // menus open as the A to Z reel in place of the engine's list. The calls are
 // the ones PieInputArea makes (tick-tock-input), by name.
 
+#include <QGuiApplication>
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QFile>
@@ -1375,5 +1376,16 @@ private Q_SLOTS:
     }
 };
 
-QTEST_MAIN(ControlHostTest)
+// The pie engine allows one open pie per session, through a name on the
+// session bus: another pie in another process (a second test, a live shell)
+// closes this test's pie under it, and a pull held then is dropped. This test
+// runs with no session bus, so nothing outside it can.
+int main(int argc, char **argv)
+{
+    qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ticktock-test-bus");
+    QGuiApplication app(argc, argv);
+    QTEST_SET_MAIN_SOURCE_PATH
+    ControlHostTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "controlhost_test.moc"
