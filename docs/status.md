@@ -1,5 +1,13 @@
 # Status
 
+## Anti-aliasing (2026-12-05)
+
+Done: every Rectangle in the controls' QML has `antialiasing: true` (a rotated
+one with no radius, such as the dial's bar and ticks, was jagged), every Shape
+uses the curve renderer, and file icons in the reel hub are smooth and
+mipmapped. Open: icons drawn by the theme (`ThemeIcon`) and the pie's own
+drawing belong to tick-tock-themes and the pie engine.
+
 ## Reel: two rings (2026-12-04)
 
 Done: the letters (and #) have their own band just outside the hub, in its own

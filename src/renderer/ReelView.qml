@@ -39,6 +39,7 @@ Item {
     readonly property real nameRadius: (bandOuter + reel.radius) / 2
 
     Rectangle { // the disc
+        antialiasing: true
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.reel.radius * 2
@@ -50,6 +51,7 @@ Item {
 
     // The letters' band: its own shade, with a hairline edge either side.
     Rectangle {
+        antialiasing: true
         objectName: "reelLetterBand"
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
@@ -73,6 +75,7 @@ Item {
         }
     }
     Rectangle { // inside the band: the disc's own shade again, round the hub
+        antialiasing: true
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.bandInner * 2 - 2
@@ -241,6 +244,7 @@ Item {
     // 2026-12-04); one without shows its name and the count. The icon is the
     // item's `icon`: a theme icon name, or a file's path or file: URL.
     Rectangle {
+        antialiasing: true
         id: hub
         readonly property string icon: view.reel.markerIcon
         readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
@@ -279,6 +283,7 @@ Item {
             }
         }
         Rectangle { // the inner fill
+            antialiasing: true
             anchors.fill: parent
             radius: width / 2
             color: themePalette.highlight
@@ -329,6 +334,8 @@ Item {
                     source: !hub.isFile ? "" : hub.icon.startsWith("/") ? "file://" + hub.icon : hub.icon
                     sourceSize: Qt.size(width * 2, height * 2)
                     fillMode: Image.PreserveAspectFit
+                    smooth: true
+                    mipmap: true
                 }
             }
             Text {

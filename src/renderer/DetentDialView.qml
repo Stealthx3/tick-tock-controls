@@ -35,6 +35,7 @@ Item {
 
     // The face.
     Rectangle {
+        antialiasing: true
         x: view.cx - width / 2
         y: view.cy - height / 2
         width: view.dial.radius * 2
@@ -115,6 +116,7 @@ Item {
 
     // The hub: the value with its unit, and what it belongs to.
     Rectangle {
+        antialiasing: true
         x: view.cx - width / 2
         y: view.cy - height / 2
         width: view.dial.hubRadius * 2

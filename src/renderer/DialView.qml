@@ -31,6 +31,7 @@ Item {
     // The fixed rim, and inside it the knurled knob body, which turns as a
     // whole with the value (plate "turn the volume"; rule 2.9).
     Rectangle {
+        antialiasing: true
         x: view.dial.center.x - width / 2
         y: view.dial.center.y - height / 2
         width: view.dial.radius * 2
@@ -41,6 +42,7 @@ Item {
         border.width: 1.5
     }
     Rectangle {
+        antialiasing: true
         id: disc
         x: view.dial.center.x - width / 2
         y: view.dial.center.y - height / 2
@@ -85,6 +87,7 @@ Item {
 
     // The hub: value, label and the bar.
     Rectangle {
+        antialiasing: true
         id: hub
         x: view.dial.center.x - width / 2
         y: view.dial.center.y - height / 2
@@ -125,6 +128,7 @@ Item {
         }
     }
     Rectangle { // the bar
+        antialiasing: true
         x: view.dial.barLeft
         y: view.dial.barY - height / 2
         width: view.dial.barRight - view.dial.barLeft
@@ -133,6 +137,7 @@ Item {
         color: themePalette.highlight
         opacity: view.dial.available ? 1 : 0.35
         Rectangle { // its handle
+            antialiasing: true
             width: 12; height: 12; radius: 6
             x: view.dial.fraction * parent.width - width / 2
             y: parent.height / 2 - height / 2
@@ -144,6 +149,7 @@ Item {
 
     // Mute, on the rim at the bottom (plate p. 39).
     Rectangle {
+        antialiasing: true
         visible: view.dial.hasMute
         Accessible.role: Accessible.Button
         Accessible.name: view.dial.muteLabel.length > 0 ? view.dial.muteLabel : qsTr("Mute")

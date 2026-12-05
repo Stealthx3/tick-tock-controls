@@ -33,6 +33,7 @@ Item {
 
     // The disc.
     Rectangle {
+        antialiasing: true
         x: view.cx - width / 2
         y: view.cy - height / 2
         width: view.pad.radius * 2
@@ -103,6 +104,7 @@ Item {
 
     // The pad.
     Rectangle {
+        antialiasing: true
         id: padRect
         x: view.cx - view.pad.padRadius
         y: view.cy - view.pad.padRadius
@@ -116,6 +118,7 @@ Item {
 
         // Physical colors, from the plate: cool to warm, bright to dark.
         Rectangle {
+            antialiasing: true
             anchors.fill: parent
             anchors.margins: 2
             radius: width / 2
@@ -126,6 +129,7 @@ Item {
             }
         }
         Rectangle {
+            antialiasing: true
             anchors.fill: parent
             anchors.margins: 2
             radius: width / 2
@@ -136,6 +140,7 @@ Item {
         }
         Shape { // the two axes
             anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeColor: "#59ffffff"
                 strokeWidth: 1
@@ -162,6 +167,7 @@ Item {
 
     // The puck.
     Rectangle {
+        antialiasing: true
         id: puck
         property point at: view.pad.puck
         Behavior on at {

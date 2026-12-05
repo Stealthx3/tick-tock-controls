@@ -296,6 +296,7 @@ Item {
         }
         // A control type this host does not know (from a newer menu): its name and Back.
         Rectangle {
+            antialiasing: true
             // The engine's PieController, untyped here: this module does not link the engine.
             readonly property var pie: root.host.pie
             readonly property var lv: pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
