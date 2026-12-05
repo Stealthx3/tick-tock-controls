@@ -1,5 +1,9 @@
 # Status
 
+## The tick sound (2026-12-04)
+
+Maintainer request: a light ratchet tick where the motion studies have a haptic tick. `ControlLayer` calls the themes' `FeedbackSounds.tick()` once per `ControlHost.ticked`: dial and detent notches, reel steps, hue and softness steps, hub pad steps, and the pull locking. Not the pull's rumble pulses, and not a drag in the softness disc, which has no steps. Needs tick-tock-themes with `tick()` (themes#79). Hand check: turn the volume dial slowly with the wheel: one light tick a notch.
+
 ## Exit check pre-run (2026-12-04)
 
 See `docs/exit-check.md`: every release 1 input row passes; the color wheel now has the plate's ring and disc (maintainer decision 2026-12-04; `ColorWheelController.knob` became `hueMark` and `softMark`, with `discRadius`). Hand checks are listed there. Interface: the renderer test takes `TICKTOCK_INPUT_QML_DIR` and `TICKTOCK_INPUT_MATRIX` (`dell-test.sh` already passes both).

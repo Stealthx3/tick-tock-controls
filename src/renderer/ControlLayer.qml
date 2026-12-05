@@ -18,6 +18,24 @@ Item {
     /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
     property real motionScale: 1
 
+    /// What ticks (its tick() is called once per step): the theme's ratchet
+    /// sound where the motion studies have a haptic tick (maintainer,
+    /// 2026-12-04). A test puts a spy here.
+    property var tickSound: feedback
+
+    FeedbackSounds {
+        id: feedback
+        theme: ActiveTheme.theme
+    }
+    // ControlHost reports each notch, reel step, hue, softness and pad step,
+    // and the pull locking: never movement between them.
+    Connections {
+        target: root.host
+        function onTicked() {
+            root.tickSound?.tick()
+        }
+    }
+
     /// The model for one control type's view: the open control, else the
     /// one of that type folding away, else nothing.
     function shown(open: var, type: string): var {

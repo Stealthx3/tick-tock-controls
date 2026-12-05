@@ -1064,6 +1064,57 @@ private Q_SLOTS:
 #endif
     }
 
+    // The tick sound (maintainer, 2026-12-04): ControlLayer calls tick() once
+    // for each step, and not for movement between steps.
+    void eachStepTicksTheSoundOnce()
+    {
+        QQmlComponent c(&engine);
+        c.setData("import QtQml\nQtObject { property int count: 0\nfunction tick() { ++count } }", QUrl());
+        const std::unique_ptr<QObject> spy(c.create());
+        QVERIFY2(spy, qPrintable(c.errorString()));
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        const QVariant before = layer->property("tickSound");
+        QVERIFY(before.value<QObject *>());
+        QVERIFY(before.value<QObject *>()->metaObject()->indexOfMethod("tick()") >= 0); // the themes' sound
+        layer->setProperty("tickSound", QVariant::fromValue(spy.get()));
+        const auto heard = [&] {
+            const int n = spy->property("count").toInt();
+            spy->setProperty("count", 0);
+            return n;
+        };
+        click(sliceCentre(pie, 0)); // the dial
+        QCOMPARE(heard(), 0); // opening it is no step
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QCOMPARE(heard(), 1);
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 0.5)); // between notches
+        QCOMPARE(heard(), 0);
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 0.5));
+        QCOMPARE(heard(), 1);
+        QMetaObject::invokeMethod(host, "back");
+        for (int slice : {3, 4, 6, 7}) { // reel, detent dial, color wheel, hub pad
+            QMetaObject::invokeMethod(pie, "dismiss");
+            summon();
+            click(sliceCentre(pie, slice));
+            heard();
+            QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // the reel starts at A
+            if (slice == 3) {
+                QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+            }
+            QVERIFY2(heard() == 1, qPrintable(QString::number(slice)));
+            if (slice == 6 || slice == 7) { // softness, and the pad's second value
+                QMetaObject::invokeMethod(host, "step2", Q_ARG(int, -1));
+                QVERIFY2(heard() == 1, qPrintable(QString::number(slice)));
+            }
+            QMetaObject::invokeMethod(host, "back");
+        }
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon();
+        pullTo(90); // past the notch: one click as it locks
+        QCOMPARE(heard(), 1);
+        call("pointerReleased", alongSlice(pie, 5, rim() + 90));
+        layer->setProperty("tickSound", before);
+    }
+
     void colorWheelOnANumberIsUnavailable()
     {
         // A color-wheel slice bound to a number has nothing to pick.
