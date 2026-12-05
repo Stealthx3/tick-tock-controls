@@ -11,6 +11,7 @@ import QtQuick.Shapes
 import org.ticktock.themes
 
 Rectangle {
+    antialiasing: true
     id: back
 
     /// The control's center and Back's place.

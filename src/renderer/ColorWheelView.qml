@@ -85,6 +85,7 @@ Item {
 
     // The dark outer rim around the hues (plate "Pick a color").
     Rectangle {
+        antialiasing: true
         x: view.cx - width / 2
         y: view.cy - height / 2
         width: view.r * 2 + 2 * border.width
@@ -97,6 +98,7 @@ Item {
 
     // The ring's mark, on the chosen hue (plate: a white ring).
     Rectangle {
+        antialiasing: true
         property point at: view.wheel.hueMark
         Behavior on at { enabled: view.motionScale > 0; PropertyAnimation { duration: 50 * view.motionScale } }
         x: at.x - width / 2
@@ -113,6 +115,7 @@ Item {
 
     // The disc's mark, on the chosen softness (plate: a thin dark ring).
     Rectangle {
+        antialiasing: true
         property point at: view.wheel.softMark
         Behavior on at { enabled: view.motionScale > 0; PropertyAnimation { duration: 50 * view.motionScale } }
         x: at.x - width / 2
@@ -128,6 +131,7 @@ Item {
 
     // The hub: the chosen color and its code.
     Rectangle {
+        antialiasing: true
         x: view.cx - width / 2
         y: view.cy - height / 2
         width: view.wheel.hubRadius * 2
