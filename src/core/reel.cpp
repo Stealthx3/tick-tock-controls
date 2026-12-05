@@ -109,23 +109,51 @@ bool ReelModel::itemVisible(std::size_t i) const
     return std::abs(double(i) - m_position) * m_metrics.degreesPerItem <= m_metrics.namesSpan / 2;
 }
 
+double ReelModel::letterBandInner() const
+{
+    return m_hubRadius + m_radius * m_metrics.letterGap;
+}
+
+double ReelModel::letterBandOuter() const
+{
+    return letterBandInner() + m_radius * m_metrics.letterBand;
+}
+
 Point ReelModel::letterCenter(std::size_t k) const
 {
-    return pointAt(m_center, m_letters[k].angle, m_hubRadius + (m_radius - m_hubRadius) * m_metrics.letterRing);
+    return pointAt(m_center, m_letters[k].angle, (letterBandInner() + letterBandOuter()) / 2);
 }
 
 std::optional<std::size_t> ReelModel::letterAt(Point p) const
 {
+    const double d = distance(p, m_center);
+    if (d < std::max(m_hubRadius, letterBandInner()) || d > letterBandOuter()) {
+        return std::nullopt;
+    }
     std::optional<std::size_t> best;
-    double bestDist = m_metrics.letterGrip * m_zoom;
+    double bestTurn = m_metrics.lettersSpan / double(letterCount - 1) / 2 + 1e-9;
     for (std::size_t k = 0; k < m_letters.size(); ++k) {
-        const double d = distance(p, letterCenter(k));
-        if (d <= bestDist) {
+        const double turn = std::abs(wrapDelta(angleOf(m_center, p) - m_letters[k].angle));
+        if (turn <= bestTurn) {
             best = k;
-            bestDist = d;
+            bestTurn = turn;
         }
     }
     return best;
+}
+
+std::optional<std::size_t> ReelModel::nameAt(Point p) const
+{
+    const double d = distance(p, m_center);
+    if (d <= letterBandOuter() || d > m_radius) {
+        return std::nullopt;
+    }
+    for (std::size_t i = 0; i < m_items.size(); ++i) {
+        if (itemVisible(i) && std::abs(wrapDelta(angleOf(m_center, p) - itemAngle(i))) <= m_metrics.degreesPerItem / 2) {
+            return i;
+        }
+    }
+    return std::nullopt;
 }
 
 Point ReelModel::backCenter() const
@@ -244,6 +272,8 @@ void ReelModel::spinToLetter(std::size_t k)
 void ReelModel::press(Point p, double time)
 {
     m_pressLetter.reset();
+    m_pressName.reset();
+    m_pressPoint = p;
     if (distance(p, backCenter()) <= backRadius()) {
         m_grip = Grip::Back;
     } else if (const auto k = letterAt(p)) {
@@ -253,6 +283,7 @@ void ReelModel::press(Point p, double time)
         m_grip = Grip::Hub;
     } else {
         m_grip = Grip::Rim;
+        m_pressName = nameAt(p);
         m_motion = Motion::Drag; // a press stops a spin
         m_lastAngle = angleOf(m_center, p);
         m_momentum.press(time, m_position);
@@ -290,6 +321,11 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
         return Outcome::None;
     case Grip::Rim:
         break;
+    }
+    // A tap on a name brings it to the marker. PLACEHOLDER: 6 px of slack.
+    if (m_pressName && distance(p, m_pressPoint) <= 6 * m_zoom) {
+        glideTo(double(*m_pressName), m_metrics.letterSpin);
+        return Outcome::None;
     }
     move(p, time);
     // A flick: momentum that decays (motion studies "Reel"), aimed so it

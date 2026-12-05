@@ -150,6 +150,9 @@ public:
     /// A step on an open control's second axis (Right and Left): the hub
     /// pad's second value, the color wheel's softness; a step elsewhere.
     Q_INVOKABLE void step2(int delta);
+    /// An activation that selects on release (a gamepad's A, Enter) went down
+    /// or came up: lights the reel's hub while held.
+    Q_INVOKABLE void activationHeld(bool held);
     /// The closing control's view has folded away: drop it.
     Q_INVOKABLE void folded();
 

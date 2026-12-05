@@ -48,8 +48,10 @@ struct ReelMetrics {
     double namesSpan = 160; ///< PLACEHOLDER: names show within half of this either side of the marker.
     double lettersFrom = 165; ///< GUESS (plate p. 38): A at about half past five ...
     double lettersSpan = 240; ///< ... clockwise round to Z at about 1 o'clock.
-    double letterRing = 0.5; ///< PLACEHOLDER: letters this far from the hub toward the rim.
-    double letterGrip = 13; ///< PLACEHOLDER: a letter's hit radius.
+    // Two rings (maintainer, 2026-12-04): the letters' band just outside the
+    // hub, the names' ring from it to the rim. Shares of the radius.
+    double letterGap = 0.03; ///< PLACEHOLDER: between the hub and the letters' band.
+    double letterBand = 0.15; ///< PLACEHOLDER: the band's depth.
     double backAngle = 225; ///< As the dial's Back: half past seven (decision log, open).
     double backOrbit = 26; ///< PLACEHOLDER.
     double backRadius = 16; ///< PLACEHOLDER.
@@ -117,6 +119,11 @@ public:
     double itemAngle(std::size_t sorted) const;
     bool itemVisible(std::size_t sorted) const;
     Point letterCenter(std::size_t letter) const;
+    /// The letters' band, and the names' ring from letterBandOuter() to the radius.
+    double letterBandInner() const;
+    double letterBandOuter() const;
+    /// The showing name under a point of the names' ring.
+    std::optional<std::size_t> nameAt(Point p) const;
     std::optional<std::size_t> letterAt(Point p) const;
     Point backCenter() const;
     double backRadius() const;
@@ -176,6 +183,8 @@ private:
     double m_notches = 0, m_degrees = 0;
 
     Grip m_grip = Grip::None;
+    std::optional<std::size_t> m_pressName;
+    Point m_pressPoint;
     std::optional<std::size_t> m_pressLetter;
     double m_lastAngle = 0;
 };

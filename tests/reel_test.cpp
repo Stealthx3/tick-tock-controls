@@ -112,6 +112,31 @@ private Q_SLOTS:
         QCOMPARE(r.atMarker(), std::string("ana"));
     }
 
+    void lettersAndNamesHaveTheirOwnRings()
+    {
+        for (const double zoom : {0.5, 1.0, 2.0}) {
+            Reel r;
+            r.model.setGeometry(r.centre, 53 * zoom, 150 * zoom, zoom);
+            const double in = r.model.letterBandInner(), out = r.model.letterBandOuter();
+            QVERIFY(in > 53 * zoom);
+            QVERIFY(out < 150 * zoom);
+            const double k = r.model.letters()[r.letter('K')].angle;
+            QCOMPARE(r.model.letterAt(pointAt(r.centre, k, in + 1)), std::optional<std::size_t>(r.letter('K')));
+            QCOMPARE(r.model.letterAt(pointAt(r.centre, k, out - 1)), std::optional<std::size_t>(r.letter('K')));
+            QVERIFY(!r.model.letterAt(pointAt(r.centre, k, out + 1)));
+            const std::size_t m = r.model.marker();
+            const double a = r.model.itemAngle(m + 1);
+            QVERIFY(!r.model.nameAt(pointAt(r.centre, a, out - 1)));
+            QCOMPARE(r.model.nameAt(pointAt(r.centre, a, out + 1)), std::optional<std::size_t>(m + 1));
+            // A tap on a name brings it to the marker.
+            const Point name = pointAt(r.centre, a, (out + 150 * zoom) / 2);
+            r.model.press(name, 0);
+            QCOMPARE(r.model.release(name, 40), ReelModel::Outcome::None);
+            r.model.advance(r.model.metrics().letterSpin + 1);
+            QCOMPARE(r.model.marker(), m + 1);
+        }
+    }
+
     void tapALetter()
     {
         Reel r;

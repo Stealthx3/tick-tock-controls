@@ -1,5 +1,17 @@
 # Status
 
+## Reel: two rings (2026-12-04)
+
+Done: the letters (and #) have their own band just outside the hub, in its own
+shade with hairline edges and the same angles as before; the names have the
+ring from there to the tick ring, wider and eliding less. Hit-testing follows
+the rings: the band picks a letter; a tap on a name brings it to the marker
+(interpretation: it does not open it, the hub does); a drag spins as before.
+Letters and names scale with pie zoom.
+
+Open points: the band's depth and gap are placeholders; the hub's "Open" text
+does not scale with zoom.
+
 ## Reel hub highlight (2026-12-04)
 
 Done: the reel's hub, which a click picks, shows a thicker amber ring and a
@@ -12,9 +24,10 @@ Open points: the amounts are placeholders; the cursor has not been seen in a
 live session. The highlight stays if the pointer leaves the pie's window from
 the hub, as no leave event reaches ControlHost.
 
-Interface need (tick-tock-input): a key or button press that will select on
-release sends the controller nothing, so a gamepad's A cannot light the hub
-(Enter is watched as a Qt key event).
+Interface need (tick-tock-input, asked by the integration session): a
+press-phase activate signal. `ControlHost.activationHeld(bool)` is ready for it
+(home-search's input wrapper must forward it); the name may change to input's.
+Until then a gamepad's A does not light the hub; Enter is watched as a Qt key.
 
 ## The reel's hub shows the icon (2026-12-04)
 

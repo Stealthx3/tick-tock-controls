@@ -32,7 +32,11 @@ Item {
     }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
-    readonly property real nameRadius: reel.radius * 0.785
+    // Two rings that never meet (core reel.h): the letters' band by the hub,
+    // the names' ring from it out to the rim, where the tick ring starts.
+    readonly property real bandInner: reel.letterBandInner
+    readonly property real bandOuter: reel.letterBandOuter
+    readonly property real nameRadius: (bandOuter + reel.radius) / 2
 
     Rectangle { // the disc
         x: view.reel.center.x - width / 2
@@ -42,6 +46,39 @@ Item {
         radius: width / 2
         color: themePalette.button
         border.color: themePalette.mid
+    }
+
+    // The letters' band: its own shade, with a hairline edge either side.
+    Rectangle {
+        objectName: "reelLetterBand"
+        x: view.reel.center.x - width / 2
+        y: view.reel.center.y - height / 2
+        width: view.bandOuter * 2
+        height: width
+        radius: width / 2
+        color: themePalette.window
+        opacity: 0.55
+    }
+    Repeater {
+        model: [view.bandInner, view.bandOuter]
+        delegate: Rectangle {
+            required property real modelData
+            x: (view.reel?.center.x ?? 0) - width / 2
+            y: (view.reel?.center.y ?? 0) - height / 2
+            width: modelData * 2
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.color: themePalette.mid
+        }
+    }
+    Rectangle { // inside the band: the disc's own shade again, round the hub
+        x: view.reel.center.x - width / 2
+        y: view.reel.center.y - height / 2
+        width: view.bandInner * 2 - 2
+        height: width
+        radius: width / 2
+        color: themePalette.button
     }
 
     // The marker wedge at its fixed place, inside the rim.
@@ -60,7 +97,7 @@ Item {
             PathAngleArc {
                 moveToStart: false
                 centerX: view.reel.center.x; centerY: view.reel.center.y
-                radiusX: view.reel.radius * 0.6; radiusY: radiusX
+                radiusX: view.bandOuter + view.reel.radius * 0.02; radiusY: radiusX
                 startAngle: view.reel.markerAngle - 90 + 7
                 sweepAngle: -14
             }
@@ -162,7 +199,13 @@ Item {
             readonly property real a: view.rad(modelData.angle)
             x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
             y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
-            width: (view.reel?.radius ?? 0) * 0.34 // upright (plate "Spin through contacts")
+            // Upright (plate "Spin through contacts"): as wide as the ring
+            // allows at its angle, and no wider than keeps its neighbours clear.
+            readonly property real depth: (view.reel?.radius ?? 0) - view.bandOuter
+            readonly property real apart: view.nameRadius * Math.PI / 10 // 18 degrees
+            width: Math.min(depth * 0.92 / Math.max(0.01, Math.abs(Math.cos(a))),
+                            apart / Math.max(0.01, Math.abs(Math.sin(a))))
+            font.pixelSize: Math.max(6, (view.reel?.radius ?? 0) * 0.08)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: modelData.label
@@ -187,7 +230,7 @@ Item {
             y: modelData.y - height / 2
             text: modelData.letter
             opacity: modelData.present ? 1 : 0.3
-            font.pixelSize: 11
+            font.pixelSize: Math.max(5, (view.bandOuter - view.bandInner) * 0.48)
             font.bold: current
             color: current ? themePalette.highlight : themePalette.buttonText
         }
