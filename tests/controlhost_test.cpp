@@ -462,21 +462,27 @@ private Q_SLOTS:
         const QPointF shift = host->property("shift").toPointF();
         QCOMPARE(c + shift, piePlace);
         QVERIFY(shift.x() < 0);
-        // The view starts at the pie's place and glides to the control's.
-        QQuickItem *view = nullptr;
-        std::function<void(QQuickItem *)> find = [&](QQuickItem *item) {
-            for (QQuickItem *i : item->childItems()) {
-                if (i->property("dial").value<QObject *>() == dial()) {
-                    view = i;
-                    return;
+        // The view starts at the pie's place and glides to the control's. It is
+        // looked up each time: a delegate on its way out may still be a child,
+        // and holding a pointer to it crashed about one run in forty.
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+            const QList<QQuickItem *> children = item->childItems();
+            for (auto i = children.crbegin(); i != children.crend(); ++i) { // newest first
+                if ((*i)->property("dial").value<QObject *>() == dial()) {
+                    return *i;
                 }
-                find(i);
+                if (QQuickItem *found = find(*i)) {
+                    return found;
+                }
             }
+            return nullptr;
         };
-        find(qobject_cast<QQuickItem *>(layer));
-        QVERIFY(view);
-        QVERIFY((view->mapToScene(c) - piePlace).manhattanLength() < 10);
-        QTRY_VERIFY_WITH_TIMEOUT((view->mapToScene(c) - c).manhattanLength() < 0.5, 1000);
+        const auto drawnAt = [&] {
+            QQuickItem *view = find(qobject_cast<QQuickItem *>(layer));
+            return view ? view->mapToScene(c) : QPointF(-1e6, -1e6);
+        };
+        QVERIFY((drawnAt() - piePlace).manhattanLength() < 10);
+        QTRY_VERIFY_WITH_TIMEOUT((drawnAt() - c).manhattanLength() < 0.5, 1000);
         // Closing, it glides back with the fold.
         QPointer<QObject> closed = dial();
         QMetaObject::invokeMethod(host, "back");
