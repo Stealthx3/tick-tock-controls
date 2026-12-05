@@ -1,8 +1,8 @@
 # Status
 
-## The reel's bead (2026-12-04)
+## The reel's hub shows the icon (2026-12-04)
 
-Maintainer request: a bead at 3 o'clock on the A to Z reel with the marked item's icon (`ReelBead.qml`). The icon is the menu item's `icon` (no new field): a theme icon name, or a file path or file: URL. The bead is the marker on the rim itself; a reel whose items carry no icon keeps a quiet dot there. Interface need: hosts (home and search's app lists) set `icon` on their items. Placeholders: size (44 px at radius 150), 120 ms crossfade.
+Maintainer decision, replacing the 3 o'clock icon bead: when the marked entry has an icon (the menu item's `icon`: a theme icon name, or a file path or file: URL), the reel's hub shows it with "Open" instead of the name; without one, the name and count. The hub opens the entry by click, tap, Enter and A. The marker on the rim is a quiet dot. The reel's hub is drawn here (`ReelView`), not by the engine or themes' look, which skip reel levels. Interface needs: home and search set `icon` on app items; themes draws Ember's rim ticks around the reel (`ControlHost.reel.center` and `radius`).
 
 ## The tick sound (2026-12-04)
 

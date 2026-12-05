@@ -1115,54 +1115,112 @@ private Q_SLOTS:
         layer->setProperty("tickSound", before);
     }
 
-    // The bead on the reel (maintainer, 2026-12-04): the marked item's icon,
-    // changing as the reel steps; none for a reel without icons.
-    void theReelsBeadShowsTheMarkedIcon()
+    // The reel's hub (maintainer, 2026-12-04): the marked entry's icon with
+    // "Open", else its name; and the hub opens the entry from every input.
+    static QString appsMenu()
+    {
+        QString items;
+        for (int i = 0; i < 10; ++i) {
+            const QString icon = i == 2 ? QString() : QStringLiteral("\"icon\":\"icon-%1\",").arg(i);
+            items += QStringLiteral("%1{\"id\":\"a%2\",\"label\":\"App %2\",%3\"action\":{\"type\":\"run\"}}")
+                         .arg(i ? QStringLiteral(",") : QString())
+                         .arg(i)
+                         .arg(icon);
+        }
+        return QStringLiteral("{\"format\":\"org.ticktock.menu\",\"version\":2,\"menu\":{\"id\":\"m\",\"label\":\"M\",\"items\":["
+                              "{\"id\":\"all\",\"label\":\"All apps\",\"items\":[")
+            + items + QStringLiteral("]},{\"id\":\"x\",\"label\":\"X\",\"action\":{\"type\":\"x\"}}]}}");
+    }
+
+    void openApps()
+    {
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, appsMenu())));
+        QVERIFY(ok.toBool());
+        click(sliceCentre(pie, 0));
+        QVERIFY(reel());
+    }
+
+    void theReelsHubShowsTheMarkedIconAndOpen()
     {
         QObject *layer = root->property("controlLayer").value<QObject *>();
-        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+        std::function<QQuickItem *(QQuickItem *, const QString &)> find = [&](QQuickItem *item, const QString &name) -> QQuickItem * {
             const QList<QQuickItem *> children = item->childItems();
             for (auto i = children.crbegin(); i != children.crend(); ++i) {
-                if ((*i)->objectName() == QLatin1String("reelBead")) {
+                if ((*i)->objectName() == name) {
                     return *i;
                 }
-                if (QQuickItem *found = find(*i)) {
+                if (QQuickItem *found = find(*i, name)) {
                     return found;
                 }
             }
             return nullptr;
         };
-        const auto bead = [&] {
-            return find(qobject_cast<QQuickItem *>(layer));
+        const auto hubItem = [&](const char *name) {
+            return find(qobject_cast<QQuickItem *>(layer), QString::fromLatin1(name));
         };
-        click(sliceCentre(pie, 3)); // names only
-        QVERIFY(bead());
-        QVERIFY(!reel()->property("hasIcons").toBool());
-        QVERIFY(!bead()->isVisible());
-        QMetaObject::invokeMethod(pie, "dismiss");
-
-        QString items;
-        for (int i = 0; i < 10; ++i) {
-            items += QStringLiteral("%1{\"id\":\"a%2\",\"label\":\"App %2\",\"icon\":\"icon-%2\",\"action\":{\"type\":\"run\"}}")
-                         .arg(i ? QStringLiteral(",") : QString())
-                         .arg(i);
-        }
-        const QString apps = QStringLiteral("{\"format\":\"org.ticktock.menu\",\"version\":2,\"menu\":{\"id\":\"m\",\"label\":\"M\",\"items\":["
-                                            "{\"id\":\"all\",\"label\":\"All apps\",\"items\":[")
-            + items + QStringLiteral("]},{\"id\":\"x\",\"label\":\"X\",\"action\":{\"type\":\"x\"}}]}}");
-        QVariant ok;
-        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, apps)));
-        QVERIFY(ok.toBool());
-        click(sliceCentre(pie, 0));
-        QVERIFY(reel());
-        QVERIFY(bead());
-        QVERIFY(bead()->isVisible());
-        QCOMPARE(bead()->property("icon").toString(), QStringLiteral("icon-0"));
-        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
-        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
-        QCOMPARE(bead()->property("icon").toString(), QStringLiteral("icon-1"));
-        QCOMPARE(bead()->property(bead()->property("second").toBool() ? "secondName" : "firstName").toString(), QStringLiteral("icon-1"));
+        const auto next = [&] {
+            QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+            QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        };
+        openApps();
+        QVERIFY(hubItem("reelHubIcon"));
+        QVERIFY(hubItem("reelHubIcon")->isVisible());
+        QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), QStringLiteral("icon-0"));
+        QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("Open"));
+        next();
+        QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), QStringLiteral("icon-1"));
+        next(); // no icon: its name, as before
+        QVERIFY(!hubItem("reelHubIcon")->isVisible());
+        QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("App 2"));
         QMetaObject::invokeMethod(host, "back");
+    }
+
+    void theReelsHubOpensTheEntry_data()
+    {
+        QTest::addColumn<QString>("input");
+        for (const char *row : {"click", "tap", "Enter", "A"}) {
+            QTest::newRow(row) << QString::fromLatin1(row);
+        }
+    }
+
+    void theReelsHubOpensTheEntry()
+    {
+#ifndef TICKTOCK_INPUT_DATA
+        QSKIP("needs tick-tock-input's QML module and data (TICKTOCK_INPUT_QML_DIR and TICKTOCK_INPUT_MATRIX)");
+#else
+        QFETCH(QString, input);
+        openApps();
+        const std::unique_ptr<QObject> object = inputArea();
+        auto *area = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(area);
+        QQuickWindow window;
+        window.resize(2000, 2000);
+        area->setSize(QSizeF(2000, 2000));
+        area->setParentItem(window.contentItem());
+        const QPointF c = reel()->property("center").toPointF();
+        const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        if (input == QLatin1String("click")) {
+            QMouseEvent press(QEvent::MouseButtonPress, c, c, c, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(area, &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, c, c, c, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(area, &release);
+        } else if (input == QLatin1String("tap")) {
+            QTest::touchEvent(&window, screen.get()).press(0, c.toPoint(), &window);
+            QTest::touchEvent(&window, screen.get()).release(0, c.toPoint(), &window);
+        } else if (input == QLatin1String("Enter")) {
+            key(area, Qt::Key_Return);
+        } else {
+            QMetaObject::invokeMethod(area, "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, true));
+            QMetaObject::invokeMethod(area, "gamepadButton", Q_ARG(QString, QStringLiteral("A")), Q_ARG(bool, false));
+        }
+        QCOMPARE(activated.size(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), (QStringList{QStringLiteral("all"), QStringLiteral("a0")}));
+        object->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
+        area->setParentItem(nullptr);
+#endif
     }
 
     void colorWheelOnANumberIsUnavailable()

@@ -29,8 +29,6 @@ class ReelController : public QObject
     /// The item at the marker: its name for the hub (rule 1.3).
     Q_PROPERTY(QString markerLabel READ markerLabel NOTIFY changed)
     Q_PROPERTY(QString markerIcon READ markerIcon NOTIFY changed)
-    /// True when any item carries an icon: the view then shows the bead.
-    Q_PROPERTY(bool hasIcons READ hasIcons CONSTANT)
     Q_PROPERTY(bool markerEnabled READ markerEnabled NOTIFY changed)
     Q_PROPERTY(int markerMenuIndex READ markerMenuIndex NOTIFY changed)
     Q_PROPERTY(double position READ position NOTIFY changed)
@@ -73,7 +71,6 @@ public:
     QString title() const;
     QString markerLabel() const;
     QString markerIcon() const;
-    bool hasIcons() const;
     bool markerEnabled() const;
     int markerMenuIndex() const;
     double position() const;

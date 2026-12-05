@@ -85,10 +85,8 @@ Item {
             }
         }
     }
-    // The marker on the rim: the icon bead where the items carry icons, else a
-    // quiet dot (maintainer, 2026-12-04).
+    // The marker on the rim: a quiet dot.
     Rectangle {
-        visible: !view.reel.hasIcons
         x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
         y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
         width: Math.max(10, view.reel.radius * 0.09)
@@ -105,17 +103,6 @@ Item {
             color: themePalette.highlight
         }
     }
-    ReelBead {
-        objectName: "reelBead"
-        visible: view.reel.hasIcons
-        z: 1 // over the names' ends
-        width: view.reel.radius * 44 / 150
-        height: width
-        x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
-        y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
-        icon: view.reel.markerIcon
-        motionScale: view.motionScale
-    }
 
     // The names along the rim.
     // The delegates below may outlive the control by a moment as it closes,
@@ -125,12 +112,9 @@ Item {
         delegate: Text {
             required property var modelData
             readonly property real a: view.rad(modelData.angle)
-            // The marked name makes room for the bead.
-            readonly property bool beside: modelData.atMarker && (view.reel?.hasIcons ?? false)
-            readonly property real out: beside ? (view.reel?.radius ?? 0) * 0.71 : view.nameRadius
-            x: (view.reel?.center.x ?? 0) + out * Math.cos(a) - width / 2
-            y: (view.reel?.center.y ?? 0) + out * Math.sin(a) - height / 2
-            width: (view.reel?.radius ?? 0) * (beside ? 0.28 : 0.34) // upright (plate "Spin through contacts")
+            x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
+            y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
+            width: (view.reel?.radius ?? 0) * 0.34 // upright (plate "Spin through contacts")
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: modelData.label
@@ -161,8 +145,15 @@ Item {
         }
     }
 
-    // The hub: the name at the marker (rule 1.3) and the count.
+    // The hub (rule 1.3). A marked entry with an icon shows it large with
+    // "Open" under it, so people know the hub opens it (maintainer,
+    // 2026-12-04); one without shows its name and the count. The icon is the
+    // item's `icon`: a theme icon name, or a file's path or file: URL.
     Rectangle {
+        id: hub
+        readonly property string icon: view.reel.markerIcon
+        readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
+        readonly property bool hasIcon: icon !== ""
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.reel.hubRadius * 2
@@ -174,17 +165,40 @@ Item {
         Column {
             anchors.centerIn: parent
             width: parent.width * 0.85
+            opacity: view.reel.markerEnabled ? 1 : 0.4
+            Item {
+                objectName: "reelHubIcon"
+                property string name: hub.icon
+                visible: hub.hasIcon
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: hub.width * 0.46
+                height: width
+                ThemeIcon {
+                    anchors.fill: parent
+                    visible: !hub.isFile
+                    name: hub.isFile ? "" : hub.icon
+                    color: themePalette.windowText
+                }
+                Image {
+                    anchors.fill: parent
+                    visible: hub.isFile
+                    source: !hub.isFile ? "" : hub.icon.startsWith("/") ? "file://" + hub.icon : hub.icon
+                    sourceSize: Qt.size(width * 2, height * 2)
+                    fillMode: Image.PreserveAspectFit
+                }
+            }
             Text {
+                objectName: "reelHubText"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: view.reel.markerLabel
+                text: hub.hasIcon ? qsTr("Open") : view.reel.markerLabel
                 font.bold: true
                 color: themePalette.windowText
-                opacity: view.reel.markerEnabled ? 1 : 0.4
             }
             Text {
                 width: parent.width
+                visible: !hub.hasIcon
                 horizontalAlignment: Text.AlignHCenter
                 text: view.reel.count
                 font.pixelSize: 10
