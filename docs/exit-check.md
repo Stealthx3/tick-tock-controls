@@ -32,7 +32,7 @@ From `docs/artbook-walk.md`; behavior is covered by `core.*` and `renderer.contr
 | Dial | pass |
 | Detent dial | pass: rule 2.11 (five sixths, with a gap) wins over the plate's full circle |
 | Flip slices | not provable here: the pie's own slices, drawn by the engine and themes (their walks) |
-| Color wheel | **fail**: the plate has a separate hue ring around a softness disc with its own mark; ours is one hue-to-white disc. Needs a decision (below) |
+| Color wheel | pass: a hue ring around a softness disc, each with its mark (maintainer, 2026-12-04: build the plate). `core.colorwheel` and `renderer.controlhost` `everyReleaseRowPicksHueAndSoftness` (every row picks hue and softness) |
 | Pull past the rim | pass (pointer line added); the hub's words are the engine's |
 | Reel | pass (dotted arc and marker added); the hub names the marked item (rule 1.3) instead of "spin to scroll" |
 | Hub pad | pass, without the plate's drag trail (a motion frame) |
@@ -46,10 +46,7 @@ In the Tick-Tock session, open the volume dial.
 2. Touch screen, if attached: circle one finger round the rim, then twist two fingers. Clockwise raises the volume.
 3. Pen, if attached: drag the tip round the rim clockwise. The volume rises.
 4. Mouse wheel: one notch changes the volume by exactly one step (2%).
-
-## Needs a decision
-
-- **Color wheel**: draw the plate's separate ring and inner softness disc? That also changes how softness is picked (today: distance from the hub), so it is not a drawing fix only. Recommendation: accept the single disc for release 1.
+5. Color wheel (accent color): click and drag on the outer ring: only the hue changes. Click and drag in the inner disc: only the softness changes (whiter toward the hub). A drag keeps its part when it crosses over. Up and Down turn the hue; Left and Right the softness.
 
 ## Not part of "done when"
 

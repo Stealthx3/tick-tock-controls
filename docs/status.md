@@ -2,7 +2,7 @@
 
 ## Exit check pre-run (2026-12-04)
 
-See `docs/exit-check.md`: every release 1 input row passes; the color wheel differs from its plate (decision). Hand checks are listed there. Interface: the renderer test takes `TICKTOCK_INPUT_QML_DIR` and `TICKTOCK_INPUT_MATRIX` (`dell-test.sh` already passes both).
+See `docs/exit-check.md`: every release 1 input row passes; the color wheel now has the plate's ring and disc (maintainer decision 2026-12-04; `ColorWheelController.knob` became `hueMark` and `softMark`, with `discRadius`). Hand checks are listed there. Interface: the renderer test takes `TICKTOCK_INPUT_QML_DIR` and `TICKTOCK_INPUT_MATRIX` (`dell-test.sh` already passes both).
 
 ## Artbook walk (2026-12-04)
 
@@ -402,7 +402,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 24. **Let go early**: the pie stays open, aimed at the pull slice (interpretation: "releasing early cancels" the pull, not the pie). A stroke that comes back inside the grab lets go of the slice, and the pointer is the pie's again.
 
 26. **Enter on the detent dial** keeps the value and closes the pie, as on the dial. The watch's "pressing the crown starts it" (plate p. 41) belongs to the timer's binding, not to the control (interpretation).
-27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise, and saturation from none at the hub's edge to full at the rim, read from plate p. 42 (placeholder). Hue and softness only (rule 2.13, settled). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
+27. **The color wheel's layout**: red at 12 o'clock with hue running clockwise (placeholder); a hue ring around a softness disc ending at 0.67 of the radius, none at the hub and full at its edge (plate p. 42; maintainer, 2026-12-04). Hue and softness only (rule 2.13, settled). Picking on black starts at full brightness, and turning a grey starts from full saturation (placeholders).
 28. **The color wheel's keys and stick**: the hue steps are settled (5° and 30°, rule 2.13). Right and Left now step the softness, 10% a step (GUESS). The left stick's direction is the hue ("tilt the left stick to the hue", motion studies), counted while tilted past half way (PLACEHOLDER). The stick does not set the softness: a stick springs back through every tilt when let go, so the softness would fall to none each time (interpretation). Which control sets it from a gamepad is open; the D-pad's left and right do now.
 
 30. **The hub pad's layout**: round, up the first value and right the second, presets at 12, 3, 6 and 9 (rule 2.16, settled). Still placeholders: the pad's radius (half the rim radius), and how the two ranges spread over the disc (the elliptical grid mapping, so the corners of both ranges are on the rim's diagonals: interpretation). Presets are equal slices from 12 o'clock in the binding's order, so a binding with other than four presets spaces them evenly (interpretation).

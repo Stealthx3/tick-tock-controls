@@ -69,9 +69,17 @@ double ColorWheelController::brightness() const
 {
     return m_model->color().v;
 }
-QPointF ColorWheelController::knob() const
+QPointF ColorWheelController::hueMark() const
 {
-    return q(m_model->knob());
+    return q(m_model->hueMark());
+}
+QPointF ColorWheelController::softMark() const
+{
+    return q(m_model->softMark());
+}
+double ColorWheelController::discRadius() const
+{
+    return m_model->discRadius();
 }
 QPointF ColorWheelController::center() const
 {
@@ -96,4 +104,8 @@ double ColorWheelController::backRadius() const
 bool ColorWheelController::dragging() const
 {
     return m_model->pressedPart() == ColorWheelModel::Part::Ring;
+}
+bool ColorWheelController::softening() const
+{
+    return m_model->pressedPart() == ColorWheelModel::Part::Disc;
 }

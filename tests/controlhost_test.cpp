@@ -127,10 +127,12 @@ class ControlHostTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
-        engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
         for (const QString &p : QStringLiteral(EXTRA_QML_DIRS).split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
             engine.addImportPath(p);
         }
+        // Last, so it is searched first: another build of this module in those
+        // folders (a whole-shell build) must not stand in for the one under test.
+        engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
         QQmlComponent c(&engine, QUrl::fromLocalFile(QStringLiteral(HARNESS)));
         root.reset(c.create());
         QVERIFY2(root, qPrintable(c.errorString()));
@@ -460,21 +462,27 @@ private Q_SLOTS:
         const QPointF shift = host->property("shift").toPointF();
         QCOMPARE(c + shift, piePlace);
         QVERIFY(shift.x() < 0);
-        // The view starts at the pie's place and glides to the control's.
-        QQuickItem *view = nullptr;
-        std::function<void(QQuickItem *)> find = [&](QQuickItem *item) {
-            for (QQuickItem *i : item->childItems()) {
-                if (i->property("dial").value<QObject *>() == dial()) {
-                    view = i;
-                    return;
+        // The view starts at the pie's place and glides to the control's. It is
+        // looked up each time: a delegate on its way out may still be a child,
+        // and holding a pointer to it crashed about one run in forty.
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+            const QList<QQuickItem *> children = item->childItems();
+            for (auto i = children.crbegin(); i != children.crend(); ++i) { // newest first
+                if ((*i)->property("dial").value<QObject *>() == dial()) {
+                    return *i;
                 }
-                find(i);
+                if (QQuickItem *found = find(*i)) {
+                    return found;
+                }
             }
+            return nullptr;
         };
-        find(qobject_cast<QQuickItem *>(layer));
-        QVERIFY(view);
-        QVERIFY((view->mapToScene(c) - piePlace).manhattanLength() < 10);
-        QTRY_VERIFY_WITH_TIMEOUT((view->mapToScene(c) - c).manhattanLength() < 0.5, 1000);
+        const auto drawnAt = [&] {
+            QQuickItem *view = find(qobject_cast<QQuickItem *>(layer));
+            return view ? view->mapToScene(c) : QPointF(-1e6, -1e6);
+        };
+        QVERIFY((drawnAt() - piePlace).manhattanLength() < 10);
+        QTRY_VERIFY_WITH_TIMEOUT((drawnAt() - c).manhattanLength() < 0.5, 1000);
         // Closing, it glides back with the fold.
         QPointer<QObject> closed = dial();
         QMetaObject::invokeMethod(host, "back");
@@ -628,12 +636,17 @@ private Q_SLOTS:
         QVERIFY(wheel);
         QVERIFY(wheel->property("available").toBool());
         QVERIFY(std::abs(wheel->property("hue").toDouble() - 200) < 0.1);
-        // A press straight down at the rim: cyan (hue 180), full saturation.
+        // A press straight down at the rim: cyan (hue 180), the softness kept.
         const QVariantMap lv = newest(pie);
         const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
         const double rim = lv.value(QStringLiteral("radius")).toDouble();
         call("pointerPressed", c + QPointF(0, rim));
         call("pointerReleased", c + QPointF(0, rim));
+        QVERIFY(std::abs(accent->property("currentColor").value<QColor>().hsvSaturationF() - 0.5) < 0.01);
+        // Then at the softness disc's edge: full color, the hue kept.
+        const QPointF edge = c + QPointF(0, wheel->property("discRadius").toDouble() - 0.01);
+        call("pointerPressed", edge);
+        call("pointerReleased", edge);
         const QColor picked = accent->property("currentColor").value<QColor>();
         QVERIFY(std::abs(picked.hsvHueF() * 360 - 180) < 0.5);
         QVERIFY(std::abs(picked.hsvSaturationF() - 1) < 0.01);
@@ -977,6 +990,75 @@ private Q_SLOTS:
         }
         QVERIFY2(std::abs(volume->property("current").toDouble() - expected) < 1e-9,
                  qPrintable(QString::number(volume->property("current").toDouble())));
+        object->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
+        area->setParentItem(nullptr);
+#endif
+    }
+
+    void everyReleaseRowPicksHueAndSoftness_data()
+    {
+        QTest::addColumn<QString>("input");
+        for (const char *row : {"mouse", "touchpad", "keyboard", "pen", "touch"}) {
+            QTest::newRow(row) << QString::fromLatin1(row);
+        }
+    }
+
+    // One color binding, turned and softened by every release 1 input row: a
+    // pointer taps the ring and the disc, the keys use Up and Right.
+    void everyReleaseRowPicksHueAndSoftness()
+    {
+#ifndef TICKTOCK_INPUT_DATA
+        QSKIP("needs tick-tock-input's QML module and data (TICKTOCK_INPUT_QML_DIR and TICKTOCK_INPUT_MATRIX)");
+#else
+        QFETCH(QString, input);
+        const std::unique_ptr<QObject> object = inputArea();
+        auto *area = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(area);
+        QQuickWindow window;
+        window.resize(2000, 2000);
+        area->setSize(QSizeF(2000, 2000));
+        area->setParentItem(window.contentItem());
+        QObject *accent = root->property("accent").value<QObject *>();
+        accent->setProperty("currentColor", QColor::fromHsvF(200.0f / 360, 0.5f, 0.8f));
+        click(sliceCentre(pie, 6));
+        QObject *wheel = host->property("colorWheel").value<QObject *>();
+        QVERIFY(wheel);
+        const QPointF c = wheel->property("center").toPointF();
+        const double hub = wheel->property("hubRadius").toDouble();
+        const double disc = wheel->property("discRadius").toDouble();
+        const QPointF ring = c + QPointF((disc + wheel->property("radius").toDouble()) / 2, 0); // 3 o'clock: hue 90
+        const QPointF soft = c + QPointF(0, hub + 0.8 * (disc - hub)); // softness 0.8
+        const std::unique_ptr<QPointingDevice> screen(QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen));
+        const std::unique_ptr<QPointingDevice> pad(QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad));
+        const QPointingDevice pen(QStringLiteral("pen"), 7, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
+                                  QInputDevice::Capability::Position, 1, 3);
+        for (QPointF p : {ring, soft}) {
+            if (input == QLatin1String("keyboard")) {
+                break;
+            }
+            if (input == QLatin1String("touch")) {
+                QTest::touchEvent(&window, screen.get()).press(0, p.toPoint(), &window);
+                QTest::touchEvent(&window, screen.get()).release(0, p.toPoint(), &window);
+                continue;
+            }
+            // A touchpad's pointer reaches Qt as the pointer does.
+            const QPointingDevice *device = input == QLatin1String("pen") ? &pen
+                : input == QLatin1String("touchpad")                      ? pad.get()
+                                                                          : QPointingDevice::primaryPointingDevice();
+            QMouseEvent press(QEvent::MouseButtonPress, p, p, p, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier, device);
+            QCoreApplication::sendEvent(area, &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, p, p, p, Qt::LeftButton, Qt::NoButton, Qt::NoModifier, device);
+            QCoreApplication::sendEvent(area, &release);
+        }
+        if (input == QLatin1String("keyboard")) {
+            key(area, Qt::Key_Up); // one hue step
+            key(area, Qt::Key_Right); // one softness step
+        }
+        const QColor picked = accent->property("currentColor").value<QColor>();
+        const double hue = input == QLatin1String("keyboard") ? 205 : 90;
+        const double saturation = input == QLatin1String("keyboard") ? 0.6 : 0.8;
+        QVERIFY2(std::abs(picked.hsvHueF() * 360 - hue) < 1, qPrintable(QString::number(picked.hsvHueF() * 360)));
+        QVERIFY2(std::abs(picked.hsvSaturationF() - saturation) < 0.03, qPrintable(QString::number(picked.hsvSaturationF())));
         object->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
         area->setParentItem(nullptr);
 #endif

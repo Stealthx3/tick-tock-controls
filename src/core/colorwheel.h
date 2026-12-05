@@ -5,13 +5,15 @@
 // toward the hub, the chosen color and its code in the hub. It opens in the
 // pie's place (rule 2.7) and is bound to a color binding (BindingKind::Color).
 //
-// A pointer, pen or finger anywhere outside the hub sets the color absolutely:
-// its direction is the hue (red at 12 o'clock, clockwise: PLACEHOLDER) and its
-// distance from the hub the saturation, full at the rim and beyond (the
-// targets reach the screen edge, rule 1.12). The wheel, keys and a twist turn
-// the hue. It sets hue and softness (saturation) only: the color's
-// brightness (HSV value) stays with the theme (artbook edition 5.13, rule
-// 2.13). Back orbits as on the dial.
+// As the plate draws it (maintainer, 4 December 2026): a hue ring around a
+// softness disc, each with its own mark. A pointer, pen or finger pressed on
+// the ring, or past it out to the screen edge (rule 1.12), sets the hue by
+// direction (red at 12 o'clock, clockwise: PLACEHOLDER) and keeps the
+// softness. Pressed in the disc it sets the softness by its distance from the
+// hub (full color at the disc's edge, none at the hub) and keeps the hue. A
+// drag keeps the part it started on. The wheel, keys and a twist turn the
+// hue; Left and Right step the softness. Brightness (HSV value) stays with the
+// theme (artbook edition 5.13, rule 2.13). Back orbits as on the dial.
 
 #pragma once
 
@@ -26,6 +28,7 @@ namespace ticktock::controls
 {
 
 struct ColorWheelMetrics {
+    double discRatio = 0.67; ///< The softness disc's edge as a share of the radius (read off the plate).
     double hueStep = 5; ///< Rule 2.13 (edition 5.13): one wheel notch, key or tick turns the hue this far.
     double huePage = 30; ///< Rule 2.13 (edition 5.13): Page Up and Page Down.
     double saturationStep = 0.1; ///< GUESS: Left and Right (the second axis) step the softness this far.
@@ -37,7 +40,7 @@ struct ColorWheelMetrics {
 class ColorWheelModel
 {
 public:
-    enum class Part { None, Hub, Ring, Back };
+    enum class Part { None, Hub, Disc, Ring, Back };
     enum class Outcome { None, Back };
 
     explicit ColorWheelModel(Binding &binding, ColorWheelMetrics metrics = {});
@@ -59,14 +62,20 @@ public:
         return m_radius;
     }
 
+    /// Where the softness disc ends and the hue ring starts.
+    double discRadius() const;
+
     /// The color being set: the last request until the source confirms it.
     Hsv color() const;
     std::string code() const
     {
         return colorCode(color());
     }
-    /// Where the knob sits: the hue's direction, the saturation's distance.
-    Point knob() const;
+    /// The ring's mark: the hue's direction, on the middle of the ring.
+    Point hueMark() const;
+    /// The disc's mark: the same direction, the saturation's way from the hub
+    /// to the disc's edge.
+    Point softMark() const;
     Point backCenter() const;
     double backRadius() const;
     Part partAt(Point p) const;
@@ -98,7 +107,7 @@ private:
     /// `hueTurned`: how far the hue turned, in its direction, for the ticks
     /// (the short way round when not given, as a pointer jumps).
     int setColor(Hsv next, std::optional<double> hueTurned = std::nullopt);
-    int setFromPoint(Point p);
+    int setFromPoint(Point p); ///< By the pressed part: ring or disc.
     void notify();
 
     Binding &m_binding;

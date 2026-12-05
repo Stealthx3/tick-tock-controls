@@ -32,13 +32,18 @@ class ColorWheelController : public QObject
     Q_PROPERTY(double saturation READ saturation NOTIFY changed)
     /// The wheel's brightness (HSV value), kept while picking.
     Q_PROPERTY(double brightness READ brightness NOTIFY changed)
-    Q_PROPERTY(QPointF knob READ knob NOTIFY changed)
+    /// The ring's mark (the hue) and the disc's (the softness).
+    Q_PROPERTY(QPointF hueMark READ hueMark NOTIFY changed)
+    Q_PROPERTY(QPointF softMark READ softMark NOTIFY changed)
+    Q_PROPERTY(double discRadius READ discRadius NOTIFY changed)
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
     Q_PROPERTY(double hubRadius READ hubRadius NOTIFY changed)
     Q_PROPERTY(double radius READ radius NOTIFY changed)
     Q_PROPERTY(QPointF backCenter READ backCenter NOTIFY changed)
     Q_PROPERTY(double backRadius READ backRadius NOTIFY changed)
+    /// A drag on the ring, or on the disc.
     Q_PROPERTY(bool dragging READ dragging NOTIFY changed)
+    Q_PROPERTY(bool softening READ softening NOTIFY changed)
 
 public:
     /// `binding` may be null, or not a color binding: the wheel then shows
@@ -62,13 +67,16 @@ public:
     double hue() const;
     double saturation() const;
     double brightness() const;
-    QPointF knob() const;
+    QPointF hueMark() const;
+    QPointF softMark() const;
+    double discRadius() const;
     QPointF center() const;
     double hubRadius() const;
     double radius() const;
     QPointF backCenter() const;
     double backRadius() const;
     bool dragging() const;
+    bool softening() const;
 
 Q_SIGNALS:
     void changed();

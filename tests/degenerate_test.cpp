@@ -197,7 +197,7 @@ private Q_SLOTS:
                     }
                     const Hsv h = model.color();
                     QVERIFY(isFinite(h.h) && isFinite(h.s) && isFinite(h.v));
-                    QVERIFY(isFinite(model.knob()) && isFinite(model.backCenter()));
+                    QVERIFY(isFinite(model.hueMark()) && isFinite(model.softMark()) && isFinite(model.backCenter()));
                 }
             }
         }
