@@ -180,6 +180,9 @@ private Q_SLOTS:
     void onToggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
 
 private:
+    bool overReelHub(qreal x, qreal y) const;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
     ObjectBinding *find(const QString &id) const;
     ObjectBinding *toggleBinding(const QString &id, bool *viaToggle) const;
     /// Close the open control. `fold`: keep it as closing() for its view to
