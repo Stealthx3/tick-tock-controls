@@ -80,27 +80,57 @@ Item {
             PathAngleArc {
                 centerX: view.reel.center.x; centerY: view.reel.center.y
                 radiusX: view.reel.radius * 1.08; radiusY: radiusX
-                startAngle: view.reel.markerAngle - 90 - 50
-                sweepAngle: 100
+                startAngle: view.reel.markerAngle - 90 - 17
+                sweepAngle: 34 // short, centred on the marker (maintainer, 2026-12-04)
             }
         }
     }
-    // The marker on the rim: a quiet dot.
-    Rectangle {
-        x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
-        y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
-        width: Math.max(10, view.reel.radius * 0.09)
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.mid
-        border.width: 1
-        Rectangle {
+    // The marker: a dot held in a brace, a saddle clamped across the rim like a
+    // bezel's index in its clip, with a notch either side of the dot
+    // (maintainer, 2026-12-04). Hairline rim; amber only for the live dot.
+    Item {
+        objectName: "reelBrace"
+        readonly property real unit: view.reel.radius
+        x: view.reel.center.x + unit * Math.cos(view.rad(view.reel.markerAngle))
+        y: view.reel.center.y + unit * Math.sin(view.rad(view.reel.markerAngle))
+        // Its x axis points out along the radius.
+        rotation: view.reel.markerAngle - 90
+        Rectangle { // the saddle
             anchors.centerIn: parent
-            width: parent.width * 0.4
-            height: width
-            radius: width / 2
-            color: themePalette.highlight
+            width: Math.max(12, parent.unit * 0.13)
+            height: Math.max(14, parent.unit * 0.16)
+            radius: width * 0.28
+            color: themePalette.window
+            border.color: themePalette.light
+            border.width: 1
+            antialiasing: true
+            Rectangle { // the dot's seat
+                anchors.centerIn: parent
+                width: parent.width * 0.62
+                height: width
+                radius: width / 2
+                color: themePalette.base
+                border.color: themePalette.mid
+                border.width: 1
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.56
+                    height: width
+                    radius: width / 2
+                    color: themePalette.highlight
+                }
+            }
+            Repeater { // the notches, above and below the dot
+                model: 2
+                delegate: Rectangle {
+                    required property int index
+                    anchors.horizontalCenter: parent?.horizontalCenter
+                    y: index === 0 ? 0 : (parent?.height ?? 0) - height
+                    width: Math.max(2, (parent?.width ?? 0) * 0.18)
+                    height: Math.max(2, (parent?.height ?? 0) * 0.14)
+                    color: themePalette.light
+                }
+            }
         }
     }
 
