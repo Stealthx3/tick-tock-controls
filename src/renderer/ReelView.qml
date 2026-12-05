@@ -67,6 +67,43 @@ Item {
         }
     }
 
+    // The dotted arc outside the rim by the marker, and the marker's button
+    // on the rim (plate "Spin through contacts").
+    Shape {
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: themePalette.highlight
+            strokeWidth: 2
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [2, 2]
+            PathAngleArc {
+                centerX: view.reel.center.x; centerY: view.reel.center.y
+                radiusX: view.reel.radius * 1.08; radiusY: radiusX
+                startAngle: view.reel.markerAngle - 90 - 50
+                sweepAngle: 100
+            }
+        }
+    }
+    Rectangle {
+        x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
+        y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
+        width: Math.max(12, view.reel.radius * 0.13)
+        height: width
+        radius: width / 2
+        color: themePalette.window
+        border.color: themePalette.windowText
+        border.width: 2
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width * 0.3
+            height: width
+            radius: width / 2
+            color: themePalette.windowText
+        }
+    }
+
     // The names along the rim.
     // The delegates below may outlive the control by a moment as it closes,
     // so they read it null-safe.

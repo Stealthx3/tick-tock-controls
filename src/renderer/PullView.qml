@@ -71,6 +71,24 @@ Item {
         }
     }
 
+    // The pointer line, along the slice to as far as it is pulled (plate "Delete
+    // by pulling past the rim").
+    Shape {
+        anchors.fill: parent
+        visible: view.pull.held
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: themePalette.highlight
+            strokeWidth: 2
+            strokeStyle: ShapePath.DashLine
+            dashPattern: [2, 2]
+            startX: view.px(view.pull.angle, view.pull.innerRadius)
+            startY: view.py(view.pull.angle, view.pull.innerRadius)
+            PathLine { x: view.px(view.pull.angle, view.outer); y: view.py(view.pull.angle, view.outer) }
+        }
+    }
+
     // The notch.
     Shape {
         id: notch
