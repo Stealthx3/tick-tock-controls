@@ -91,6 +91,8 @@ Item {
     Item {
         objectName: "reelBrace"
         readonly property real unit: view.reel.radius
+        // The metal's faint white hairline (the theme's rim color is too dim at this size).
+        readonly property color edge: Qt.alpha(themePalette.windowText, 0.45)
         x: view.reel.center.x + unit * Math.cos(view.rad(view.reel.markerAngle))
         y: view.reel.center.y + unit * Math.sin(view.rad(view.reel.markerAngle))
         // Its x axis points out along the radius.
@@ -101,7 +103,7 @@ Item {
             height: Math.max(14, parent.unit * 0.16)
             radius: width * 0.28
             color: themePalette.window
-            border.color: themePalette.light
+            border.color: parent.edge
             border.width: 1
             antialiasing: true
             Rectangle { // the dot's seat
@@ -110,7 +112,7 @@ Item {
                 height: width
                 radius: width / 2
                 color: themePalette.base
-                border.color: themePalette.mid
+                border.color: Qt.alpha(themePalette.windowText, 0.25)
                 border.width: 1
                 Rectangle {
                     anchors.centerIn: parent
@@ -128,7 +130,7 @@ Item {
                     y: index === 0 ? 0 : (parent?.height ?? 0) - height
                     width: Math.max(2, (parent?.width ?? 0) * 0.18)
                     height: Math.max(2, (parent?.height ?? 0) * 0.14)
-                    color: themePalette.light
+                    color: Qt.alpha(themePalette.windowText, 0.45)
                 }
             }
         }
