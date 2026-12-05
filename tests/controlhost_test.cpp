@@ -1138,7 +1138,7 @@ private Q_SLOTS:
         click(sliceCentre(pie, 3)); // names only
         QVERIFY(bead());
         QVERIFY(!reel()->property("hasIcons").toBool());
-        QVERIFY(!bead()->isVisibleTo(bead()->parentItem()));
+        QVERIFY(!bead()->isVisible());
         QMetaObject::invokeMethod(pie, "dismiss");
 
         QString items;
@@ -1156,7 +1156,7 @@ private Q_SLOTS:
         click(sliceCentre(pie, 0));
         QVERIFY(reel());
         QVERIFY(bead());
-        QVERIFY(bead()->isVisibleTo(bead()->parentItem()));
+        QVERIFY(bead()->isVisible());
         QCOMPARE(bead()->property("icon").toString(), QStringLiteral("icon-0"));
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
         QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
