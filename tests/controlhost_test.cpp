@@ -1115,6 +1115,56 @@ private Q_SLOTS:
         layer->setProperty("tickSound", before);
     }
 
+    // The bead on the reel (maintainer, 2026-12-04): the marked item's icon,
+    // changing as the reel steps; none for a reel without icons.
+    void theReelsBeadShowsTheMarkedIcon()
+    {
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+            const QList<QQuickItem *> children = item->childItems();
+            for (auto i = children.crbegin(); i != children.crend(); ++i) {
+                if ((*i)->objectName() == QLatin1String("reelBead")) {
+                    return *i;
+                }
+                if (QQuickItem *found = find(*i)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        const auto bead = [&] {
+            return find(qobject_cast<QQuickItem *>(layer));
+        };
+        click(sliceCentre(pie, 3)); // names only
+        QVERIFY(bead());
+        QVERIFY(!reel()->property("hasIcons").toBool());
+        QVERIFY(!bead()->isVisibleTo(bead()->parentItem()));
+        QMetaObject::invokeMethod(pie, "dismiss");
+
+        QString items;
+        for (int i = 0; i < 10; ++i) {
+            items += QStringLiteral("%1{\"id\":\"a%2\",\"label\":\"App %2\",\"icon\":\"icon-%2\",\"action\":{\"type\":\"run\"}}")
+                         .arg(i ? QStringLiteral(",") : QString())
+                         .arg(i);
+        }
+        const QString apps = QStringLiteral("{\"format\":\"org.ticktock.menu\",\"version\":2,\"menu\":{\"id\":\"m\",\"label\":\"M\",\"items\":["
+                                            "{\"id\":\"all\",\"label\":\"All apps\",\"items\":[")
+            + items + QStringLiteral("]},{\"id\":\"x\",\"label\":\"X\",\"action\":{\"type\":\"x\"}}]}}");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, apps)));
+        QVERIFY(ok.toBool());
+        click(sliceCentre(pie, 0));
+        QVERIFY(reel());
+        QVERIFY(bead());
+        QVERIFY(bead()->isVisibleTo(bead()->parentItem()));
+        QCOMPARE(bead()->property("icon").toString(), QStringLiteral("icon-0"));
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(bead()->property("icon").toString(), QStringLiteral("icon-1"));
+        QCOMPARE(bead()->property(bead()->property("second").toBool() ? "secondName" : "firstName").toString(), QStringLiteral("icon-1"));
+        QMetaObject::invokeMethod(host, "back");
+    }
+
     void colorWheelOnANumberIsUnavailable()
     {
         // A color-wheel slice bound to a number has nothing to pick.

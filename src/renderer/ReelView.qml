@@ -87,6 +87,7 @@ Item {
         }
     }
     Rectangle {
+        visible: !view.reel.hasIcons // the bead stands there instead
         x: view.reel.center.x + view.reel.radius * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
         y: view.reel.center.y + view.reel.radius * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
         width: Math.max(12, view.reel.radius * 0.13)
@@ -102,6 +103,19 @@ Item {
             radius: width / 2
             color: themePalette.windowText
         }
+    }
+
+    // The bead with the marked item's icon, just outside the rim at the marker.
+    ReelBead {
+        objectName: "reelBead"
+        visible: view.reel.hasIcons
+        width: view.reel.radius * 40 / 150
+        height: width
+        readonly property real out: view.reel.radius + width / 2
+        x: view.reel.center.x + out * Math.cos(view.rad(view.reel.markerAngle)) - width / 2
+        y: view.reel.center.y + out * Math.sin(view.rad(view.reel.markerAngle)) - height / 2
+        icon: view.reel.markerIcon
+        motionScale: view.motionScale
     }
 
     // The names along the rim.

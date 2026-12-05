@@ -87,6 +87,15 @@ QString ReelController::markerIcon() const
     }
     return {};
 }
+bool ReelController::hasIcons() const
+{
+    for (const Entry &e : m_entries) {
+        if (!e.icon.isEmpty()) {
+            return true;
+        }
+    }
+    return false;
+}
 bool ReelController::markerEnabled() const
 {
     return m_model->pick().has_value();
