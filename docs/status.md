@@ -1,5 +1,18 @@
 # Status
 
+## Reel hub hover highlight (2026-12-04)
+
+Done: a mouse over the reel's hub thickens its amber ring, adds a soft fill and
+glow, rises it to 1.04 (140 ms times AnimationSpeed; instant with effects off)
+and shows a pointing hand. `ReelController.hubHovered` is set by
+`ControlHost.pointerMoved`; touch (moves only while down) and keys do not set
+it. The reel's hub is the only hub that a click picks; the dial, colour wheel
+and hub pad hubs are unchanged.
+
+Open points: the amounts are placeholders; the pointing hand has not been seen
+in a live session (offscreen frames only). The highlight stays if the pointer
+leaves the pie's window from the hub, as no leave event reaches ControlHost.
+
 ## The reel's hub shows the icon (2026-12-04)
 
 Maintainer decision, replacing the 3 o'clock icon bead: when the marked entry has an icon (the menu item's `icon`: a theme icon name, or a file path or file: URL), the reel's hub shows it with "Open" instead of the name; without one, the name and count. The hub opens the entry by click, tap, Enter and A. The marker is a dot in a brace that follows the rim and tapers into the outer edge of the theme's tick ring (reel radius to discOuter times it); the dotted arc, a third of its former sweep, sits just outside the ring (maintainer, 2026-12-04; sizes are placeholders). The reel's hub is drawn here (`ReelView`), not by the engine or themes' look, which skip reel levels. Interface needs: home and search set `icon` on app items; themes draws Ember's rim ticks around the reel (`ControlHost.reel.center` and `radius`).
