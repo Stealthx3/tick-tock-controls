@@ -1096,7 +1096,10 @@ private Q_SLOTS:
             summon();
             click(sliceCentre(pie, slice));
             heard();
-            QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+            QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // the reel starts at A
+            if (slice == 3) {
+                QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+            }
             QVERIFY2(heard() == 1, qPrintable(QString::number(slice)));
             if (slice == 6 || slice == 7) { // softness, and the pad's second value
                 QMetaObject::invokeMethod(host, "step2", Q_ARG(int, -1));
