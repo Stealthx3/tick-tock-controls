@@ -220,7 +220,7 @@ Item {
         radius: width / 2
         color: themePalette.window
         border.color: themePalette.highlight
-        border.width: 2 + 2 * lift
+        border.width: 2
 
         Repeater { // the glow: soft amber rings fading outwards
             model: 4
@@ -248,6 +248,21 @@ Item {
             visible: hub.highlighted
             acceptedButtons: Qt.NoButton
             cursorShape: Qt.PointingHandCursor
+        }
+        Shape { // the ring, thickening (a wide Rectangle border notches)
+            anchors.fill: parent
+            visible: hub.lift > 0
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: themePalette.highlight
+                strokeWidth: 2 + 2 * hub.lift
+                PathAngleArc {
+                    centerX: hub.width / 2; centerY: hub.height / 2
+                    radiusX: hub.width / 2 - 1 - hub.lift; radiusY: radiusX
+                    sweepAngle: 360
+                }
+            }
         }
         Column {
             anchors.centerIn: parent
