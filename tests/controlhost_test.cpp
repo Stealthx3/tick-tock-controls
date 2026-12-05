@@ -1220,6 +1220,14 @@ private Q_SLOTS:
         QVERIFY(hovered());
         QVERIFY(QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, false)));
         QVERIFY(!hovered());
+        // It also tells of a button or finger going down, before the press: one
+        // away from the hub does not leave it lit.
+        QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, true));
+        at("pointerPressed", c + QPointF(r + 5, 0));
+        QVERIFY(!hovered());
+        QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, false));
+        at("pointerReleased", c + QPointF(r + 5, 0));
+        QVERIFY(!hovered());
         QMetaObject::invokeMethod(host, "back");
     }
 
