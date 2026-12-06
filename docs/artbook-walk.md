@@ -20,7 +20,7 @@ Glyphs come from tick-tock-themes (`tt-ret`, `tt-mute`, `tt-volume`, `tt-timer`,
 | ctl-detent | decided | timer glyph, Back | Plates vs written rules (maintainer, 2026-12-04): the rule wins, so the detent dial keeps rule 2.11's five sixths with a gap. Not a difference |
 | ctl-toggles | engine and themes | – | flip slices are the pie's own slices: on/off pill, amber tint, "3 on / tap to flip" in the hub |
 | ctl-color | fixed (merged, 2026-12-04) | dark outer rim, white knob ring, Back, separate hue ring around a softness disc, each with its mark | decided: Colour wheel (maintainer, 2026-12-04) "build the plate". The hub also names the target (placeholder wording) |
-| ctl-pull | differs (engine, small) | danger red, dashed outline, "pull to here", pointer line | still differs: the hub's words (the slice's name, not "the file" and "release early to cancel") are the pie engine's hub text, routed to the engine |
+| ctl-pull | matches (engine's words) | danger red, dashed outline, "pull to here", pointer line | rendered with the pull held (2026-12-06, engine main d0946b1): the hub shows the pie's name with "Release early to cancel" (pie-engine#55), as the plate; at 1x the line elides to "Release early to …" in the engine's plain look (the engine's hub width) |
 | ctl-reel | decided | names upright, marker wedge and brace, current letter in the accent, letters on an inner ring and names on an outer one, dotted arc, hub with the entry's icon and "Open" | decided: A–Z reel pivot and reel rings (maintainer, 2026-12-04) replace the plate's contacts glyph and "spin to scroll"; the hub names the marked item (rule 1.3) |
 | ctl-pad | matches | cool-to-warm and bright-to-dark fill, axis lines, amber preset text, white puck | no dotted drag trail |
 
