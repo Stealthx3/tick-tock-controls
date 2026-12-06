@@ -9,7 +9,7 @@
 #
 #   atspi-controls.py --app NAME --expect "ROLE:NAME" ... [--absent "ROLE:NAME"] ...
 #
-# ROLE is the AT-SPI role name ("dial", "list", "list item", "push button",
+# ROLE is the AT-SPI role name ("dial", "list", "list item", "button",
 # "slider", "panel"); NAME is a shell pattern. --absent fails if any node matches.
 # Prints the tree, then one line per check, "ok" or "FAIL"; exits 1 on a failure.
 import argparse

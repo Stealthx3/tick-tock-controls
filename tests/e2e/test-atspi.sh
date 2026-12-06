@@ -43,7 +43,7 @@ sleep 1
 # The volume dial (the slice at 12 o'clock; the pie is at 640,400).
 "$TT_FAKE" move 640 301 sleep 150 click left sleep 800
 waitlog "TT control dial" 30 && echo "dial=open" >>"$r"
-python3 "$TT_WALK" --app controls --expect "dial:Volume" --expect "push button:Back" --expect "push button:Mute" \
+python3 "$TT_WALK" --app controls --expect "dial:Volume" --expect "button:Back" --expect "button:Mute" \
     >"$h/dial.walk" 2>&1
 echo "dialwalk=$?" >>"$r"
 
@@ -52,7 +52,7 @@ echo "dialwalk=$?" >>"$r"
 "$TT_FAKE" move 554 450 sleep 150 click left sleep 900
 waitlog "TT control reel" 30 && echo "reel=open" >>"$r"
 python3 "$TT_WALK" --app controls --expect "list:*" --expect "list item:*" --selected "list item:*" \
-    --expect "push button:Open *" --expect "push button:Back" --absent "label:?" \
+    --expect "button:Open *" --expect "button:Back" --absent "label:?" \
     >"$h/reel.walk" 2>&1
 echo "reelwalk=$?" >>"$r"
 kill $(jobs -p) 2>/dev/null
