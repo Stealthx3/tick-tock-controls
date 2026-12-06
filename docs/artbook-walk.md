@@ -32,7 +32,7 @@ Standard speed is twice the authored time.
 
 | Motion | Study (authored) | Code | Result |
 | --- | --- | --- | --- |
-| Back orbits out | 220 ms, from the chosen slice | 440 ms, from the control's center | still differs: start point (from the control's center, not the chosen slice); the reel's Back has the orbit. Needs the opening slice's position from the pie (not a small change here) |
+| Back orbits out | 220 ms, from the chosen slice | 440 ms, from the chosen slice | fixed (this PR): Back starts at the middle of the slice that opened the control (the engine's `openedFromX/Y`, pie-engine#75), the control's center when no slice did |
 | Dial step | 6° with a tick | 6°, 120 ms turn (placeholder) | matches |
 | Fold into the hub (dial, detent, color, pad) | 180 ms | 360 ms | matches; the bloom back is the engine's |
 | Detent snap | 120 ms, slight overshoot | 240 ms OutBack | matches |

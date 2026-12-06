@@ -52,4 +52,4 @@ In the Tick-Tock session, open the volume dial.
 
 ## Not part of "done when"
 
-The haptic tick (check first) has no route to a Wayland client (`docs/status.md`). Back orbits out from the control's center, not the chosen slice (motion).
+The haptic tick (check first) has no route to a Wayland client (`docs/status.md`). Back now orbits out from the chosen slice (needs the engine's `openedFromX/Y`, pie-engine#75).
