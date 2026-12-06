@@ -116,6 +116,13 @@ if(TICKTOCK_BUILD_HOST AND TARGET tick-tock-controls-demo AND TICKTOCK_CONTROLS_
             $<TARGET_FILE:tick-tock-controls-demo> "${CMAKE_BINARY_DIR}/bin"
             "${TickTockInput_SOURCE_DIR}/data/desktop-release1.json" $<TARGET_FILE:ticktock-fake-input>)
     set_tests_properties(tick-tock-controls.e2e.dial-volume PROPERTIES LABELS e2e TIMEOUT 200 SKIP_RETURN_CODE 77)
+    # The same demo, walked through AT-SPI (plan task 7.1): the dial and the reel.
+    add_test(NAME tick-tock-controls.e2e.atspi
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-atspi.sh"
+            $<TARGET_FILE:tick-tock-controls-demo> "${CMAKE_BINARY_DIR}/bin"
+            "${TickTockInput_SOURCE_DIR}/data/desktop-release1.json" $<TARGET_FILE:ticktock-fake-input>
+            "${CMAKE_CURRENT_SOURCE_DIR}/e2e/atspi-controls.py")
+    set_tests_properties(tick-tock-controls.e2e.atspi PROPERTIES LABELS e2e TIMEOUT 150 SKIP_RETURN_CODE 77)
 else()
     message(STATUS "tick-tock-controls: the end-to-end test needs the host layer, kwin_wayland and the pie engine's and input layer's modules in one build; skipped")
 endif()
