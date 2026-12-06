@@ -20,6 +20,7 @@ Item {
     property real motionScale: 1
     /// A screen reader pressed Back (a pointer goes through ControlHost).
     signal backRequested
+    signal openRequested
 
     ThemePalette { id: themePalette }
 
@@ -236,6 +237,8 @@ Item {
             font.pixelSize: Math.max(5, (view.bandOuter - view.bandInner) * 0.48)
             font.bold: current
             color: current ? themePalette.highlight : themePalette.buttonText
+            // The ring of letters is a way to aim; the names carry the content.
+            Accessible.ignored: true
         }
     }
 
@@ -259,6 +262,11 @@ Item {
             NumberAnimation { duration: 140 * view.motionScale; easing.type: Easing.OutCubic }
         }
         objectName: "reelHub"
+        // The hub opens the marked entry (rule 2.15): a button for screen readers.
+        Accessible.role: Accessible.Button
+        Accessible.name: view.reel.markerLabel.length > 0 ? qsTr("Open %1").arg(view.reel.markerLabel) : qsTr("Open")
+        Accessible.disabled: !view.reel.markerEnabled
+        Accessible.onPressAction: view.openRequested()
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
         width: view.reel.hubRadius * 2
@@ -340,6 +348,7 @@ Item {
             }
             Text {
                 objectName: "reelHubText"
+                Accessible.ignored: true // the hub's own name says it
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
@@ -350,6 +359,7 @@ Item {
             Text {
                 width: parent.width
                 visible: !hub.hasIcon
+                Accessible.ignored: true
                 horizontalAlignment: Text.AlignHCenter
                 text: view.reel.count
                 font.pixelSize: 10
