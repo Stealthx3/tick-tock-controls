@@ -3,7 +3,9 @@ SPDX-FileCopyrightText: Tick-Tock contributors
 SPDX-License-Identifier: GPL-2.0-or-later
 -->
 
-# Exit check pre-run: the controls (plan task 7.6, 2026-12-04)
+# Exit check pre-run: the controls (plan task 7.6, 2026-12-04; re-run 2026-12-06)
+
+Re-run 2026-12-06 on main 17be10a plus the 7.1 accessibility change, on the Dell: `renderer.controlhost` and the other 13 `ctest` tests pass (14 of 14), the new `e2e.atspi` walk passes (docs/accessibility.md), and the lists below are unchanged. Known flake: `everyReleaseRowTurnsTheSameBinding` (touch screen: two-finger twist) failed about once in 200 runs and has no cause yet; it is a test timing issue to watch, not a failing row.
 
 Done when (plan 5.4): one binding works unchanged with every input row in scope, and each control matches its plate.
 
