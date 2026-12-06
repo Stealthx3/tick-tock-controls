@@ -1,0 +1,28 @@
+<!--
+SPDX-FileCopyrightText: Tick-Tock contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+-->
+
+# Accessibility: the controls (plan task 7.1)
+
+The controls follow the pie engine's convention (`tick-tock-pie-engine` docs/accessibility.md, "For tick-tock-controls"; decision 12). They draw inside the pie's window, so they appear under the app that hosts the pie.
+
+| What | Role | Name | Description, value | Notes |
+| --- | --- | --- | --- | --- |
+| Dial, detent dial | Dial | the slice's label | `valueText` ("50%") | Increase and Decrease do what Up and Down do. A change is announced as "name, value". |
+| Mute | Button (checkable) | the binding's mute label, or "Mute" | | Checked while muted. |
+| Back | Button | "Back" | | Every control has one; ignored while the control is closing. |
+| Color wheel | Grouping of two Sliders | the slice's title | Hue ("Hue", degrees), Softness ("Softness", percent) | Increase and Decrease: the hue, the softness. |
+| Hub pad | Grouping of two Sliders | the slice's title | each named by its axis word (first and second value) | |
+| Reel (A–Z, long lists) | List | the menu's title | the marked name | Each name is a ListItem, the marked one selected. |
+| Reel hub | Button | "Open *name*" | | Its press action opens the marked entry (what a click, Enter or A do). New in phase 7. |
+| Reel letter ring, hub text, marker, brace, tick ring | not exposed (`ignored` or drawn only) | | | The letters only help aim; the names carry the content. |
+| Pull past the rim | not exposed here | | | The pull's slice is the pie's own (the engine reads it). |
+
+A control that is closing says nothing. Value changes are announced politely with `Accessible.announce`; a dodge or fade says nothing.
+
+## Checks
+
+- `renderer.controlhost` `screenReadersSeeTheControls` reads the Qt accessibility tree of the dial, the reel and the reel hub (QAccessible).
+- `e2e.atspi` (`tests/e2e/test-atspi.sh`, `atspi-controls.py`) opens the volume dial and the Apps reel in a headless nested KWin with its own accessibility bus and walks the real AT-SPI tree: Dial "Volume" with Mute and Back; a List with list items, one selected, the "Open *name*" button, Back, and no single-letter labels. It needs the engine and input modules in the build (the integration build), KWin and python-gobject, like `e2e.dial-volume`.
+- Not checked by a test yet: the color wheel's two sliders and the hub pad (no demo binding opens them; their roles are set in `ControlLayer.qml`). Next to add when a binding for them is in the demo.

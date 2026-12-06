@@ -338,6 +338,22 @@ private Q_SLOTS:
         };
         items(qobject_cast<QQuickItem *>(layer));
         QCOMPARE(selected, 1);
+        // The hub is a button that opens the marked name; the letters are not exposed (7.1).
+        int hubs = 0;
+        std::function<void(QQuickItem *)> hubWalk = [&](QQuickItem *item) {
+            for (QQuickItem *i : item->childItems()) {
+                QAccessibleInterface *x = QAccessible::queryAccessibleInterface(i);
+                if (i->objectName() == QLatin1String("reelHub")) {
+                    ++hubs;
+                    QVERIFY(x);
+                    QCOMPARE(x->role(), QAccessible::Button);
+                    QCOMPARE(x->text(QAccessible::Name), QStringLiteral("Open ana"));
+                }
+                hubWalk(i);
+            }
+        };
+        hubWalk(qobject_cast<QQuickItem *>(layer));
+        QCOMPARE(hubs, 1);
     }
 
     void dialMuteBackAndEnter()

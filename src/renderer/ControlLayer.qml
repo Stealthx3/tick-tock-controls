@@ -257,6 +257,7 @@ Item {
                 reel: modelData
                 motionScale: root.motionScale
                 onBackRequested: root.host.back()
+                onOpenRequested: root.host.select()
                 ControlAccess { // a list; its names are the items (ReelView)
                     control: reelView.modelData
                     active: reelView.modelData !== root.host.closing
