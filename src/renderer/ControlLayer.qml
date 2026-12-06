@@ -64,6 +64,7 @@ Item {
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
+                backOrigin: root.host.backOrigin
                 onBackRequested: root.host.back()
                 onMuteRequested: dialView.modelData.toggleMute()
                 ControlAccess {
@@ -103,6 +104,7 @@ Item {
                 height: root.height
                 dial: modelData
                 motionScale: root.motionScale
+                backOrigin: root.host.backOrigin
                 onBackRequested: root.host.back()
                 ControlAccess {
                     control: detentView.modelData
@@ -142,6 +144,7 @@ Item {
                 height: root.height
                 wheel: modelData
                 motionScale: root.motionScale
+                backOrigin: root.host.backOrigin
                 onBackRequested: root.host.back()
                 ControlAccess { // two values: hue and softness (rule 2.13)
                     control: wheelView.modelData
@@ -200,6 +203,7 @@ Item {
                 height: root.height
                 pad: modelData
                 motionScale: root.motionScale
+                backOrigin: root.host.backOrigin
                 onBackRequested: root.host.back()
                 ControlAccess { // two values (rule 2.16)
                     control: padView.modelData
@@ -256,6 +260,7 @@ Item {
                 height: root.height
                 reel: modelData
                 motionScale: root.motionScale
+                backOrigin: root.host.backOrigin
                 onBackRequested: root.host.back()
                 onOpenRequested: root.host.select()
                 ControlAccess { // a list; its names are the items (ReelView)

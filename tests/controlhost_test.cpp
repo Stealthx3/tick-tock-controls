@@ -356,6 +356,20 @@ private Q_SLOTS:
         QCOMPARE(hubs, 1);
     }
 
+    void backOrbitsOutFromTheChosenSlice()
+    {
+        // Motion studies: Back starts at the slice that opened the control (the
+        // engine's openedFromX/Y), not at the control's center.
+        const QPointF slice = sliceCentre(pie, 0);
+        const double radius = newest(pie).value(QStringLiteral("radius")).toDouble();
+        QVERIFY(!host->property("backOrigin").isValid() || host->property("backOrigin").isNull());
+        click(slice);
+        QVERIFY(dial());
+        const QVariant origin = host->property("backOrigin");
+        QVERIFY(origin.isValid() && !origin.isNull());
+        QVERIFY(QLineF(origin.toPointF(), slice).length() < radius * 0.25);
+    }
+
     void dialMuteBackAndEnter()
     {
         click(sliceCentre(pie, 0));

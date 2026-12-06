@@ -89,6 +89,8 @@ class ControlHost : public QObject
     /// moves it); its view glides in from there (maintainer decision
     /// 2026-12-01: the move is animated).
     Q_PROPERTY(QPointF shift READ shift NOTIFY changed)
+    /// Where Back's orbit starts (a point), or null for the control's own center.
+    Q_PROPERTY(QVariant backOrigin READ backOrigin NOTIFY changed)
     /// The same for closing(): its view glides back as it folds.
     Q_PROPERTY(QPointF closingShift READ closingShift NOTIFY closingChanged)
     /// The pie's screen origin: controls work in the intents' coordinates.
@@ -159,6 +161,7 @@ public:
     QObject *closing() const;
     QString closingType() const;
     QPointF shift() const;
+    QVariant backOrigin() const;
     QPointF closingShift() const;
     /// Without a view to say folded(), the closing control is dropped after this.
     static constexpr int foldTimeoutMs = 1500;
@@ -224,6 +227,7 @@ private:
     QPointer<QObject> m_closing;
     QString m_closingType;
     QPointF m_shift;
+    QVariant m_backOrigin;
     QPointF m_closingShift;
     QTimer m_foldTimeout;
     QPointer<PullController> m_pull; ///< Held, or springing back.

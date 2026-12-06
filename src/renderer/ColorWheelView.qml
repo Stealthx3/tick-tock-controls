@@ -24,6 +24,8 @@ Item {
     property real motionScale: 1
     /// A screen reader pressed Back (a pointer goes through ControlHost).
     signal backRequested
+    /// Where Back's orbit starts (a point), or null: the control's center.
+    property var backOrigin: null
 
     readonly property real cx: wheel.center.x
     readonly property real cy: wheel.center.y
@@ -167,6 +169,7 @@ Item {
     // Back, orbiting just outside the rim (rule 2.7).
     ControlBack {
         from: view.wheel.center
+        origin: view.backOrigin
         to: view.wheel.backCenter
         radiusOfButton: view.wheel.backRadius
         motionScale: view.motionScale

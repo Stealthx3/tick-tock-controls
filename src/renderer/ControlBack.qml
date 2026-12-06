@@ -3,7 +3,7 @@
 //
 // Back, orbiting just outside a control's rim (rules 2.7 and 2.15), with the
 // artbook's return arrow (themes' glyph "tt-ret"; "‹" where it is missing).
-// It orbits out from the control's place in 440 ms (220 ms authored, path a
+// It orbits out from the chosen slice (the control's place without one) in 440 ms (220 ms authored, path a
 // guess). PLACEHOLDER colors; tick-tock-themes owns the look.
 
 import QtQuick
@@ -16,6 +16,9 @@ Rectangle {
 
     /// The control's center and Back's place.
     required property point from
+    /// Where the orbit starts: the chosen slice's middle (the engine's openedFrom), else `from`.
+    property var origin: null
+    readonly property point start: origin ?? from
     required property point to
     required property real radiusOfButton
     property real motionScale: 1
@@ -31,8 +34,8 @@ Rectangle {
     Component.onCompleted: orbitOut.start()
     NumberAnimation { id: orbitOut; target: back; property: "progress"; from: 0; to: 1; duration: 440 * back.motionScale; easing.type: Easing.OutCubic }
 
-    x: from.x + (to.x - from.x) * progress - width / 2
-    y: from.y + (to.y - from.y) * progress - height / 2
+    x: start.x + (to.x - start.x) * progress - width / 2
+    y: start.y + (to.y - start.y) * progress - height / 2
     width: radiusOfButton * 2
     height: width
     radius: width / 2
