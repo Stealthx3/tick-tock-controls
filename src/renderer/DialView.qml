@@ -23,6 +23,8 @@ Item {
     property real motionScale: 1
     /// A screen reader pressed Back (a pointer goes through ControlHost).
     signal backRequested
+    /// Where Back's orbit starts (a point), or null: the control's center.
+    property var backOrigin: null
     /// A screen reader pressed Mute.
     signal muteRequested
 
@@ -176,6 +178,7 @@ Item {
     // Back, orbiting just outside the rim (rule 2.7).
     ControlBack {
         from: view.dial.center
+        origin: view.backOrigin
         to: view.dial.backCenter
         radiusOfButton: view.dial.backRadius
         motionScale: view.motionScale

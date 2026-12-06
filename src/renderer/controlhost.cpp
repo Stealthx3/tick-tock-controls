@@ -475,6 +475,11 @@ QString ControlHost::closingType() const
     return m_closingType;
 }
 
+QVariant ControlHost::backOrigin() const
+{
+    return m_backOrigin;
+}
+
 QPointF ControlHost::shift() const
 {
     return m_shift;
@@ -578,6 +583,14 @@ void ControlHost::syncFromPie()
         }
         if (m_pad) {
             m_pad->model().setGeometry(c, hub, radius, zoom);
+        }
+        if (opening) {
+            // Where Back's orbit starts: the middle of the slice that opened
+            // the control (the engine's openedFromX/Y), or the control's own
+            // center when no slice did (angle -1).
+            m_backOrigin = lv.value(QStringLiteral("openedFromAngle"), -1).toDouble() >= 0
+                ? QVariant(QPointF(lv.value(QStringLiteral("openedFromX")).toDouble() + m_origin.x(), lv.value(QStringLiteral("openedFromY")).toDouble() + m_origin.y()))
+                : QVariant();
         }
         if (opening && levels.size() >= 2) {
             // The pie it replaced: near a screen edge the engine moved the
