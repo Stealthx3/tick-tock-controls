@@ -265,7 +265,6 @@ Item {
         // The hub opens the marked entry (rule 2.15): a button for screen readers.
         Accessible.role: Accessible.Button
         Accessible.name: view.reel.markerLabel.length > 0 ? qsTr("Open %1").arg(view.reel.markerLabel) : qsTr("Open")
-        Accessible.disabled: !view.reel.markerEnabled
         Accessible.onPressAction: view.openRequested()
         x: view.reel.center.x - width / 2
         y: view.reel.center.y - height / 2
