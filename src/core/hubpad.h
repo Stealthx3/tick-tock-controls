@@ -107,6 +107,8 @@ public:
 
 private:
     int setPair(double v, double v2);
+    int stepPair(int steps, int steps2);
+    int commitPair(double v, double v2, int s1, int s2);
     void notify();
 
     Binding &m_binding;

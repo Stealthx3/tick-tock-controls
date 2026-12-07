@@ -9,15 +9,6 @@
 namespace ticktock::controls
 {
 
-namespace
-{
-// Whole ticks in `amount` steps, forgiving rounding: thirty 1° moves are 30°.
-int wholeTicks(double amount)
-{
-    return int(std::trunc(amount + (amount > 0 ? 1e-6 : -1e-6)));
-}
-} // namespace
-
 DialModel::DialModel(Binding &binding, DialMetrics metrics)
     : m_binding(binding)
     , m_metrics(metrics)
@@ -87,7 +78,34 @@ int DialModel::detentCount() const
     if (d.step <= 0 || d.maximum <= d.minimum) {
         return 1;
     }
-    return std::max(1, int(std::lround((d.maximum - d.minimum) / d.step)));
+    // A last, shorter step to the maximum when the step does not divide the
+    // range (audit CT-09).
+    return std::max(1, int(std::ceil((d.maximum - d.minimum) / d.step - 1e-6)));
+}
+
+std::vector<double> DialModel::stopValues() const
+{
+    const BindingDescription d = m_binding.description();
+    std::vector<double> stops = d.stops();
+    if (stops.empty()) {
+        const int count = detentCount();
+        for (int i = 0; i <= count; ++i) {
+            stops.push_back(i == count ? d.maximum : std::min(d.maximum, d.minimum + i * d.step));
+        }
+    }
+    return stops;
+}
+
+int DialModel::nearestStopIndex(const std::vector<double> &stops) const
+{
+    const double v = value();
+    int best = 0;
+    for (int i = 1; i < int(stops.size()); ++i) {
+        if (std::abs(stops[std::size_t(i)] - v) < std::abs(stops[std::size_t(best)] - v)) {
+            best = i;
+        }
+    }
+    return best;
 }
 
 double DialModel::arcStart() const
@@ -101,6 +119,11 @@ double DialModel::arcAngle() const
     const BindingDescription d = m_binding.description();
     if (!d.detents.empty()) {
         return m_metrics.detentSweep * double(d.nearestStop(value())) / detentCount();
+    }
+    if (d.step > 0 && d.maximum > d.minimum) {
+        // To the stop's own angle, which a shorter last step puts off the
+        // value's share of the range (audit CT-09).
+        return m_metrics.detentSweep * double(nearestStopIndex(stopValues())) / detentCount();
     }
     return fraction() * m_metrics.detentSweep;
 }
@@ -134,13 +157,7 @@ std::vector<DialLabel> DialModel::labels() const
         return out;
     }
     const BindingDescription d = m_binding.description();
-    const int count = detentCount();
-    std::vector<double> stops = d.stops();
-    if (stops.empty()) {
-        for (int i = 0; i <= count; ++i) {
-            stops.push_back(d.minimum + i * d.step);
-        }
-    }
+    const std::vector<double> stops = stopValues();
     // The number a label shows: the share of the range for "%", else the
     // value; bare, as the plate draws them (the hub shows the unit).
     const auto shown = [&](double v) {
@@ -150,7 +167,7 @@ std::vector<DialLabel> DialModel::labels() const
         }
         return v;
     };
-    const int current = stepsBetween(stops.front(), value());
+    const int current = nearestStopIndex(stops);
     const int n = int(stops.size());
 
     std::vector<bool> labeled(std::size_t(n), n <= m_metrics.labelEveryStopUpTo);
@@ -273,7 +290,16 @@ int DialModel::applyTicks(int ticks)
         const int at = int(d.nearestStop(base));
         next = stops[std::size_t(std::clamp(at + ticks, 0, int(stops.size()) - 1))];
     } else if (d.step > 0) {
-        next = m_binding.clamped(base + double(ticks) * d.step);
+        // On the step grid: from a value off it (set elsewhere), the first
+        // tick goes to the grid point next in that direction, so an end
+        // within half a step is still reached (audit CT-04) and a tick up
+        // and a tick down from 25% give 26% and 24% (live walk LW-44).
+        int taken = 0;
+        next = gridStep(base, ticks, d.minimum, d.maximum, d.step, &taken);
+        if (taken == 0) {
+            return 0; // At an end of the range: the dial stops (GUESS: no tick).
+        }
+        return commitTicks(next, taken);
     } else {
         return 0;
     }
@@ -281,6 +307,11 @@ int DialModel::applyTicks(int ticks)
     if (moved == 0) {
         return 0; // At an end of the range: the dial stops (GUESS: no tick).
     }
+    return commitTicks(next, moved);
+}
+
+int DialModel::commitTicks(double next, int moved)
+{
     m_target = next;
     m_binding.requestValue(next);
     m_rotation += double(moved) * degreesPerStep();
@@ -300,10 +331,7 @@ int DialModel::stepsToEnd(int direction) const
         const int at = int(d.nearestStop(value()));
         return direction > 0 ? int(d.stops().size()) - 1 - at : at;
     }
-    if (d.step <= 0) {
-        return 0;
-    }
-    return std::max(0, stepsBetween(value(), direction > 0 ? d.maximum : d.minimum) * direction);
+    return gridStepsToEnd(value(), direction, d.minimum, d.maximum, d.step);
 }
 
 int DialModel::turn(double notches)
@@ -421,7 +449,13 @@ bool DialModel::advance(double ms)
     if (!m_momentum.active()) {
         return false;
     }
-    const double p = m_momentum.advance(ms);
+    double p = m_momentum.advance(ms);
+    // The dial shows whole ticks only: within half a tick of where the
+    // motion comes to rest, take the last one and stop (audit CT-34).
+    if (m_momentum.active() && std::abs(m_momentum.target() - p) < 0.5) {
+        p = m_momentum.target();
+        m_momentum.stop();
+    }
     const int ticks = wholeTicks(p - m_spun);
     if (ticks != 0) {
         m_spun += ticks;

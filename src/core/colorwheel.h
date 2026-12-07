@@ -120,6 +120,7 @@ private:
     std::optional<Hsv> m_target;
     double m_hueTurned = 0; ///< Hue turned in total, unwrapped, for ticks.
     double m_notches = 0;
+    double m_twistHue = 0; ///< Twisted hue not yet applied (under half a degree).
     Part m_pressed = Part::None;
 };
 

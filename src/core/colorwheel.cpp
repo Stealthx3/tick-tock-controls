@@ -108,6 +108,7 @@ int ColorWheelModel::setColor(Hsv next, std::optional<double> hueTurned)
     const double stepSize = std::max(m_metrics.hueStep, 1e-6);
     const int crossed = int(std::floor(m_hueTurned / stepSize + 1e-9) - std::floor(before / stepSize + 1e-9));
     if (near(next, now)) {
+        m_hueTurned = before; // nothing moved: its ticks come with the move that does (audit CT-03)
         return 0;
     }
     m_target = next;
@@ -124,16 +125,24 @@ int ColorWheelModel::setColor(Hsv next, std::optional<double> hueTurned)
 int ColorWheelModel::turn(double notches)
 {
     m_notches += notches;
-    const int whole = int(std::trunc(m_notches + (m_notches > 0 ? 1e-6 : -1e-6)));
+    const int whole = wholeTicks(m_notches);
     m_notches -= whole;
     return step(whole);
 }
 
 int ColorWheelModel::twist(double degrees)
 {
+    // Small twists add up: a slow twist sends many under the half degree
+    // setColor() lets through (audit CT-03).
+    m_twistHue += degrees;
+    if (std::abs(m_twistHue) < 0.5) {
+        return 0;
+    }
+    const double turned = m_twistHue;
+    m_twistHue = 0;
     Hsv c = color();
-    c.h += degrees;
-    return setColor(c, degrees);
+    c.h += turned;
+    return setColor(c, turned);
 }
 
 int ColorWheelModel::step(int steps)

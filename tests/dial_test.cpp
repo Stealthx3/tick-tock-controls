@@ -161,6 +161,60 @@ private Q_SLOTS:
         QCOMPARE(d.ticks.size(), std::size_t(1));
     }
 
+    void reachesAnEndFromOffTheGrid()
+    {
+        // Audit CT-04: set elsewhere to 99.1%, the volume still turns up to
+        // 100%, and from 0.9% down to 0, by every input.
+        Dial d;
+        d.binding.setValue(0.991);
+        QCOMPARE(d.model.step(1), 1);
+        QCOMPARE(d.binding.value(), 1.0);
+        QCOMPARE(d.ticks.size(), std::size_t(1));
+        Dial t;
+        t.binding.setValue(0.991);
+        QCOMPARE(t.model.twist(30), 1);
+        QCOMPARE(t.binding.value(), 1.0);
+        Dial e;
+        e.binding.setValue(0.009);
+        QCOMPARE(e.model.step(-5), -1);
+        QCOMPARE(e.binding.value(), 0.0);
+        QCOMPARE(e.model.step(-1), 0);
+    }
+
+    void offTheGridStepsToTheNextGridPoint()
+    {
+        // Live walk LW-44: from 25% (off the 2% grid) one tick up is 26% and
+        // one tick down 24%, the grid point next in that direction; so up
+        // then down from 25% gives 24%.
+        Dial d;
+        d.binding.setValue(0.25);
+        QCOMPARE(d.model.step(1), 1);
+        QCOMPARE(d.binding.value(), 0.26);
+        QCOMPARE(d.model.step(-1), -1);
+        QCOMPARE(d.binding.value(), 0.24);
+        Dial e;
+        e.binding.setValue(0.25);
+        QCOMPARE(e.model.step(-1), -1);
+        QCOMPARE(e.binding.value(), 0.24);
+        QCOMPARE(e.model.jump(1), 5);
+        QCOMPARE(e.binding.value(), 0.34);
+    }
+
+    void aFlingIntoAnEndStopsWithinASecond()
+    {
+        // Audit CT-34: flung past the top it eases into the end, no creeping.
+        Dial d;
+        d.binding.setValue(0.3);
+        d.fling(0, 4, 10);
+        double ms = 0;
+        while (d.model.advance(16) && ms < 10000) {
+            ms += 16;
+        }
+        QVERIFY2(ms < 1000, qPrintable(QString::number(ms)));
+        QCOMPARE(d.binding.value(), 1.0);
+        QCOMPARE(d.ticks.size(), std::size_t(35));
+    }
+
     void slowSourceLosesNoStep()
     {
         Dial d;
@@ -516,6 +570,34 @@ private Q_SLOTS:
         QCOMPARE(zoom.value(), 100.0);
         dial.twist(3);
         QCOMPARE(zoom.value(), 150.0);
+    }
+
+    void detentStepThatDoesNotDivideTheRange()
+    {
+        // Audit CT-09: 0 to 10 in steps of 4 has stops 0, 4, 8 and 10.
+        BindingDescription d;
+        d.id = "odd";
+        d.minimum = 0;
+        d.maximum = 10;
+        d.step = 4;
+        MemoryBinding odd(d, 8);
+        DialMetrics m;
+        m.detent = true;
+        DialModel dial(odd, m);
+        QCOMPARE(dial.detentCount(), 3);
+        const std::vector<DialLabel> labels = dial.labels();
+        QCOMPARE(labels.size(), std::size_t(4));
+        QCOMPARE(labels.back().value, 10.0);
+        for (const DialLabel &l : labels) {
+            QVERIFY(l.value <= 10);
+        }
+        QVERIFY(labels[2].current);
+        QCOMPARE(dial.arcAngle(), 200.0); // stop 2's own angle
+        QCOMPARE(dial.step(1), 1);
+        QCOMPARE(odd.value(), 10.0);
+        QCOMPARE(dial.arcAngle(), 300.0);
+        QVERIFY(dial.labels().back().current);
+        QCOMPARE(dial.step(1), 0);
     }
 
     void detentDialWithListedStops()

@@ -40,7 +40,9 @@ PullModel::PullModel(Point center, double angle, double rim, double zoom, Point 
 void PullModel::move(Point p)
 {
     m_stretch = std::max(0.0, along(m_center, m_angle, p) - m_grab);
-    if (!m_locked && m_stretch >= m_notch) {
+    // A point placed exactly on the notch (a full trigger) comes back from
+    // the projection a hair short of it, by float error (audit CT-35).
+    if (!m_locked && m_stretch >= m_notch - 1e-6 * m_zoom) {
         m_locked = true;
         m_sincePulse = 0;
         if (lockChanged) {
@@ -82,7 +84,9 @@ double PullModel::pulseInterval() const
 int PullModel::advance(double ms)
 {
     int fired = 0;
-    m_sincePulse += ms;
+    // A long frame gap owes one pulse, not a burst of them (audit CT-24).
+    const double owed = pulseInterval();
+    m_sincePulse = owed > 0 ? std::min(m_sincePulse + ms, owed) : m_sincePulse + ms;
     for (double interval = pulseInterval(); interval > 0 && m_sincePulse >= interval; interval = pulseInterval()) {
         m_sincePulse -= interval;
         ++fired;

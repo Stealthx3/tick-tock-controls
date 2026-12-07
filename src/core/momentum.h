@@ -25,6 +25,7 @@ struct MomentumMetrics {
     double timeConstant = 760; ///< GUESS (motion studies "Reel"): momentum decays with 380 ms, doubled.
     double minFling = 3; ///< PLACEHOLDER: units per second below which a release just settles.
     double window = 100; ///< PLACEHOLDER: the speed at release is taken over this many ms of the drag.
+    double endSettle = 240; ///< PLACEHOLDER: a fling past an end eases into it in at least this many ms (and at most 1 s).
 };
 
 class Momentum
@@ -72,6 +73,7 @@ private:
     std::vector<Sample> m_samples;
     bool m_active = false;
     double m_start = 0, m_target = 0, m_time = 0;
+    double m_ease = 0; ///< > 0: easing into an end over this many ms.
 };
 
 } // namespace ticktock::controls
