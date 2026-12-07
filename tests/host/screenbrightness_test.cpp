@@ -123,6 +123,37 @@ private Q_SLOTS:
         QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
         QTRY_VERIFY(!b.available());
     }
+
+    void aCoarseBacklightStepsByItsOwnLevels()
+    {
+        // Audit CT-17. With ten levels a step is one level (10%).
+        builtIn.max = 10;
+        builtIn.brightness = 5;
+        QVERIFY(QDBusConnection::sessionBus().registerService(service));
+        {
+            ScreenBrightnessBinding b;
+            QTRY_VERIFY(b.available());
+            QCOMPARE(b.description().step, 0.1);
+        }
+        // With thirty, 5% lies between levels: a request rounds toward where
+        // it goes, so a step down from 14 is 13, not back to 14.
+        builtIn.max = 30;
+        builtIn.brightness = 14;
+        builtIn.calls.clear();
+        ScreenBrightnessBinding b;
+        QTRY_VERIFY(b.available());
+        QCOMPARE(b.description().step, 0.05);
+        b.request(0.45);
+        QTRY_COMPARE(builtIn.calls.size(), 1);
+        QCOMPARE(builtIn.calls.last().first, 13);
+        QTRY_COMPARE(b.value(), 13.0 / 30);
+        b.request(0.45); // and up from 13: 14
+        QTRY_COMPARE(builtIn.calls.size(), 2);
+        QCOMPARE(builtIn.calls.last().first, 14);
+        QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
+        builtIn.max = 400;
+        builtIn.brightness = 200;
+    }
 };
 
 QTEST_GUILESS_MAIN(ScreenBrightnessTest)

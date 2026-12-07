@@ -10,6 +10,7 @@
 #include <QDBusVariant>
 #include <QLoggingCategory>
 
+#include <algorithm>
 #include <cmath>
 
 Q_LOGGING_CATEGORY(lcBrightness, "org.ticktock.controls.brightness", QtWarningMsg)
@@ -132,6 +133,7 @@ void ScreenBrightnessBinding::readValues()
         }
         const QVariantMap p = reply.value();
         m_max = p.value(QStringLiteral("MaxBrightness")).toInt();
+        applyRange();
         setCurrentLabel(p.value(QStringLiteral("Label")).toString());
         setCurrentValue(m_max > 0 ? double(p.value(QStringLiteral("Brightness")).toInt()) / m_max : 0);
         setCurrentAvailable(m_max > 0);
@@ -150,6 +152,7 @@ void ScreenBrightnessBinding::onRangeChanged(const QString &display, int maxBrig
 {
     if (display == m_display) {
         m_max = maxBrightness;
+        applyRange();
         setCurrentAvailable(m_max > 0);
         setCurrentValue(m_max > 0 ? double(brightness) / m_max : 0);
     }
@@ -160,7 +163,26 @@ void ScreenBrightnessBinding::doRequestValue(double value)
     if (m_display.isEmpty() || m_max <= 0) {
         return;
     }
+    // Round toward where the request goes from the panel's level: to the
+    // nearest level, a coarse backlight would round a step back to where it
+    // is, and the step would stick (audit CT-17).
+    const double raw = std::clamp(value, 0.0, 1.0) * m_max;
+    const double now = this->value() * m_max;
+    const int level = raw < now - 1e-9 ? int(std::floor(raw + 1e-9)) : raw > now + 1e-9 ? int(std::ceil(raw - 1e-9)) : int(std::lround(raw));
     QDBusMessage m = QDBusMessage::createMethodCall(service, displayPath(m_display), displayInterface, QStringLiteral("SetBrightness"));
-    m << int(std::lround(value * m_max)) << suppressIndicator;
+    m << std::clamp(level, 0, m_max) << suppressIndicator;
     QDBusConnection::sessionBus().asyncCall(m);
+}
+
+void ScreenBrightnessBinding::applyRange()
+{
+    // A step is at least one of the panel's own levels (audit CT-17): with
+    // ten levels, 10% a tick.
+    ticktock::controls::BindingDescription desc = description();
+    const double step = m_max > 0 ? std::max(0.05, 1.0 / m_max) : 0.05;
+    if (desc.step != step) {
+        desc.step = step;
+        desc.page = std::max(0.2, step);
+        setDescription(desc);
+    }
 }

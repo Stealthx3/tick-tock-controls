@@ -41,6 +41,6 @@ private:
     void connectToPipeWire();
     void disconnectFromPipeWire();
 
-    std::unique_ptr<Private> d;
+    std::shared_ptr<Private> d; // shared: pending WirePlumber loads hold weak references (audit CT-06)
     QBasicTimer m_retry; ///< Reconnects when PipeWire goes away and comes back.
 };

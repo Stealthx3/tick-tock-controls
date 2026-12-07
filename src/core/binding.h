@@ -58,6 +58,10 @@ struct BindingDescription {
     /// How the hub writes the value: "%" shows the share of the range as a
     /// percentage; anything else follows the number ("10 s").
     std::string unit = "%";
+    /// For "%": the value written as 100%, when that is not the maximum (0:
+    /// the maximum). Output volume set above 100% elsewhere raises its
+    /// maximum to that volume and keeps 1 here (audit CT-05).
+    double fullScale = 0;
     /// The value has an on/off switch beside it, such as mute for volume. The
     /// dial shows it on the rim at the bottom (plate p. 39), and a flip slice
     /// can be bound to it.

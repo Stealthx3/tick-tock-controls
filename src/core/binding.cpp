@@ -298,7 +298,7 @@ std::string formatValue(const BindingDescription &d, double value)
 {
     char buf[64];
     if (d.unit == "%") {
-        const double range = d.maximum - d.minimum;
+        const double range = (d.fullScale > d.minimum ? d.fullScale : d.maximum) - d.minimum;
         const double share = range != 0 ? (value - d.minimum) / range * 100 : 0;
         std::snprintf(buf, sizeof buf, "%d%%", int(std::lround(share)));
         return buf;
