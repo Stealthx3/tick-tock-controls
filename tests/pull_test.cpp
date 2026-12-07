@@ -79,6 +79,36 @@ private Q_SLOTS:
         QVERIFY(!p.model.active());
     }
 
+    void aPointExactlyOnTheNotchLocks()
+    {
+        // Audit CT-35: a full trigger puts the point exactly on the notch;
+        // projected back, float error may leave it a hair short.
+        int tried = 0;
+        for (int x = 0; x < 5; ++x) {
+            for (int y = 0; y < 5; ++y) {
+                for (const double zoom : {0.5, 1.0, 1.25, 2.0}) {
+                    for (double angle = 0; angle < 360; angle += 7.5) {
+                        const Point c{100.0 + 291.7 * x, 80.0 + 157.3 * y};
+                        PullModel m(c, angle, 150 * zoom, zoom, c, 0);
+                        m.move(pointAt(c, angle, m.grab() + m.notch()));
+                        QVERIFY2(m.locked(), qPrintable(QStringLiteral("%1,%2 zoom %3 angle %4").arg(c.x).arg(c.y).arg(zoom).arg(angle)));
+                        ++tried;
+                    }
+                }
+            }
+        }
+        QCOMPARE(tried, 25 * 4 * 48);
+    }
+
+    void aLongFrameGapPulsesOnce()
+    {
+        // Audit CT-24: a stalled second owes one pulse, not a burst.
+        Pull p;
+        p.model.move(down(186));
+        QCOMPARE(p.model.advance(1000), 1);
+        QCOMPARE(p.pulses.size(), std::size_t(1));
+    }
+
     void giveThenUnlocks()
     {
         Pull p;
@@ -109,7 +139,11 @@ private Q_SLOTS:
         QVERIFY(std::abs(p.model.pulseInterval() - 120) < 1);
         p.model.move(down(150 + 54)); // three quarters of the way
         QCOMPARE(p.model.pulseInterval(), 120 - 96 * 0.75);
-        QCOMPARE(p.model.advance(100), 2); // every 48 ms
+        int fired = 0;
+        for (int frame = 0; frame < 6; ++frame) {
+            fired += p.model.advance(16); // 96 ms of frames: every 48 ms
+        }
+        QCOMPARE(fired, 2);
         QCOMPARE(p.pulses, (std::vector<double>{0.75, 0.75}));
         p.model.move(down(230)); // locked: it holds still
         QCOMPARE(p.model.pulseInterval(), 0.0);

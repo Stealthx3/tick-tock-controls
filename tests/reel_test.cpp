@@ -236,6 +236,57 @@ private Q_SLOTS:
         QCOMPARE(r.model.marker(), std::size_t(2));
     }
 
+    void slowTwistSpins()
+    {
+        // Audit CT-02: a twist sent a degree a frame (touch, a touchpad's
+        // twist, the stick) moves the names, as one big twist does.
+        for (const double perFrame : {1.0, 0.5}) {
+            Reel r;
+            r.model.setMotionScale(0);
+            r.model.step(-8);
+            QCOMPARE(r.model.marker(), std::size_t(8));
+            r.model.setMotionScale(1);
+            for (double turned = 0; turned < 90 - 1e-9; turned += perFrame) {
+                r.model.twist(perFrame); // clockwise: toward A
+                r.model.advance(16);
+            }
+            r.settle();
+            QCOMPARE(r.model.marker(), std::size_t(3)); // 90° at 18° a name
+            QVERIFY(!r.model.moving());
+        }
+    }
+
+    void turnForgivesRounding()
+    {
+        // Audit CT-23: ten tenths of a notch are one step.
+        Reel r;
+        r.model.setMotionScale(0);
+        r.model.step(-10);
+        for (int i = 0; i < 10; ++i) {
+            r.model.turn(0.1);
+        }
+        QCOMPARE(r.model.marker(), std::size_t(9));
+    }
+
+    void aFlickIntoTheEndStopsWithinASecond()
+    {
+        // Audit CT-34: flicked past Z it eases into the end, no creeping.
+        Reel r;
+        double t = 0;
+        r.model.press(pointAt(r.centre, 100, 140), t);
+        for (int i = 1; i <= 6; ++i) {
+            r.model.move(pointAt(r.centre, 100 - 15.0 * i, 140), t += 8);
+        }
+        r.model.release(pointAt(r.centre, 10, 140), t + 5);
+        QVERIFY(r.model.moving());
+        double ms = 0;
+        while (r.model.advance(16) && ms < 10000) {
+            ms += 16;
+        }
+        QVERIFY2(ms < 1000, qPrintable(QString::number(ms)));
+        QCOMPARE(r.model.position(), double(r.model.size() - 1));
+    }
+
     void backButton()
     {
         Reel r;

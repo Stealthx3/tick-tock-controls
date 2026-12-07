@@ -148,6 +148,18 @@ private Q_SLOTS:
         QCOMPARE(p.model.step(1), 0);
     }
 
+    void reachesAnEndFromOffTheGrid()
+    {
+        // Audit CT-04, as on the dial.
+        Pad p;
+        p.binding.setValue(0.991);
+        QCOMPARE(p.model.step(1), 1);
+        QVERIFY(same(p.binding.value(), 1));
+        p.binding.setValue2(0.009);
+        QCOMPARE(p.model.step2(-1), 1);
+        QVERIFY(same(p.binding.value2(), 0));
+    }
+
     void pendingUntilTheSourceConfirms()
     {
         Pad p;

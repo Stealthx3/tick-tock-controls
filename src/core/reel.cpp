@@ -220,17 +220,23 @@ void ReelModel::step(int ticks)
 void ReelModel::turn(double notches)
 {
     m_notches += notches;
-    const auto ticks = int(std::trunc(m_notches));
+    const int ticks = wholeTicks(m_notches); // ten 0.1 notches are one (audit CT-23)
     m_notches -= ticks;
     step(ticks);
 }
 
 void ReelModel::twist(double degrees)
 {
-    // The names follow the fingers, then settle on the nearest one.
-    m_motion = Motion::Still;
+    // The names follow the fingers, and settle on the nearest one once the
+    // fingers rest (advance()). Settling after every event undid a slow
+    // twist: each frame's glide took back more than the fingers turned
+    // (audit CT-02).
+    if (m_items.empty()) {
+        return;
+    }
+    m_motion = Motion::Twist;
+    m_twistIdle = 0;
     setPosition(m_position - degrees / m_metrics.degreesPerItem);
-    glideTo(std::round(m_position), m_metrics.settle);
 }
 
 void ReelModel::jump(int direction)
@@ -345,6 +351,12 @@ bool ReelModel::advance(double ms)
     case Motion::Still:
     case Motion::Drag:
         return false;
+    case Motion::Twist:
+        m_twistIdle += ms;
+        if (m_twistIdle >= m_metrics.twistRest) {
+            glideTo(std::round(m_position), m_metrics.settle);
+        }
+        break;
     case Motion::Glide: {
         m_glideTime += ms;
         const double f = std::min(1.0, m_glideTime / m_glideLength);

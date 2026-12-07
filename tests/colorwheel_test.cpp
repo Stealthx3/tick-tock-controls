@@ -116,6 +116,17 @@ private Q_SLOTS:
         QCOMPARE(w.ticks.back(), -1);
     }
 
+    void slowTwistTurnsTheHue()
+    {
+        // Audit CT-03: twists under half a degree add up, with their ticks.
+        Wheel w;
+        for (int i = 0; i < 100; ++i) {
+            w.model.twist(0.4);
+        }
+        QVERIFY(std::abs(w.model.color().h - 240) < 1e-6);
+        QCOMPARE(w.ticks.size(), std::size_t(8));
+    }
+
     void aStickAimsTheHue()
     {
         // Matrix format version 3: the left stick's direction is the hue, on

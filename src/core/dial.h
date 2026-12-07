@@ -196,6 +196,9 @@ public:
 
 private:
     int applyTicks(int ticks);
+    std::vector<double> stopValues() const; ///< The detent dial's stops: listed, or the step's up to the maximum.
+    int nearestStopIndex(const std::vector<double> &stops) const;
+    int commitTicks(double next, int moved);
     /// Steps left from the value to the bottom and the top of the range.
     int stepsToEnd(int direction) const;
     /// Steps from one value to another: on the step grid, or listed stops.

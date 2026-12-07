@@ -11,11 +11,6 @@ namespace ticktock::controls
 
 namespace
 {
-int wholeTicks(double amount)
-{
-    return int(std::trunc(amount + (amount > 0 ? 1e-6 : -1e-6)));
-}
-
 double share(double v, double lo, double hi)
 {
     return hi != lo ? std::clamp((v - lo) / (hi - lo), 0.0, 1.0) : 0;
@@ -184,8 +179,26 @@ int HubPadModel::setPair(double v, double v2)
     const BindingDescription d = m_binding.description();
     v = m_binding.clamped(v);
     v2 = m_binding.clamped2(v2);
-    const int s1 = stepsBetween(value(), v, d.step);
-    const int s2 = stepsBetween(value2(), v2, d.step2);
+    return commitPair(v, v2, stepsBetween(value(), v, d.step), stepsBetween(value2(), v2, d.step2));
+}
+
+int HubPadModel::stepPair(int steps, int steps2)
+{
+    if (!m_binding.available() || (steps == 0 && steps2 == 0)) {
+        return 0;
+    }
+    // On each axis' step grid, as the dial steps (audit CT-04): from a value
+    // off the grid an end within half a step is still reached.
+    const BindingDescription d = m_binding.description();
+    int s1 = 0;
+    int s2 = 0;
+    const double v = gridStep(value(), steps, d.minimum, d.maximum, d.step, &s1);
+    const double v2 = gridStep(value2(), steps2, d.minimum2, d.maximum2, d.step2, &s2);
+    return commitPair(v, v2, s1, s2);
+}
+
+int HubPadModel::commitPair(double v, double v2, int s1, int s2)
+{
     if (s1 == 0 && s2 == 0) {
         return 0;
     }
@@ -216,26 +229,17 @@ int HubPadModel::twist(double degrees)
     m_degrees += degrees;
     const int whole = wholeTicks(m_degrees / m_metrics.degreesPerStep);
     m_degrees -= whole * m_metrics.degreesPerStep;
-    if (whole == 0) {
-        return 0;
-    }
-    return setPair(value(), value2() + whole * m_binding.description().step2);
+    return stepPair(0, whole);
 }
 
 int HubPadModel::step(int steps)
 {
-    if (steps == 0) {
-        return 0;
-    }
-    return setPair(value() + steps * m_binding.description().step, value2());
+    return stepPair(steps, 0);
 }
 
 int HubPadModel::step2(int steps)
 {
-    if (steps == 0) {
-        return 0;
-    }
-    return setPair(value(), value2() + steps * m_binding.description().step2);
+    return stepPair(0, steps);
 }
 
 int HubPadModel::jump(int pages)

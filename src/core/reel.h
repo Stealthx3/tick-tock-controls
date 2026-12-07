@@ -57,6 +57,7 @@ struct ReelMetrics {
     double backRadius = 16; ///< PLACEHOLDER.
     double letterSpin = 640; ///< GUESS (motion studies "Reel"): a letter spins straight to it in 320 ms, doubled.
     double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
+    double twistRest = 100; ///< PLACEHOLDER: a twist settles on the nearest name once the fingers have rested this many ms.
     MomentumMetrics momentum; ///< A flick's momentum (momentum.h), in items: shared with the dial.
 };
 
@@ -159,7 +160,7 @@ public:
     std::function<void()> changed;
 
 private:
-    enum class Motion { Still, Drag, Flick, Glide };
+    enum class Motion { Still, Drag, Flick, Glide, Twist };
     enum class Grip { None, Hub, Rim, Letter, Back };
     void setPosition(double p);
     void glideTo(double target, double ms);
@@ -181,6 +182,7 @@ private:
     Momentum m_momentum;
     double m_motionScale = 1;
     double m_notches = 0, m_degrees = 0;
+    double m_twistIdle = 0; ///< ms since the last twist, while twisting.
 
     Grip m_grip = Grip::None;
     std::optional<std::size_t> m_pressName;
