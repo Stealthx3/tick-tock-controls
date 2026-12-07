@@ -23,6 +23,7 @@
 #include <QQmlListReference>
 #include <QMetaEnum>
 #include <QColor>
+#include <QLineF>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -31,6 +32,7 @@
 #include <QHash>
 #include <QTest>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -957,6 +959,31 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "dismiss");
         QTRY_VERIFY(!pull());
         QTest::qWait(50);
+    }
+
+    void aPulledSliceKeepsItsWordsReadable()
+    {
+        // Audit CT-12: the slice's label is drawn over the danger fill, and
+        // "pull to here" lies wholly past the notch's arc, inside the view.
+        pullTo(40);
+        QVERIFY(pull());
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QVERIFY(layer);
+        auto *label = layer->findChild<QQuickItem *>(QStringLiteral("pullLabel"));
+        auto *hint = layer->findChild<QQuickItem *>(QStringLiteral("pullHint"));
+        QVERIFY(label && hint);
+        QCOMPARE(label->property("text").toString(), QStringLiteral("Delete"));
+        QQuickItem *view = hint->parentItem();
+        const QPointF c(view->property("cx").toDouble(), view->property("cy").toDouble());
+        const double arc = view->property("grab").toDouble() + view->property("notchAt").toDouble();
+        const QRectF r(hint->position(), QSizeF(hint->width(), hint->height()));
+        QVERIFY(r.width() > 0);
+        // The nearest point of the text's box to the pie's centre is past the arc (3 px stroke).
+        const QPointF nearest(std::clamp(c.x(), r.left(), r.right()), std::clamp(c.y(), r.top(), r.bottom()));
+        QVERIFY2(QLineF(c, nearest).length() > arc + 1.5, qPrintable(QStringLiteral("%1 <= %2").arg(QLineF(c, nearest).length()).arg(arc)));
+        QVERIFY(r.left() >= 0 && r.top() >= 0 && r.right() <= view->width() && r.bottom() <= view->height());
+        call("pointerReleased", alongSlice(pie, 5, rim() + 40));
+        QTRY_VERIFY(!pull());
     }
 
     void pullFromAStrokeOutOfTheHub()
