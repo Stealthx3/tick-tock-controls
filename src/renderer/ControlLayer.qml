@@ -18,21 +18,57 @@ Item {
     /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
     property real motionScale: 1
 
-    /// What ticks (its tick() is called once per step): the theme's ratchet
-    /// sound where the motion studies have a haptic tick (maintainer,
-    /// 2026-12-04). A test puts a spy here.
-    property var tickSound: feedback
+    /// The host's look (tick-tock-themes' ThemedLook), when it has one. Its
+    /// feedback player then plays the controls' sounds too, with the host's
+    /// volume, levels and mute: one player and one gate for rule 1.18 (audit
+    /// CT-26, themes TH-02), and no second preload of every theme sound.
+    property var look: null
+    /// Without a look: the controls' own player is silent while this is true
+    /// (a host binds its rule 1.18 gate here).
+    property bool soundMuted: false
 
-    FeedbackSounds {
-        id: feedback
-        theme: ActiveTheme.theme
+    /// What sounds each step: its tick() once per step, the theme's ratchet
+    /// where the motion studies have a haptic tick (maintainer, 2026-12-04);
+    /// and, where it has play(), the detent dial's "detent" and the pull's
+    /// "notch" (themes TH-04), else the tick: the look's player, else the
+    /// controls' own.
+    readonly property var sound: tickSound ? tickSound : look && look.sounds ? look.sounds : ownSounds.item
+    /// Set to use another player in place of those (a test puts a spy here).
+    property var tickSound: null
+
+    Loader {
+        id: ownSounds
+        active: !(root.look && root.look.sounds)
+        sourceComponent: FeedbackSounds {
+            theme: ActiveTheme.theme
+            muted: root.soundMuted
+        }
+    }
+    // The theme's own events, kept to the tick's pace (FeedbackSounds
+    // limits only "tick" to one per TickIntervalMs).
+    property var lastPlayed: ({})
+    function soundStep(control) {
+        const s = root.sound
+        if (!s)
+            return
+        const event = control === "detent-dial" ? "detent" : control === "pull" ? "notch" : ""
+        if (event !== "" && typeof s.play === "function") {
+            const now = Date.now()
+            if (now - (lastPlayed[event] ?? -1e9) < 28)
+                return
+            if (s.play(event)) {
+                lastPlayed[event] = now
+                return
+            }
+        }
+        s.tick()
     }
     // ControlHost reports each notch, reel step, hue, softness and pad step,
     // and the pull locking: never movement between them.
     Connections {
         target: root.host
-        function onTicked() {
-            root.tickSound?.tick()
+        function onTicked(control: string, direction: int) {
+            root.soundStep(control)
         }
     }
 

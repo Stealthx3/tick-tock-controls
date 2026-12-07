@@ -1104,8 +1104,9 @@ private Q_SLOTS:
         QVERIFY2(spy, qPrintable(c.errorString()));
         QObject *layer = root->property("controlLayer").value<QObject *>();
         const QVariant before = layer->property("tickSound");
-        QVERIFY(before.value<QObject *>());
-        QVERIFY(before.value<QObject *>()->metaObject()->indexOfMethod("tick()") >= 0); // the themes' sound
+        QObject *own = layer->property("sound").value<QObject *>();
+        QVERIFY(own);
+        QVERIFY(own->metaObject()->indexOfMethod("tick()") >= 0); // the themes' sound
         layer->setProperty("tickSound", QVariant::fromValue(spy.get()));
         const auto heard = [&] {
             const int n = spy->property("count").toInt();
@@ -1143,6 +1144,63 @@ private Q_SLOTS:
         QCOMPARE(heard(), 1);
         call("pointerReleased", alongSlice(pie, 5, rim() + 90));
         layer->setProperty("tickSound", before);
+    }
+
+    void detentAndNotchHaveTheirOwnSounds()
+    {
+        // Themes TH-04: the detent dial plays "detent" and the pull "notch"
+        // where the player has play(); everything else ticks.
+        QQmlComponent c(&engine);
+        c.setData("import QtQml\nQtObject { property var events: []\n"
+                  "function tick() { events = events.concat([\"tick\"]) }\n"
+                  "function play(e) { events = events.concat([e]); return true } }",
+                  QUrl());
+        const std::unique_ptr<QObject> spy(c.create());
+        QVERIFY2(spy, qPrintable(c.errorString()));
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        const QVariant before = layer->property("tickSound");
+        layer->setProperty("tickSound", QVariant::fromValue(spy.get()));
+        const auto heard = [&] {
+            const QStringList e = spy->property("events").toStringList();
+            spy->setProperty("events", QVariantList());
+            return e;
+        };
+        click(sliceCentre(pie, 4)); // the detent dial
+        heard();
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QCOMPARE(heard(), QStringList{QStringLiteral("detent")});
+        QMetaObject::invokeMethod(host, "back");
+        click(sliceCentre(pie, 0)); // the dial
+        QTest::qWait(40);
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QCOMPARE(heard(), QStringList{QStringLiteral("tick")});
+        QMetaObject::invokeMethod(host, "back");
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon();
+        pullTo(90);
+        QCOMPARE(heard(), QStringList{QStringLiteral("notch")});
+        call("pointerReleased", alongSlice(pie, 5, rim() + 90));
+        layer->setProperty("tickSound", before);
+    }
+
+    void theHostsLookPlaysTheControlsSounds()
+    {
+        // Audit CT-26: with the host's look, its player (and its mute) is the
+        // controls' too, and the controls make none of their own.
+        QQmlComponent c(&engine);
+        c.setData("import QtQml\nQtObject { property QtObject sounds: QtObject { function tick() {} } }", QUrl());
+        const std::unique_ptr<QObject> look(c.create());
+        QVERIFY2(look, qPrintable(c.errorString()));
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        layer->setProperty("look", QVariant::fromValue(look.get()));
+        QCOMPARE(layer->property("sound").value<QObject *>(), look->property("sounds").value<QObject *>());
+        layer->setProperty("look", QVariant());
+        QObject *own = layer->property("sound").value<QObject *>();
+        QVERIFY(own);
+        QVERIFY(own->metaObject()->indexOfProperty("muted") >= 0);
+        layer->setProperty("soundMuted", true);
+        QVERIFY(own->property("muted").toBool()); // the host's gate, without a look
+        layer->setProperty("soundMuted", false);
     }
 
     // The reel's hub (maintainer, 2026-12-04): the marked entry's icon with
