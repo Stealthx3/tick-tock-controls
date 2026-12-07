@@ -713,6 +713,33 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "back");
     }
 
+    void theInputInUseReachesThePie()
+    {
+        // Input IN-1: PieInputArea writes `input` on its controller, here the
+        // host; the pie's hub words follow it.
+        QVERIFY(host->setProperty("input", QStringLiteral("keyboard")));
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("keyboard"));
+        QVERIFY(host->dynamicPropertyNames().isEmpty());
+        host->setProperty("input", QStringLiteral("mouse"));
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("mouse"));
+    }
+
+    void theSticksLastAngleIsNotCarriedOver()
+    {
+        // Audit CT-32: after the stick turned one dial, a dial opened again
+        // does not turn by the difference from the old angle.
+        click(sliceCentre(pie, 0));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 0), Q_ARG(qreal, 1));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 30), Q_ARG(qreal, 1));
+        const double turned = volume->property("current").toDouble();
+        QVERIFY(turned > 0.5);
+        QMetaObject::invokeMethod(host, "back");
+        click(sliceCentre(pie, 0));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 0), Q_ARG(qreal, 1));
+        QCOMPARE(volume->property("current").toDouble(), turned);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
     void stickTurnedRoundTurnsTheDial()
     {
         click(sliceCentre(pie, 0));
@@ -1238,14 +1265,16 @@ private Q_SLOTS:
         at("pointerMoved", c + QPointF(r + 5, 0));
         QVERIFY(!hovered());
         at("pointerReleased", c + QPointF(r + 5, 0));
-        // Enter, while held.
+        // Enter seen by the process is not the host's to watch: the input
+        // layer tells it, below (input IN-11). One held as the reel opened
+        // never lights it.
         QKeyEvent down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
         QCoreApplication::sendEvent(host, &down);
-        QVERIFY(hovered());
+        QVERIFY(!hovered());
         QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
         QCoreApplication::sendEvent(host, &up);
         QVERIFY(!hovered());
-        // A gamepad's A, as the input layer will tell it.
+        // Enter or a gamepad's A, as the input layer tells it.
         QVERIFY(QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, true)));
         QVERIFY(hovered());
         QVERIFY(QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, false)));
