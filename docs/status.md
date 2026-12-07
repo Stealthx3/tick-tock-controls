@@ -1,5 +1,33 @@
 # Status
 
+## Fix pass of the pre-checklist audit (2026-12-07)
+
+The audit's findings (Planning phase/Audit-2026-12-06/controls.md) and those
+routed here from input, themes, notifications and the live walk:
+
+- Merged: anti-aliasing (#48: CT-01, CT-21); core stepping (#49:
+  off-grid ends, slow twists, flings into an end, the pull's notch).
+- In review:
+  - #50, desktop bindings: CT-05, CT-06, CT-17, CT-19, CT-25.
+  - #51, the reel's view: CT-07, LW-22, CT-37, CT-27.
+  - #52, input: IN-1, IN-2, IN-11/CT-28, CT-32.
+  - #53, screen readers: CT-10, CT-11, CT-31, CT-36.
+  - #54, sounds: TH-02/CT-26, TH-04.
+  - #55, the e2e cleanup under dash, and CT-15.
+  - #56, the look: NT-41, CT-13, CT-14, CT-22, and the controls' side of
+    CT-30.
+  - #57, a letter typed into a reel: LW-53.
+- Deferred:
+  - CT-08: a change to the core binding interface.
+  - CT-18: follows CT-08.
+  - CT-29: not reproduced yet.
+- Routed elsewhere:
+  - to tick-tock-themes: Petal's `danger` token (CT-30) and Petal's label
+    clipping;
+  - to the pie engine: the pull hub's elide and CT-12.
+- Design questions, left open: CT-16 (the brightness minimum) and CT-20 (a
+  hub tap during a spin).
+
 ## Anti-aliasing (2026-12-05, corrected 2026-12-07)
 
 Done: every Shape uses the curve renderer, and file icons in the reel hub are
@@ -430,7 +458,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 6. **Sizes** of the bar (1.3 hub radii, 0.4 hub radii below the centre), Mute and Back (placeholders).
 7. **Enter on the dial** keeps the value and closes the pie (placeholder: a selection ends a control, rule 2.7).
 8. **Keys on a control**: Up raises and Down lowers (Right and Left as on the pie, clockwise raises); Page Up and Page Down jump 10% of volume (the decision log's old bumper jump) and 20% of brightness (guesses). On the reel this makes Up and the wheel up move toward A.
-9. **Volume range**: 0 to 100%; Plasma's "raise maximum volume" (150%) is not offered. Balance is not kept: a turn sets every channel alike.
+9. **Volume range**: 0 to 100%. A volume already set above 100% (Plasma's "raise maximum volume") raises the dial's maximum to it, so a turn never drops it to 100%; the dial itself does not offer more (CT-05, in review). Balance is not kept: a turn sets every channel alike.
 10. **Brightness**: the first internal display (else the first), 5% a tick, PowerDevil's indicator suppressed; several displays are open (the hub pad of plate p. 46 sets brightness and warmth together).
 11. **A control near a screen edge** moves just far enough to stay whole on screen, and the move is animated (both decided, 2026-12-01). Placeholders: how far it moves (the engine's), and the glide's timing and motion: 400 ms (200 ms authored), ease-out, back again as it folds.
 12. **The reel's layout**, read from plate p. 38 and guessed: the marker at 3 o'clock, names every 18°, letters from about half past five clockwise to 1 o'clock, a "#" for names not starting with A to Z, sorting by label ignoring case (locale-aware collation is open). Timings: momentum time constant 760 ms, a letter's spin 640 ms (the motion studies' 380 and 320 ms, doubled for the default look), settling 240 ms (placeholder).
@@ -471,4 +499,10 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 - **tick-tock-themes**: `ThemePalette` (tick-tock-themes#7) is used by every view here. A standalone build of this project's renderer test needs the themes module beside the engine's or at `TICKTOCK_THEMES_QML_DIR`.
 - **tick-tock-shell** (for the integration session): the lab and CI images need PipeWire for the output volume binding and its end-to-end test. Ubuntu 26.04 lacks `pkg-config`, `libwireplumber-0.5-dev`, `pipewire`, `pipewire-bin` and `wireplumber` (without them the binding is not built and the test is skipped); Arch has them through Plasma's dependencies, but `pipewire` and `wireplumber` could be named in `ci/install-deps.sh`. This project's own CI job is Plasma-free and needs nothing new.
 - **Hosts** (tick-tock-home-search, the context pies, the Timepiece): put `ControlHost` between `PieInputArea` and the `PieController` to get reels and controls; without it, nothing changes. For pull past the rim a menu marks the destructive item `"control": {"type": "pull"}` with its action; the host gets the action through the pie's usual `activated` signal once it is confirmed. `ControlHost.pulsed` and `ticked("pull", 1)` are there for sound or haptics. `ControlLayer` folds a closing control away by itself; a host drawing its own controls reads `closing` and calls `folded()` when done.
+- **Hosts, after the fix pass** (in review):
+  - pass the host's `ThemedLook` as `ControlLayer.look`: the controls then play on its feedback player and follow its mute gate (rule 1.18). Without one, set `ControlLayer.soundMuted` (#54).
+  - `ControlHost.input` takes the input in use from `PieInputArea` and passes it to the pie, so home-search's `pieInput` wrapper may forward `input` (#52, IN-1).
+  - `ControlHost.pointerCancelled()` ends a press with no outcome and passes it to the pie (tick-tock-pie-engine#77); tick-tock-input's `PieInputArea` calls it where it sends no release (#52, IN-2).
+  - The Enter key filter is gone: the input layer calls `activationHeld()` (#52, IN-11).
+  - `ControlHost.typeLetter(text)` spins an open reel to a typed letter and returns whether it was taken. home-search offers letters to it before starting a search (#57, LW-53).
 - **CLAUDE.md** (the integration session's): the build section still says "No host layer yet"; the host layer now has the built-in bindings and the demo.
