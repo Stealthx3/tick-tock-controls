@@ -19,6 +19,8 @@
 #include <QWheelEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlListReference>
+#include <QMetaEnum>
 #include <QColor>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -448,6 +450,58 @@ private Q_SLOTS:
         QVERIFY(!host->property("controlActive").toBool());
         QVERIFY(pie->property("open").toBool());
         QCOMPARE(pie->property("aimedIndex").toInt(), 3);
+    }
+
+    /// Every edge the controls draw is anti-aliased (audit CT-01): a plain
+    /// Rectangle is stair-stepped once it is round, rotated or under a
+    /// rotation, and every Shape uses the curve renderer.
+    static void checkEdges(QQuickItem *item, bool turned, QStringList &faults)
+    {
+        const QByteArray cls = item->metaObject()->className();
+        bool under = turned || item->rotation() != 0;
+        QQmlListReference transforms(item, "transform");
+        if (transforms.isValid() && transforms.count() > 0) {
+            under = true;
+        }
+        if (cls.startsWith("QQuickRectangle") && item->isVisible() && !item->antialiasing()
+            && (item->property("radius").toDouble() > 0 || under)) {
+            faults << QStringLiteral("Rectangle %1 (%2) in %3").arg(item->objectName(), QString::number(item->width()),
+                                                                 item->parentItem() ? QString::fromUtf8(item->parentItem()->metaObject()->className()) : QString());
+        }
+        if (cls.startsWith("QQuickShape")) {
+            const QMetaObject *mo = item->metaObject();
+            const QMetaEnum e = mo->enumerator(mo->indexOfEnumerator("RendererType"));
+            if (item->property("preferredRendererType").toInt() != e.keyToValue("CurveRenderer")) {
+                faults << QStringLiteral("Shape without the curve renderer in %1").arg(QString::fromUtf8(item->parentItem()->metaObject()->className()));
+            }
+        }
+        for (QQuickItem *child : item->childItems()) {
+            checkEdges(child, under, faults);
+        }
+    }
+    void everyEdgeIsAntiAliased()
+    {
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QVERIFY(layer);
+        // Volume (dial), Contacts (reel), Timer (detent), Accent (wheel), Night light (pad).
+        for (const int slice : {0, 3, 4, 6, 7}) {
+            click(sliceCentre(pie, slice));
+            QVERIFY2(host->property("controlActive").toBool(), qPrintable(QString::number(slice)));
+            // The reel's hub glow and the dial's trail show only while lit or turning.
+            QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, true));
+            QStringList faults;
+            checkEdges(layer, false, faults);
+            QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, false));
+            QVERIFY2(faults.isEmpty(), qPrintable(faults.join(QLatin1String("; "))));
+            QMetaObject::invokeMethod(host, "back");
+        }
+        // The pull, held past the rim.
+        pullTo(30);
+        QVERIFY(pull());
+        QStringList faults;
+        checkEdges(layer, false, faults);
+        call("pointerReleased", alongSlice(pie, 5, rim() + 30));
+        QVERIFY2(faults.isEmpty(), qPrintable(faults.join(QLatin1String("; "))));
     }
 
     void aClosedControlFoldsIntoItsHub()

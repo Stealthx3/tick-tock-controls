@@ -112,7 +112,7 @@ Item {
         border.color: "#ffffff" // from the plate
         border.width: 3
         visible: view.wheel.available
-        Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
+        Rectangle { antialiasing: true; anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
     }
 
     // The disc's mark, on the chosen softness (plate: a thin dark ring).

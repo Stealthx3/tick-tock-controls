@@ -52,19 +52,42 @@ Item {
     // the arc has reached are lit.
     // The delegates below may outlive the control by a moment as it closes,
     // so they read it null-safe.
+    // One curve-rendered path per colour (unlit and lit), so every tick is
+    // anti-aliased at its angle (audit CT-01).
     Repeater {
-        model: view.dial.degreesPerStep >= 3 ? view.dial.stopCount : 0
-        delegate: Rectangle {
-            id: tick
-            required property int index
-            readonly property real along: index * (view.dial?.degreesPerStep ?? 0)
-            width: 1.5
-            height: 6
-            color: along <= (view.dial?.arcAngle ?? 0) + 0.01 ? themePalette.highlight : themePalette.mid
-            x: view.cx - width / 2
-            y: view.cy - (view.dial?.radius ?? 0) + 3
-            transform: Rotation { origin.x: 0.75; origin.y: (view.dial?.radius ?? 0) - 3; angle: (view.dial?.arcStart ?? 0) + tick.along }
+        model: [false, true]
+        delegate: Shape {
+            id: ticks
+            required property bool modelData
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            visible: (view.dial?.degreesPerStep ?? 0) >= 3
+            ShapePath {
+                strokeWidth: 2
+                strokeColor: ticks.modelData ? themePalette.highlight : themePalette.mid
+                fillColor: "transparent"
+                capStyle: ShapePath.FlatCap
+                PathMultiline { paths: view.tickPaths(ticks.modelData) }
+            }
         }
+    }
+    /// The stop ticks for PathMultiline: those the arc has reached (lit) or
+    /// the others, each 6 px long, 3 px inside the rim.
+    function tickPaths(lit) {
+        const d = view.dial
+        const out = []
+        if (!d || d.degreesPerStep < 3)
+            return out
+        const r0 = d.radius - 9, r1 = d.radius - 3
+        for (let i = 0; i < d.stopCount; ++i) {
+            const along = i * d.degreesPerStep
+            if ((along <= d.arcAngle + 0.01) !== lit)
+                continue
+            const a = (d.arcStart + along) * Math.PI / 180
+            const s = Math.sin(a), c = Math.cos(a)
+            out.push([Qt.point(view.cx + r0 * s, view.cy - r0 * c), Qt.point(view.cx + r1 * s, view.cy - r1 * c)])
+        }
+        return out
     }
 
     // The labels round the ring.
@@ -78,6 +101,7 @@ Item {
             width: Math.max(label.implicitWidth, label.implicitHeight) + (modelData.current ? 10 : 0)
             height: modelData.current ? width : label.implicitHeight
             radius: width / 2
+            antialiasing: true
             color: modelData.current ? themePalette.highlight : "transparent"
             x: view.cx + r * Math.sin(modelData.angle * Math.PI / 180) - width / 2
             y: view.cy - r * Math.cos(modelData.angle * Math.PI / 180) - height / 2

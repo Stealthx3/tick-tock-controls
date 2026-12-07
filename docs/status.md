@@ -1,11 +1,18 @@
 # Status
 
-## Anti-aliasing (2026-12-05)
+## Anti-aliasing (2026-12-05, corrected 2026-12-07)
 
-Done: every Rectangle in the controls' QML has `antialiasing: true` (a rotated
-one with no radius, such as the dial's bar and ticks, was jagged), every Shape
-uses the curve renderer, and file icons in the reel hub are smooth and
-mipmapped. Open: icons drawn by the theme (`ThemeIcon`) and the pie's own
+Done: every Shape uses the curve renderer, and file icons in the reel hub are
+smooth and mipmapped. The 2026-12-05 note said every Rectangle had
+`antialiasing: true`; the pre-checklist audit (CT-01) found six without it.
+Fixed 2026-12-07: the dial's knurl ridges and the detent dial's stop ticks are
+now one curve-rendered path each (in place of 180 and up to 61 rotated
+Rectangles), and the detent's current-stop disc, the reel band's hairlines,
+the reel hub's glow rings and the hue mark's shadow ring are anti-aliased.
+Rectangle borders are whole pixels (CT-21). `controlhost_test`
+(`everyEdgeIsAntiAliased`) walks every control's items and fails on a round,
+rotated or transformed Rectangle without anti-aliasing, or a Shape without the
+curve renderer. Open: icons drawn by the theme (`ThemeIcon`) and the pie's own
 drawing belong to tick-tock-themes and the pie engine.
 
 ## Reel: two rings (2026-12-04)

@@ -68,6 +68,7 @@ Item {
         model: [view.bandInner, view.bandOuter]
         delegate: Rectangle {
             required property real modelData
+            antialiasing: true
             x: (view.reel?.center.x ?? 0) - width / 2
             y: (view.reel?.center.y ?? 0) - height / 2
             width: modelData * 2
@@ -281,6 +282,7 @@ Item {
             model: 4
             delegate: Rectangle {
                 required property int index
+                antialiasing: true
                 anchors.centerIn: parent
                 width: hub.width + (index + 1) * 5
                 height: width
