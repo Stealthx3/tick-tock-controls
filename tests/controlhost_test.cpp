@@ -969,8 +969,20 @@ private Q_SLOTS:
         QVERIFY(pull());
         auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
         QVERIFY(layer);
-        auto *label = layer->findChild<QQuickItem *>(QStringLiteral("pullLabel"));
-        auto *hint = layer->findChild<QQuickItem *>(QStringLiteral("pullHint"));
+        // The views are in the visual tree, not always among QObject children.
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&named](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name) {
+                return item;
+            }
+            for (QQuickItem *c : item->childItems()) {
+                if (QQuickItem *found = named(c, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *label = named(layer, QStringLiteral("pullLabel"));
+        QQuickItem *hint = named(layer, QStringLiteral("pullHint"));
         QVERIFY(label && hint);
         QCOMPARE(label->property("text").toString(), QStringLiteral("Delete"));
         QQuickItem *view = hint->parentItem();
