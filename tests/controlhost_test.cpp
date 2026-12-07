@@ -1011,12 +1011,16 @@ private Q_SLOTS:
             QTest::touchEvent(&window, screen.get()).move(0, at(33).toPoint(), &window);
             QTest::touchEvent(&window, screen.get()).release(0, at(33).toPoint(), &window);
         } else if (input == QLatin1String("touch-twist")) {
-            // Two fingers opposite each other, turned 13 degrees: two ticks.
+            // Two fingers opposite each other, turned 15 degrees: two ticks,
+            // with 3 degrees of margin either way. Small moves a frame apart,
+            // as a real twist comes (audit CT-15: 13 degrees in three jumps
+            // failed about one run in 200).
             QTest::touchEvent(&window, screen.get()).press(0, at(270).toPoint(), &window).press(1, at(90).toPoint(), &window);
-            for (double a : {0.0, 4.0, 8.0, 13.0}) {
+            for (double a = 0; a <= 15; a += a < 14 ? 2 : 1) {
                 QTest::touchEvent(&window, screen.get()).move(0, at(270 + a).toPoint(), &window).move(1, at(90 + a).toPoint(), &window);
+                QTest::qWait(16);
             }
-            QTest::touchEvent(&window, screen.get()).release(0, at(283).toPoint(), &window).release(1, at(103).toPoint(), &window);
+            QTest::touchEvent(&window, screen.get()).release(0, at(285).toPoint(), &window).release(1, at(105).toPoint(), &window);
         }
         QVERIFY2(std::abs(volume->property("current").toDouble() - expected) < 1e-9,
                  qPrintable(QString::number(volume->property("current").toDouble())));

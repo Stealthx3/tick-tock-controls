@@ -31,13 +31,19 @@ cat >"$home/session.sh" <<'SESSION'
 export QT_QPA_PLATFORM=wayland
 dbus-update-activation-environment WAYLAND_DISPLAY QT_QPA_PLATFORM XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME 2>/dev/null
 h="$TT_HOME"; r="$h/result"; log="$h/app.log"
+# The PIDs this session starts, killed on every way out: dash keeps no job
+# list for a kill of the shell's jobs to read (input IN-18).
+pids=""
+trap 'kill $pids 2>/dev/null' EXIT
 waitlog() { for i in $(seq 1 "$2"); do grep -q "$1" "$log" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 "$TT_LAUNCHER" --launch-immediately >"$h/atspi.log" 2>&1 &
+pids="$pids $!"
 sleep 1
 QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_INPUT_MATRIX="$TT_MATRIX" \
     QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="org.ticktock.controls.debug=true" \
     "$TT_APP" >"$log" 2>&1 &
-waitlog "TT ready" 100 || { echo "ready=no" >>"$r"; kill $(jobs -p); exit 0; }
+pids="$pids $!"
+waitlog "TT ready" 100 || { echo "ready=no" >>"$r"; exit 0; }
 sleep 1
 
 # The volume dial (the slice at 12 o'clock; the pie is at 640,400).
@@ -55,15 +61,20 @@ python3 "$TT_WALK" --app controls --expect "list:*" --expect "list item:*" --sel
     --expect "button:Open *" --expect "button:Back" --absent "label:?" \
     >"$h/reel.walk" 2>&1
 echo "reelwalk=$?" >>"$r"
-kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
 chmod +x "$home/session.sh"
 
+# The nested session runs in a process group of its own, killed whole when
+# it ends: nothing it started may outlive the test.
 TT_HOME="$home" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_MATRIX="$MATRIX" TT_FAKE="$FAKE" TT_WALK="$WALK" TT_LAUNCHER="$launcher" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    timeout 120 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
-    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
+    setsid timeout 120 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1 &
+session=$!
+trap 'kill -TERM -- -"$session" 2>/dev/null' INT TERM
+wait "$session"
+kill -TERM -- -"$session" 2>/dev/null
 
 echo "--- result"; cat "$home/result" 2>/dev/null
 echo "--- dial"; cat "$home/dial.walk" 2>/dev/null
