@@ -14,6 +14,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Shapes
 import org.ticktock.themes
 
 Item {
@@ -30,6 +31,19 @@ Item {
 
     ThemePalette { id: themePalette }
 
+    /// Radial strokes for PathMultiline: count of them from r0 to r1 round
+    /// (cx, cy), the first at start degrees clockwise from 12 o'clock, every
+    /// step degrees.
+    function spokes(cx, cy, r0, r1, count, start, step) {
+        const out = []
+        for (let i = 0; i < count; ++i) {
+            const a = (start + i * step) * Math.PI / 180
+            const s = Math.sin(a), c = Math.cos(a)
+            out.push([Qt.point(cx + r0 * s, cy - r0 * c), Qt.point(cx + r1 * s, cy - r1 * c)])
+        }
+        return out
+    }
+
     // The fixed rim, and inside it the knurled knob body, which turns as a
     // whole with the value (plate "turn the volume"; rule 2.9).
     Rectangle {
@@ -41,7 +55,7 @@ Item {
         radius: width / 2
         color: themePalette.base
         border.color: themePalette.light
-        border.width: 1.5
+        border.width: 1 // whole pixels stay crisp at 1x (CT-21)
     }
     Rectangle {
         antialiasing: true
@@ -69,19 +83,20 @@ Item {
                 anchors.fill: parent
                 rotation: -modelData.lag
                 visible: modelData.lag === 0 || turning.running
-                Repeater {
-                    model: 60 // a ridge every 6°: one per step (GUESS)
-                    delegate: Rectangle {
-                        id: ridge
-                        required property int index
-                        width: 1.5
-                        height: disc.outer - disc.inner
-                        color: layer.modelData.lag === 0 ? themePalette.mid : themePalette.highlight
-                        opacity: layer.modelData.alpha
-                        x: disc.width / 2 - width / 2
-                        y: disc.height / 2 - disc.outer
-                        transform: Rotation { origin.x: ridge.width / 2; origin.y: disc.outer; angle: ridge.index * 6 }
+                // A ridge every 6°: one per step (GUESS). One curve-rendered
+                // path for all sixty, so every ridge is anti-aliased and the
+                // same weight at any angle (audit CT-01).
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: 1.5
+                        strokeColor: layer.modelData.lag === 0 ? themePalette.mid : themePalette.highlight
+                        fillColor: "transparent"
+                        capStyle: ShapePath.FlatCap
+                        PathMultiline { paths: view.spokes(disc.width / 2, disc.height / 2, disc.inner, disc.outer, 60, 0, 6) }
                     }
+                    opacity: layer.modelData.alpha
                 }
             }
         }

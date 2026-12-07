@@ -41,7 +41,7 @@ Rectangle {
     radius: width / 2
     color: themePalette.window
     border.color: themePalette.light
-    border.width: 1.5
+    border.width: 1 // whole pixels (audit CT-21)
 
     // The faint stretches of orbit either side (plates ctl-*).
     readonly property real orbit: Math.hypot(to.x - from.x, to.y - from.y)
