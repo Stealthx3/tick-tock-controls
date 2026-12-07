@@ -442,6 +442,24 @@ private Q_SLOTS:
         QVERIFY(!pie->property("open").toBool());
     }
 
+    void aLetterTypedIntoAReelSpinsToIt()
+    {
+        // LW-53: a typed letter goes to an open reel, not to a search.
+        bool taken = true;
+        QVERIFY(QMetaObject::invokeMethod(host, "typeLetter", Q_RETURN_ARG(bool, taken), Q_ARG(QString, QStringLiteral("k"))));
+        QVERIFY(!taken); // no reel up: the host may search
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        QVERIFY(QMetaObject::invokeMethod(host, "typeLetter", Q_RETURN_ARG(bool, taken), Q_ARG(QString, QStringLiteral("k"))));
+        QVERIFY(taken);
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 2000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Kim"));
+        QVERIFY(QMetaObject::invokeMethod(host, "typeLetter", Q_RETURN_ARG(bool, taken), Q_ARG(QString, QStringLiteral("x"))));
+        QVERIFY(!taken); // no name under X
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 2000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Kim"));
+    }
+
     void reelBackRestoresThePie()
     {
         click(sliceCentre(pie, 3));

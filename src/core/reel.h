@@ -135,6 +135,10 @@ public:
     void twist(double degrees);
     void jump(int direction); ///< +1 to the previous letter, -1 to the next one.
     void spinToLetter(std::size_t letter);
+    /// A typed letter (LW-53): spins to the first name filed under the letter
+    /// `text` starts with ("#" for anything but A to Z, as the names are
+    /// filed). Returns false, and does nothing, when no name has it.
+    bool typeLetter(const std::string &text);
     void press(Point p, double time);
     void move(Point p, double time);
     Outcome release(Point p, double time);

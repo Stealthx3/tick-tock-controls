@@ -915,6 +915,20 @@ void ControlHost::twist(qreal degrees)
     }
 }
 
+bool ControlHost::typeLetter(const QString &text)
+{
+    if (!m_reel || text.isEmpty()) {
+        return false;
+    }
+    // The first character only, as the reel files its names.
+    const int length = text.at(0).isHighSurrogate() && text.size() > 1 ? 2 : 1;
+    if (!m_reel->model().typeLetter(text.left(length).toStdString())) {
+        return false;
+    }
+    m_reel->animate();
+    return true;
+}
+
 void ControlHost::jump(int delta)
 {
     if (m_pad) {

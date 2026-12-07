@@ -156,6 +156,26 @@ private Q_SLOTS:
         QVERIFY(!r.model.moving());
     }
 
+    void aTypedLetterSpinsToIt()
+    {
+        // LW-53: a letter typed while the reel is open spins to it, either case.
+        Reel r;
+        QVERIFY(r.model.typeLetter("k"));
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Kai"));
+        QVERIFY(r.model.typeLetter("Zebra"));
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Zoe"));
+        QVERIFY(r.model.typeLetter("7"));
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("7-Zip"));
+        // No name under it, or nothing typed: not taken, nothing moves.
+        QVERIFY(!r.model.typeLetter("g"));
+        QVERIFY(!r.model.typeLetter(""));
+        QVERIFY(!r.model.moving());
+        QCOMPARE(r.atMarker(), std::string("7-Zip"));
+    }
+
     void hubPicksAtTheMarker()
     {
         Reel r;
