@@ -172,6 +172,18 @@ private Q_SLOTS:
         QVERIFY(same(p.model.value(), 0.6));
     }
 
+    void aRefusedRequestShowsTheSourceAgain()
+    {
+        // Audits CT-08 and CT-18.
+        Pad p;
+        p.binding.setDeferred(true);
+        p.model.step2(1);
+        QVERIFY(!same(p.model.value2(), p.binding.value2()));
+        p.binding.reject();
+        QVERIFY(same(p.model.value2(), p.binding.value2()));
+        QVERIFY(same(p.model.value(), p.binding.value()));
+    }
+
     void backAndUnavailable()
     {
         Pad p;

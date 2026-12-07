@@ -361,3 +361,9 @@ QString ValueBinding::toggleLabel() const
 {
     return QString::fromStdString(m_description.toggleLabel);
 }
+
+void ValueBinding::rejectRequest()
+{
+    notifyRejected();
+    Q_EMIT rejected();
+}

@@ -141,8 +141,10 @@ private Q_SLOTS:
         writeGlobals(QStringLiteral("[General]\naccentColorFromWallpaper=true\n"));
         auto b = make();
         b->setApplyArguments({QStringLiteral("--fake-apply"), QStringLiteral("--fail")});
+        QSignalSpy rejected(b.get(), &ValueBinding::rejected);
         b->requestColor(Hsv{120, 0.5, 0.7});
         QTRY_VERIFY(!b->applying());
+        QCOMPARE(rejected.count(), 1); // audit CT-08: the wheel shows the color in use again
         KSharedConfigPtr c = KSharedConfig::openConfig(QStringLiteral("kdeglobals"), KConfig::SimpleConfig);
         c->reparseConfiguration();
         QCOMPARE(c->group(QStringLiteral("General")).readEntry("accentColorFromWallpaper", false), true);

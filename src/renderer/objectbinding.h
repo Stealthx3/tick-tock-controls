@@ -38,6 +38,7 @@ public:
 
 private Q_SLOTS:
     void sourceChanged();
+    void sourceRejected();
 
 private:
     QPointer<QObject> m_source;

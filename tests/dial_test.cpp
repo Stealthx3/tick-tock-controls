@@ -232,6 +232,21 @@ private Q_SLOTS:
         QCOMPARE(d.model.value(), 0.3);
     }
 
+    void aRefusedRequestShowsTheSourceAgain()
+    {
+        // Audit CT-08: the source refuses; the dial does not keep showing a
+        // value that was never applied, and turns on from the source's.
+        Dial d;
+        d.binding.setDeferred(true);
+        d.model.turn(2);
+        QCOMPARE(d.model.value(), 0.54);
+        d.binding.reject();
+        QCOMPARE(d.binding.rejections(), std::size_t(1));
+        QCOMPARE(d.model.value(), 0.5);
+        d.model.turn(1);
+        QCOMPARE(d.model.value(), 0.52);
+    }
+
     void pointerDragsTheBar()
     {
         Dial d;

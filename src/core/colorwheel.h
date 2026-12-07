@@ -116,6 +116,7 @@ private:
     Binding &m_binding;
     ColorWheelMetrics m_metrics;
     std::size_t m_subscription = 0;
+    std::size_t m_rejections = 0; ///< The binding's count last seen (CT-08).
     Point m_center;
     double m_hubRadius = 48;
     double m_radius = 150;

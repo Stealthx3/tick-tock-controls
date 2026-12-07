@@ -8,6 +8,8 @@
 #include "bindings/screenbrightness.h"
 
 #include <QDBusConnection>
+#include <QDBusContext>
+#include <QDBusError>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -16,7 +18,7 @@ namespace
 const QString service = QStringLiteral("org.kde.ScreenBrightness");
 }
 
-class FakeDisplay : public QObject
+class FakeDisplay : public QObject, protected QDBusContext
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.kde.ScreenBrightness.Display")
@@ -31,12 +33,17 @@ public:
     bool isInternal = false;
     int max = 100;
     int brightness = 50;
+    bool refuse = false; ///< SetBrightness answers with a D-Bus error.
     QList<std::pair<int, uint>> calls;
     std::function<void(const QString &, int)> changed;
 
 public Q_SLOTS:
     void SetBrightness(int b, uint flags)
     {
+        if (refuse) {
+            sendErrorReply(QDBusError::Failed, QStringLiteral("refused"));
+            return;
+        }
         calls.push_back({b, flags});
         brightness = b;
         changed(name, b);
@@ -122,6 +129,26 @@ private Q_SLOTS:
         // PowerDevil goes away.
         QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
         QTRY_VERIFY(!b.available());
+    }
+
+    void aRefusedRequestIsRejected()
+    {
+        // Audit CT-08: a call PowerDevil refuses is reported, so the control
+        // shows the panel's level again.
+        QVERIFY(QDBusConnection::sessionBus().registerService(service));
+        {
+            ScreenBrightnessBinding b;
+            QTRY_VERIFY(b.available());
+            const double before = b.value();
+            QSignalSpy rejected(&b, &ValueBinding::rejected);
+            builtIn.refuse = true;
+            b.request(before + 0.2);
+            QTRY_COMPARE(rejected.count(), 1);
+            QCOMPARE(b.rejections(), std::size_t(1));
+            QCOMPARE(b.value(), before);
+            builtIn.refuse = false;
+        }
+        QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
     }
 
     void aCoarseBacklightStepsByItsOwnLevels()

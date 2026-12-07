@@ -243,6 +243,7 @@ void OutputVolumeBinding::refresh()
 void OutputVolumeBinding::doRequestValue(double value)
 {
     if (!d || !d->mixer || d->node == noNode) {
+        rejectRequest(); // no output to set (audit CT-08)
         return;
     }
     GVariantBuilder b = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
@@ -250,6 +251,9 @@ void OutputVolumeBinding::doRequestValue(double value)
     gboolean ok = FALSE;
     g_signal_emit_by_name(d->mixer, "set-volume", d->node, g_variant_builder_end(&b), &ok);
     qCDebug(lcVolume) << "set volume" << value << (ok ? "ok" : "refused");
+    if (!ok) {
+        rejectRequest(); // the control shows the output's volume again (audit CT-08)
+    }
 }
 
 void OutputVolumeBinding::doRequestToggled(bool on)

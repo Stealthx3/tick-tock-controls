@@ -18,6 +18,10 @@ ObjectBinding::ObjectBinding(QObject *source)
     } else {
         qWarning("ControlHost: a binding needs a changed() signal (docs/bindings.md)");
     }
+    // Optional (interface version 5): a refused request.
+    if (source && source->metaObject()->indexOfSignal("rejected()") >= 0) {
+        connect(source, SIGNAL(rejected()), this, SLOT(sourceRejected()));
+    }
     if (source) {
         // Gone: a control still using it shows it unavailable.
         connect(source, &QObject::destroyed, this, &ObjectBinding::sourceChanged);
@@ -142,4 +146,9 @@ void ObjectBinding::requestPair(double v, double v2)
 void ObjectBinding::sourceChanged()
 {
     notifyChanged();
+}
+
+void ObjectBinding::sourceRejected()
+{
+    notifyRejected();
 }

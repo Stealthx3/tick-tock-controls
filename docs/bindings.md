@@ -18,6 +18,7 @@ A control's **type** owns its look, its input mapping and its ticks; a **binding
 | `value2()`, `requestPair(v, v2)` | A pair binding's second value (the hub pad's horizontal axis; `value()` is its vertical one), and both set at once. The description's `minimum2`, `maximum2`, `step2`, `page2` and `unit2` describe it; `padTop`, `padBottom`, `padLeft` and `padRight` are the words on the pad's edges; `presets` are named pairs, shown as slices from 12 o'clock in their order. |
 | `detents` (in the description) | Optional explicit stops for a number, such as zoom levels of 33, 50, 67 and 100% (version 4). The value snaps to the nearest stop and the dials step through the stops; the detent dial spaces them evenly over its 300° sweep (rule 2.11). Empty: the step grid from the minimum. `minimum` and `maximum` still set the range a `%` unit is a share of. |
 | `subscribe()` | Called after any change. |
+| `rejections()` | How many requests the source refused or failed to apply (version 5). When it grows, the control drops the request it was showing and shows `value()` again. A source calls the protected `notifyRejected()`; `MemoryBinding::reject()` refuses its waiting requests. |
 
 `MemoryBinding` keeps its value itself (tests, demos, values the shell owns).
 
@@ -28,7 +29,7 @@ A control's **type** owns its look, its input mapping and its ticks; a **binding
 | Kind | Names |
 |---|---|
 | Properties | `bindingId` (string), `toggleBindingId` (string, optional), `value`, `minimum`, `maximum`, `step`, `page` (numbers), `unit`, `label` (strings), `available`, `hasToggle`, `toggled` (booleans), `toggleLabel` (string), `kind` (string, optional: `"value"`, the default, `"color"` or `"pair"`), `color` (a `QColor`, for color bindings); for pair bindings `value2`, `minimum2`, `maximum2`, `step2`, `page2` (numbers), `unit2`, `padTop`, `padBottom`, `padLeft`, `padRight` (strings) and `presets` (a list of `{label, value, value2}`); `detents` (a list of numbers, optional) |
-| Signal | `changed()`, after any change |
+| Signal | `changed()`, after any change; `rejected()` (optional, version 5), when a request was refused or failed: the control shows `value` again |
 | Methods | `request(double)`, `requestSwitch(bool)`, `requestColor(QColor)` (color bindings), `requestPair(double, double)` (pair bindings) |
 
 C++ bindings can derive from `ValueBinding` (`src/renderer/valuebinding.h`, a static helper library), which provides all of it. In QML, `MemoryBinding` is one with every property writable (`current` for the value, `text` for the label, `present` for availability, `on` for the switch, `kind` and `currentColor` for a color, `current2` for a pair's second value).
@@ -57,3 +58,4 @@ Owned by this project, not a shared format (CLAUDE.md lists those); changes are 
 | 2 | 2026-11-30 | Color bindings, for the color wheel (milestone M5): `kind` and `color` properties and `requestColor(QColor)`; in the core, `BindingKind`, `Hsv`, `color()` and `requestColor()`. Additive: a binding without `kind` is a number, as before. |
 | 3 | 2026-11-30 | Pair bindings, for the hub pad (milestone M5): `kind: "pair"`, the second value and its description, the pad's edge words and presets, and `requestPair(double, double)`; in the core, `BindingKind::Pair`, `BindingPreset`, `value2()`, `requestPair()`, `clamped2()` and `BindingDescription::secondAxis()`. Additive. |
 | 4 | 2026-11-30 | Uneven detents (maintainer decision): an optional `detents` property, a list of numbers; in the core, `BindingDescription::detents`, `stops()` and `nearestStop()`. Additive: without a list, the step grid as before. |
+| 5 | 2026-12-07 | Refused requests (audit CT-08): an optional `rejected()` signal; in the core, `Binding::rejections()` and the protected `notifyRejected()`, `MemoryBinding::reject()`; `ValueBinding::rejectRequest()` for C++ bindings. The built-in bindings call it when PowerDevil refuses a brightness, WirePlumber refuses a volume, the accent tool fails, or night light's warmth has no KWin behind it (CT-18). Additive: a binding without the signal is never seen to refuse. |
