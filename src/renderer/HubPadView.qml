@@ -33,6 +33,35 @@ Item {
 
     ThemePalette { id: themePalette }
 
+
+    // The plate's physical colors (plate p. 46), in one place on purpose: the
+
+    // pad shows cool to warm and bright to dark whatever the theme (audit
+
+    // CT-22). Text and edges take the theme's palette.
+
+    /// The pad's words, scaled with zoom (audit CT-22).
+    readonly property real wordSize: Math.max(9, (pad?.padRadius ?? 0) * 0.14)
+    readonly property QtObject plate: QtObject {
+
+        readonly property color cool: "#9cc3ff"
+
+        readonly property color warm: "#ffb46b"
+
+        readonly property color bright: "#00000000"
+
+        readonly property color dim: "#bf000000"
+
+        readonly property color axis: "#59ffffff"
+
+        readonly property color word: "#ffffff"
+
+        readonly property color wordHalo: "#99000000"
+
+        readonly property color puck: "#ffffff"
+
+    }
+
     // The disc.
     Rectangle {
         antialiasing: true
@@ -48,12 +77,15 @@ Item {
     // The preset slices round the pad.
     // The delegates below may outlive the control by a moment as it closes,
     // so they read it null-safe.
+    // A fixed model, the preset count: a change in what the presets say
+    // (current, pressed) updates the slices in place, so a preset's flash is
+    // not cut short by the binding's answer rebuilding them (audit CT-14).
     Repeater {
-        model: view.pad.presets
+        model: view.pad.presets.length
         delegate: Item {
             id: slice
-            required property var modelData
             required property int index
+            readonly property var modelData: view.pad?.presets[index] ?? ({ from: 0, to: 0, label: "", current: false, pressed: false })
             anchors.fill: parent
             property real flash: 0
             readonly property real mid: (modelData.from + modelData.to) / 2
@@ -87,6 +119,7 @@ Item {
                 text: slice.modelData.label
                 color: slice.modelData.current ? themePalette.highlight : themePalette.buttonText
                 font.bold: slice.modelData.current
+                font.pixelSize: Math.max(9, (view.pad?.radius ?? 0) * 0.075) // scales with zoom (audit CT-22)
             }
             SequentialAnimation {
                 id: flashAnim
@@ -126,8 +159,8 @@ Item {
             radius: width / 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: "#9cc3ff" }
-                GradientStop { position: 1.0; color: "#ffb46b" }
+                GradientStop { position: 0.0; color: view.plate.cool }
+                GradientStop { position: 1.0; color: view.plate.warm }
             }
         }
         Rectangle {
@@ -136,29 +169,34 @@ Item {
             anchors.margins: 2
             radius: width / 2
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "#00000000" }
-                GradientStop { position: 1.0; color: "#bf000000" }
+                GradientStop { position: 0.0; color: view.plate.bright }
+                GradientStop { position: 1.0; color: view.plate.dim }
             }
         }
-        Shape { // the two axes
+        // The two axes, stopping short of the words at their ends, so no
+        // dash runs through them (audit CT-13).
+        Shape {
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: "#59ffffff"
+                strokeColor: view.plate.axis
                 strokeWidth: 1
                 strokeStyle: ShapePath.DashLine
                 dashPattern: [3, 5]
-                startX: 0; startY: padRect.height / 2
-                PathLine { x: padRect.width; y: padRect.height / 2 }
-                PathMove { x: padRect.width / 2; y: 0 }
-                PathLine { x: padRect.width / 2; y: padRect.height }
+                startX: leftWord.text !== "" ? leftWord.x + leftWord.width + 4 : 0
+                startY: padRect.height / 2
+                PathLine { x: rightWord.text !== "" ? rightWord.x - 4 : padRect.width; y: padRect.height / 2 }
+                PathMove { x: padRect.width / 2; y: topWord.text !== "" ? topWord.y + topWord.height + 2 : 0 }
+                PathLine { x: padRect.width / 2; y: bottomWord.text !== "" ? bottomWord.y - 2 : padRect.height }
             }
         }
 
-        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: "#ffffff"; font.pixelSize: 11 }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: "#ffffff"; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: "#ffffff"; font.pixelSize: 11 }
-        Text { anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: "#ffffff"; font.pixelSize: 11 }
+        // The words on the plate's colors: white, with a dark halo so they
+        // read on the light top and either end too (audit CT-13).
+        Text { id: topWord; anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 3; text: view.pad.padTop; color: view.plate.word; style: Text.Outline; styleColor: view.plate.wordHalo; font.pixelSize: view.wordSize }
+        Text { id: bottomWord; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 3; text: view.pad.padBottom; color: view.plate.word; style: Text.Outline; styleColor: view.plate.wordHalo; font.pixelSize: view.wordSize }
+        Text { id: leftWord; anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 6; text: view.pad.padLeft; color: view.plate.word; style: Text.Outline; styleColor: view.plate.wordHalo; font.pixelSize: view.wordSize }
+        Text { id: rightWord; anchors.verticalCenter: parent.verticalCenter; anchors.right: parent.right; anchors.rightMargin: 6; text: view.pad.padRight; color: view.plate.word; style: Text.Outline; styleColor: view.plate.wordHalo; font.pixelSize: view.wordSize }
         Text { // only when there is no value to show (the plate has no readout)
             anchors.centerIn: parent
             visible: !view.pad.available
@@ -182,7 +220,7 @@ Item {
         width: view.pad.dragging ? 22 : 18
         height: width
         radius: width / 2
-        color: "#ffffff" // from the plate
+        color: view.plate.puck
         border.color: themePalette.base
         border.width: 3
     }

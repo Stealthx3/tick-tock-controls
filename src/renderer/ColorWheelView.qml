@@ -33,6 +33,21 @@ Item {
 
     ThemePalette { id: themePalette }
 
+
+    // The plate's marks (plate p. 45): a white ring on the hue, a thin dark
+
+    // ring on the softness, whatever the theme, as the ring and disc are the
+
+    // colors themselves (audit CT-22).
+
+    readonly property QtObject plate: QtObject {
+
+        readonly property color hueMark: "#ffffff"
+
+        readonly property color softMark: "#000000"
+
+    }
+
     // The ring: hue by direction. ConicalGradient runs counter-clockwise from
     // its start angle (3 o'clock is 0), so 90 starts at 12 and a stop for hue
     // h sits at 1 - h / 360.
@@ -109,7 +124,7 @@ Item {
         height: width
         radius: width / 2
         color: "transparent"
-        border.color: "#ffffff" // from the plate
+        border.color: view.plate.hueMark
         border.width: 3
         visible: view.wheel.available
         Rectangle { anchors.fill: parent; anchors.margins: -1; radius: width / 2; color: "transparent"; border.color: themePalette.shadow; border.width: 1 }
@@ -126,7 +141,7 @@ Item {
         height: width
         radius: width / 2
         color: "transparent"
-        border.color: "#000000" // from the plate
+        border.color: view.plate.softMark
         border.width: 2
         visible: view.wheel.available
     }
