@@ -283,6 +283,7 @@ private Q_SLOTS:
         }
         reset(true, false, 1, 4500);
         display.calls.clear();
+        display.brightness = 200; // an earlier case leaves it elsewhere
         QDBusConnection bus = QDBusConnection::sessionBus();
         QVERIFY(bus.unregisterService(QStringLiteral("org.kde.KWin.NightLight")));
         {
