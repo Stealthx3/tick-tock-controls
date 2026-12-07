@@ -23,6 +23,9 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QImage>
+#include <QHash>
 #include <QTest>
 
 #include <cmath>
@@ -80,6 +83,7 @@ class ControlHostTest : public QObject
     QObject *host = nullptr;
     QObject *volume = nullptr;
     QObject *wifi = nullptr;
+    QTemporaryDir iconDir; ///< Icon files for the reel's hub (appsMenu()).
 
     void call(const char *method, QPointF p)
     {
@@ -438,6 +442,84 @@ private Q_SLOTS:
         QCOMPARE(activated.size(), 1);
         QCOMPARE(activated.first().at(0).toStringList(), (QStringList{QStringLiteral("long"), QStringLiteral("c6")}));
         QVERIFY(!pie->property("open").toBool());
+    }
+
+    /// The reel's name Texts (list items) that show.
+    QList<QQuickItem *> reelNames(QQuickItem *item)
+    {
+        QList<QQuickItem *> out;
+        for (QQuickItem *c : item->childItems()) {
+            if (c->isVisible() && QByteArray(c->metaObject()->className()).startsWith("QQuickText")
+                && c->property("item").isValid() && c->property("text").toString() != QString()) {
+                out << c;
+            }
+            out << reelNames(c);
+        }
+        return out;
+    }
+    void reelNamesAreNotRebuiltAsItSpins()
+    {
+        // Audit CT-07: a spin moves the names; it does not make them anew.
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        const QList<QQuickItem *> before = reelNames(layer);
+        QVERIFY(before.size() >= 4);
+        QHash<QQuickItem *, QPointF> at;
+        for (QQuickItem *t : before) {
+            at.insert(t, t->position());
+        }
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+        for (int i = 0; i < 6; ++i) {
+            QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 16));
+        }
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        const QList<QQuickItem *> after = reelNames(layer);
+        int kept = 0;
+        int moved = 0;
+        for (QQuickItem *t : after) {
+            if (at.contains(t)) {
+                ++kept;
+                moved += at.value(t) != t->position();
+            }
+        }
+        QVERIFY2(kept >= before.size() - 1, qPrintable(QStringLiteral("kept %1 of %2").arg(kept).arg(before.size())));
+        QCOMPARE(moved, kept);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void reelNamesUseTheRoomTheyHave()
+    {
+        // Live walk LW-22: names of up to eight letters show whole at every
+        // place along the rim (elided at about 70 px before).
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QString items;
+        const QStringList labels{QStringLiteral("Activities"), QStringLiteral("Compress"), QStringLiteral("Create New"), QStringLiteral("Copy Location"),
+                                 QStringLiteral("Duplicate"), QStringLiteral("Open With"), QStringLiteral("Properties"), QStringLiteral("Rename"),
+                                 QStringLiteral("Share"), QStringLiteral("Tags"), QStringLiteral("Terminal"), QStringLiteral("Trash")};
+        for (int i = 0; i < labels.size(); ++i) {
+            items += QStringLiteral("%1{\"id\":\"n%2\",\"label\":\"%3\",\"action\":{\"type\":\"run\"}}").arg(i ? QStringLiteral(",") : QString()).arg(i).arg(labels[i]);
+        }
+        const QString json = QStringLiteral("{\"format\":\"org.ticktock.menu\",\"version\":2,\"menu\":{\"id\":\"m\",\"label\":\"M\",\"items\":["
+                                            "{\"id\":\"all\",\"label\":\"More\",\"items\":[")
+            + items + QStringLiteral("]},{\"id\":\"x\",\"label\":\"X\",\"action\":{\"type\":\"x\"}}]}}");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY(ok.toBool());
+        click(sliceCentre(pie, 0));
+        QVERIFY(reel());
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        for (int n = 0; n < labels.size(); ++n) {
+            for (QQuickItem *t : reelNames(layer)) {
+                if (t->property("text").toString().size() <= 8) {
+                    QVERIFY2(!t->property("truncated").toBool(), qPrintable(t->property("text").toString()));
+                }
+            }
+            QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+            QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        }
+        QMetaObject::invokeMethod(host, "back");
     }
 
     void reelBackRestoresThePie()
@@ -1147,11 +1229,24 @@ private Q_SLOTS:
 
     // The reel's hub (maintainer, 2026-12-04): the marked entry's icon with
     // "Open", else its name; and the hub opens the entry from every input.
-    static QString appsMenu()
+    // Icons are files here (a test machine may have no icon theme), except
+    // App 3's, a theme icon that does not exist; App 2 has none.
+    QString iconPath(int i) const
+    {
+        return iconDir.filePath(QStringLiteral("icon-%1.png").arg(i));
+    }
+    QString appsMenu()
     {
         QString items;
         for (int i = 0; i < 10; ++i) {
-            const QString icon = i == 2 ? QString() : QStringLiteral("\"icon\":\"icon-%1\",").arg(i);
+            if (!QFile::exists(iconPath(i))) {
+                QImage image(16, 16, QImage::Format_ARGB32);
+                image.fill(Qt::red);
+                image.save(iconPath(i));
+            }
+            const QString icon = i == 2 ? QString()
+                : i == 3                ? QStringLiteral("\"icon\":\"no-such-icon-xyz\",")
+                                        : QStringLiteral("\"icon\":\"%1\",").arg(iconPath(i));
             items += QStringLiteral("%1{\"id\":\"a%2\",\"label\":\"App %2\",%3\"action\":{\"type\":\"run\"}}")
                          .arg(i ? QStringLiteral(",") : QString())
                          .arg(i)
@@ -1196,14 +1291,17 @@ private Q_SLOTS:
         };
         openApps();
         QVERIFY(hubItem("reelHubIcon"));
-        QVERIFY(hubItem("reelHubIcon")->isVisible());
-        QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), QStringLiteral("icon-0"));
+        QTRY_VERIFY(hubItem("reelHubIcon")->isVisible()); // once the file has loaded
+        QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), iconPath(0));
         QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("Open"));
         next();
-        QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), QStringLiteral("icon-1"));
+        QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), iconPath(1));
         next(); // no icon: its name, as before
         QVERIFY(!hubItem("reelHubIcon")->isVisible());
         QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("App 2"));
+        next(); // an icon that does not resolve: its name too, not a blank "Open" (audit CT-37)
+        QVERIFY(!hubItem("reelHubIcon")->isVisible());
+        QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("App 3"));
         QMetaObject::invokeMethod(host, "back");
     }
 

@@ -10,6 +10,9 @@
 #include <QBasicTimer>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QStringList>
+#include <QUrl>
+#include <QHash>
 #include <QPointF>
 #include <QVariantList>
 #include <qqmlregistration.h>
@@ -42,7 +45,20 @@ class ReelController : public QObject
     /// sets both.
     Q_PROPERTY(bool hubLit READ hubLit NOTIFY hubLitChanged)
     /// The names showing along the rim: label, icon, angle, enabled, atMarker.
+    /// A new list on every change: ReelView draws from the slots below.
     Q_PROPERTY(QVariantList names READ names NOTIFY changed)
+    /// Every name in the reel's A to Z order, and whether each can be picked.
+    Q_PROPERTY(QStringList sortedLabels READ sortedLabels CONSTANT)
+    Q_PROPERTY(QVariantList sortedEnabled READ sortedEnabled CONSTANT)
+    /// The marked name's index in sortedLabels.
+    Q_PROPERTY(int markerIndex READ markerIndex NOTIFY changed)
+    /// The marked entry's icon as a file URL, encoded, when it is a file.
+    Q_PROPERTY(QUrl markerIconUrl READ markerIconUrl NOTIFY changed)
+    /// Name slots enough for every name that can show at once (namesSpan
+    /// either side of the marker, degreesPerItem apart).
+    Q_PROPERTY(int nameSlots READ nameSlots CONSTANT)
+    Q_PROPERTY(double namesSpan READ namesSpan CONSTANT)
+    Q_PROPERTY(double degreesPerItem READ degreesPerItem CONSTANT)
     /// The inner ring: letter, present, x, y.
     Q_PROPERTY(QVariantList letters READ letters NOTIFY changed)
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
@@ -102,6 +118,19 @@ public:
     double motionScale() const;
     void setMotionScale(double scale);
     QVariantList names() const;
+    QStringList sortedLabels() const
+    {
+        return m_sortedLabels;
+    }
+    QVariantList sortedEnabled() const
+    {
+        return m_sortedEnabled;
+    }
+    int markerIndex() const;
+    QUrl markerIconUrl() const;
+    int nameSlots() const;
+    double namesSpan() const;
+    double degreesPerItem() const;
     QVariantList letters() const;
     QPointF center() const;
     double hubRadius() const;
@@ -127,6 +156,9 @@ protected:
 
 private:
     QList<Entry> m_entries; ///< By menu index.
+    QHash<int, QString> m_icons; ///< Icon by menu index (audit CT-07: no search per name per frame).
+    QStringList m_sortedLabels;
+    QVariantList m_sortedEnabled;
     std::unique_ptr<ticktock::controls::ReelModel> m_model;
     QString m_title;
     QElapsedTimer m_clock;

@@ -6,6 +6,9 @@
 #include <QTimerEvent>
 #include <QVariantMap>
 
+#include <algorithm>
+#include <cmath>
+
 using namespace ticktock::controls;
 
 namespace
@@ -23,6 +26,13 @@ ReelController::ReelController(const QList<Entry> &entries, const QString &title
         items.push_back({e.label.toStdString(), e.enabled, std::size_t(e.menuIndex)});
     }
     m_model = std::make_unique<ReelModel>(std::move(items));
+    for (const Entry &e : entries) {
+        m_icons.insert(e.menuIndex, e.icon);
+    }
+    for (std::size_t i = 0; i < m_model->size(); ++i) {
+        m_sortedLabels << QString::fromStdString(m_model->item(i).label);
+        m_sortedEnabled << m_model->item(i).enabled;
+    }
     m_model->changed = [this] {
         Q_EMIT changed();
     };
@@ -79,13 +89,31 @@ QString ReelController::markerLabel() const
 }
 QString ReelController::markerIcon() const
 {
-    const int i = markerMenuIndex();
-    for (const Entry &e : m_entries) {
-        if (e.menuIndex == i) {
-            return e.icon;
-        }
+    return m_icons.value(markerMenuIndex());
+}
+QUrl ReelController::markerIconUrl() const
+{
+    const QString icon = markerIcon();
+    if (icon.startsWith(QLatin1Char('/'))) {
+        return QUrl::fromLocalFile(icon); // "#", "%" and "?" in a path stay part of it (audit CT-27)
     }
-    return {};
+    return icon.startsWith(QLatin1String("file:")) ? QUrl(icon) : QUrl();
+}
+int ReelController::markerIndex() const
+{
+    return m_model->size() ? int(m_model->marker()) : -1;
+}
+int ReelController::nameSlots() const
+{
+    return int(std::floor(namesSpan() / degreesPerItem())) + 2;
+}
+double ReelController::namesSpan() const
+{
+    return m_model->metrics().namesSpan;
+}
+double ReelController::degreesPerItem() const
+{
+    return std::max(1.0, m_model->metrics().degreesPerItem);
 }
 bool ReelController::markerEnabled() const
 {
@@ -128,15 +156,8 @@ QVariantList ReelController::names() const
             continue;
         }
         const ReelItem &item = m_model->item(i);
-        QString icon;
-        for (const Entry &e : m_entries) {
-            if (e.menuIndex == int(item.index)) {
-                icon = e.icon;
-                break;
-            }
-        }
         out << QVariantMap{{QStringLiteral("label"), QString::fromStdString(item.label)},
-                           {QStringLiteral("icon"), icon},
+                           {QStringLiteral("icon"), m_icons.value(int(item.index))},
                            {QStringLiteral("angle"), m_model->itemAngle(i)},
                            {QStringLiteral("enabled"), item.enabled},
                            {QStringLiteral("atMarker"), i == marker}};

@@ -195,34 +195,64 @@ Item {
         antialiasing: true
     }
 
-    // The names along the rim.
+    // The names along the rim. A fixed set of slots, each showing the
+    // visible name whose sorted index is the slot's number modulo the slot
+    // count, so a name keeps its Text while it is in view and only the
+    // angles move as the reel spins (audit CT-07: a list model of the names
+    // rebuilt every delegate every frame).
+    function slotItem(slot) {
+        const r = view.reel
+        if (!r || r.count === 0)
+            return -1
+        const n = r.nameSlots
+        const half = r.namesSpan / 2 / r.degreesPerItem
+        const first = Math.max(0, Math.ceil(r.position - half))
+        const last = Math.min(r.count - 1, Math.floor(r.position + half))
+        const i = first + (((slot - first) % n) + n) % n
+        return i <= last ? i : -1
+    }
     // The delegates below may outlive the control by a moment as it closes,
     // so they read it null-safe.
     Repeater {
-        model: view.reel.names
+        model: view.reel.nameSlots
         delegate: Text {
-            required property var modelData
-            readonly property real a: view.rad(modelData.angle)
-            x: (view.reel?.center.x ?? 0) + view.nameRadius * Math.cos(a) - width / 2
-            y: (view.reel?.center.y ?? 0) + view.nameRadius * Math.sin(a) - height / 2
-            // Upright (plate "Spin through contacts"): as wide as the ring
-            // allows at its angle, and no wider than keeps its neighbours clear.
+            id: name
+            required property int index
+            readonly property int item: view.slotItem(index)
+            readonly property bool atMarker: item >= 0 && item === (view.reel?.markerIndex ?? -1)
+            readonly property real a: view.rad((view.reel?.markerAngle ?? 0) + (item - (view.reel?.position ?? 0)) * (view.reel?.degreesPerItem ?? 0))
+            // Upright (plate "Spin through contacts"), as wide as the free
+            // chord of the ring at its row allows (live walk LW-22), and no
+            // wider than keeps a neighbour clear when their rows overlap.
+            readonly property real cx: view.nameRadius * Math.cos(a)
+            readonly property real cy: view.nameRadius * Math.sin(a)
             readonly property real depth: (view.reel?.radius ?? 0) - view.bandOuter
-            readonly property real apart: view.nameRadius * Math.PI / 10 // 18 degrees
-            width: Math.min(depth * 0.92 / Math.max(0.01, Math.abs(Math.cos(a))),
-                            apart / Math.max(0.01, Math.abs(Math.sin(a))))
+            readonly property real rimIn: view.bandOuter + depth * 0.04
+            readonly property real rimOut: (view.reel?.radius ?? 0) - depth * 0.04
+            readonly property real yFar: Math.abs(cy) + implicitHeight / 2
+            readonly property real yNear: Math.max(0, Math.abs(cy) - implicitHeight / 2)
+            readonly property real outerX: Math.sqrt(Math.max(0, rimOut * rimOut - yFar * yFar))
+            readonly property real innerX: yNear < rimIn ? Math.sqrt(rimIn * rimIn - yNear * yNear) : -outerX
+            readonly property real apart: view.nameRadius * (view.reel?.degreesPerItem ?? 18) * Math.PI / 180
+            readonly property real clear: apart * Math.abs(Math.cos(a)) >= implicitHeight ? Infinity : apart * Math.abs(Math.sin(a))
+            readonly property real room: Math.max(0, Math.min(outerX - innerX, clear))
+            visible: item >= 0
+            width: Math.min(implicitWidth, room)
+            x: (view.reel?.center.x ?? 0) + Math.max(innerX + width / 2, Math.min(cx, outerX - width / 2)) - width / 2
+            y: (view.reel?.center.y ?? 0) + cy - height / 2
             font.pixelSize: Math.max(6, (view.reel?.radius ?? 0) * 0.08)
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
-            text: modelData.label
-            opacity: modelData.enabled ? 1 : 0.35
-            font.bold: modelData.atMarker
-            color: modelData.atMarker ? themePalette.highlightedText : themePalette.buttonText
+            text: item >= 0 ? (view.reel?.sortedLabels[item] ?? "") : ""
+            opacity: item >= 0 && (view.reel?.sortedEnabled[item] ?? true) ? 1 : 0.35
+            font.bold: atMarker
+            color: atMarker ? themePalette.highlightedText : themePalette.buttonText
             // A list item for screen readers, the marked one selected (decision 12).
             Accessible.role: Accessible.ListItem
-            Accessible.name: modelData.label
+            Accessible.name: text
+            Accessible.ignored: !visible
             Accessible.selectable: true
-            Accessible.selected: modelData.atMarker
+            Accessible.selected: atMarker
         }
     }
 
@@ -253,7 +283,9 @@ Item {
         id: hub
         readonly property string icon: view.reel.markerIcon
         readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
-        readonly property bool hasIcon: icon !== ""
+        // Only an icon that loads: one missing from the icon theme, or a
+        // file that is not there, shows the name and count (audit CT-37).
+        readonly property bool hasIcon: icon !== "" && (isFile ? hubImage.status === Image.Ready : hubThemeIcon.valid)
         // A mouse over the hub shows it can be clicked, and a tap or Enter
         // lights it while held (maintainer, 2026-12-04): thicker amber ring,
         // soft amber fill and glow, no growing. PLACEHOLDER amounts.
@@ -332,15 +364,17 @@ Item {
                 width: hub.width * 0.46
                 height: width
                 ThemeIcon {
+                    id: hubThemeIcon
                     anchors.fill: parent
                     visible: !hub.isFile
                     name: hub.isFile ? "" : hub.icon
                     color: themePalette.windowText
                 }
                 Image {
+                    id: hubImage
                     anchors.fill: parent
                     visible: hub.isFile
-                    source: !hub.isFile ? "" : hub.icon.startsWith("/") ? "file://" + hub.icon : hub.icon
+                    source: hub.isFile ? view.reel.markerIconUrl : "" // encoded in C++ (audit CT-27)
                     sourceSize: Qt.size(width * 2, height * 2)
                     fillMode: Image.PreserveAspectFit
                     smooth: true
