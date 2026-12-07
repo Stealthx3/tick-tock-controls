@@ -33,20 +33,14 @@ Item {
 
     ThemePalette { id: themePalette }
 
-
     // The plate's marks (plate p. 45): a white ring on the hue, a thin dark
-
     // ring on the softness, whatever the theme, as the ring and disc are the
-
     // colors themselves (audit CT-22).
-
-    readonly property QtObject plate: QtObject {
-
+    component Plate: QtObject {
         readonly property color hueMark: "#ffffff"
-
         readonly property color softMark: "#000000"
-
     }
+    readonly property Plate plate: Plate {}
 
     // The ring: hue by direction. ConicalGradient runs counter-clockwise from
     // its start angle (3 o'clock is 0), so 90 starts at 12 and a stop for hue

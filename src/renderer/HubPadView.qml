@@ -33,34 +33,22 @@ Item {
 
     ThemePalette { id: themePalette }
 
-
-    // The plate's physical colors (plate p. 46), in one place on purpose: the
-
-    // pad shows cool to warm and bright to dark whatever the theme (audit
-
-    // CT-22). Text and edges take the theme's palette.
-
     /// The pad's words, scaled with zoom (audit CT-22).
     readonly property real wordSize: Math.max(9, (pad?.padRadius ?? 0) * 0.14)
-    readonly property QtObject plate: QtObject {
-
+    // The plate's physical colors (plate p. 46), in one place on purpose: the
+    // pad shows cool to warm and bright to dark whatever the theme (audit
+    // CT-22). Text and edges take the theme's palette.
+    component Plate: QtObject {
         readonly property color cool: "#9cc3ff"
-
         readonly property color warm: "#ffb46b"
-
         readonly property color bright: "#00000000"
-
         readonly property color dim: "#bf000000"
-
         readonly property color axis: "#59ffffff"
-
         readonly property color word: "#ffffff"
-
         readonly property color wordHalo: "#99000000"
-
         readonly property color puck: "#ffffff"
-
     }
+    readonly property Plate plate: Plate {}
 
     // The disc.
     Rectangle {
