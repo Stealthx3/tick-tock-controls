@@ -1,0 +1,36 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The output volume binding against a real PipeWire and WirePlumber, in a
+# private runtime folder on a private session bus, with a two-channel null
+# sink as the default output. Every process started here is killed on exit
+# (by PID: dash keeps no job list). Exit 77 skips.
+#   outputvolume-real.sh <output volume test program>
+set -u
+TEST="$1"
+for tool in pipewire wireplumber pw-cli pw-dump wpctl; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "SKIP: $tool is not installed"; exit 77; }
+done
+home=$(mktemp -d)
+mkdir -p "$home/runtime" "$home/config" "$home/state"
+chmod 700 "$home/runtime"
+export XDG_RUNTIME_DIR="$home/runtime" XDG_CONFIG_HOME="$home/config" XDG_STATE_HOME="$home/state"
+unset PIPEWIRE_REMOTE
+pids=""
+cleanup() {
+    for p in $pids; do kill "$p" 2>/dev/null; done
+    rm -rf "$home"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+pipewire >"$home/pipewire.log" 2>&1 &
+pids="$pids $!"
+sleep 0.5
+wireplumber >"$home/wireplumber.log" 2>&1 &
+pids="$pids $!"
+sleep 1
+pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=tt-test-sink node.description="Test speakers" media.class=Audio/Sink audio.position=[ FL FR ] object.linger=true monitor.channel-volumes=true }' >"$home/pwcli.log" 2>&1
+for i in $(seq 1 50); do wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -q Volume && break; sleep 0.2; done
+wpctl get-volume @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1 || { echo "SKIP: no default sink"; tail -5 "$home/wireplumber.log"; exit 77; }
+"$TEST"

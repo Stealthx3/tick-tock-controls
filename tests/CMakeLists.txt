@@ -94,6 +94,17 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-controls.host.animation-speed
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_animationspeed_test>)
 
+        # The output volume binding against a real PipeWire and WirePlumber.
+        if(TICKTOCK_CONTROLS_HAVE_VOLUME)
+            add_executable(controls_outputvolume_test host/outputvolume_test.cpp
+                ${PROJECT_SOURCE_DIR}/src/host/bindings/outputvolume.cpp)
+            target_include_directories(controls_outputvolume_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
+            target_link_libraries(controls_outputvolume_test PRIVATE Qt6::Qml Qt6::Test PkgConfig::WIREPLUMBER tick_tock_controls_valuebinding)
+            add_test(NAME tick-tock-controls.host.output-volume
+                COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- sh ${CMAKE_CURRENT_SOURCE_DIR}/host/outputvolume-real.sh $<TARGET_FILE:controls_outputvolume_test>)
+            set_tests_properties(tick-tock-controls.host.output-volume PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        endif()
+
         # The same binding against a real KWin's night light, where kwin_wayland is installed.
         find_program(KWIN_WAYLAND_FOR_NIGHTLIGHT kwin_wayland)
         if(KWIN_WAYLAND_FOR_NIGHTLIGHT)
