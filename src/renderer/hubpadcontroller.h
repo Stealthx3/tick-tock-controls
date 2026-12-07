@@ -30,6 +30,9 @@ class HubPadController : public QObject
     Q_PROPERTY(QString valueText2 READ valueText2 NOTIFY changed)
     Q_PROPERTY(double fraction READ fraction NOTIFY changed)
     Q_PROPERTY(double fraction2 READ fraction2 NOTIFY changed)
+    /// One step of each value as a share of its range, in percent (for screen readers).
+    Q_PROPERTY(double stepPercent READ stepPercent NOTIFY changed)
+    Q_PROPERTY(double stepPercent2 READ stepPercent2 NOTIFY changed)
     Q_PROPERTY(QPointF puck READ puck NOTIFY changed)
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
     Q_PROPERTY(double radius READ radius NOTIFY changed)
@@ -67,6 +70,8 @@ public:
     QString valueText2() const;
     double fraction() const;
     double fraction2() const;
+    double stepPercent() const;
+    double stepPercent2() const;
     QPointF puck() const;
     QPointF center() const;
     double radius() const;
