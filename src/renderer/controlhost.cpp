@@ -829,6 +829,49 @@ void ControlHost::pointerReleased(qreal x, qreal y)
     }
 }
 
+void ControlHost::pointerCancelled()
+{
+    const bool wasDown = m_pointerDown;
+    m_pointerDown = false;
+    if (m_pad) {
+        if (wasDown) {
+            m_pad->model().cancel();
+        }
+        return;
+    }
+    if (m_color) {
+        if (wasDown) {
+            m_color->model().cancel();
+        }
+        return;
+    }
+    if (m_dial) {
+        if (wasDown) {
+            m_dial->model().cancel();
+        }
+        return;
+    }
+    if (m_reel) {
+        m_reel->setHubHeld(false);
+        if (wasDown) {
+            m_reel->model().cancel();
+            m_reel->animate();
+        }
+        return;
+    }
+    if (m_triggerPull) {
+        return; // the trigger is pulling
+    }
+    if (m_pull && (m_pulling || m_pull->held())) {
+        // A held or pulled slice springs back; nothing is confirmed.
+        dropPull(m_pulling);
+        Q_EMIT changed();
+    }
+    if (!controlActive() && m_pie && m_pie->metaObject()->indexOfMethod("pointerCancelled()") >= 0) {
+        QMetaObject::invokeMethod(m_pie, "pointerCancelled");
+    }
+}
+
 void ControlHost::step(int delta)
 {
     if (m_pad) {

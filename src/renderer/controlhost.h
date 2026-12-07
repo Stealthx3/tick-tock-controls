@@ -136,6 +136,10 @@ public:
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);
+    /// The press ended with no release (IN-2: a touch hold that became
+    /// another gesture). A control ends its press with no outcome; a pull
+    /// springs back; with no control up, the pie is told.
+    Q_INVOKABLE void pointerCancelled();
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void select();
     Q_INVOKABLE void back();

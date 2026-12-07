@@ -633,6 +633,58 @@ private Q_SLOTS:
         QTRY_VERIFY(!pull());
     }
 
+    void aCancelledPressChoosesNothing()
+    {
+        // IN-2: a press that ends with no release (a touch hold that became
+        // another gesture) ends with no outcome, wherever it is.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        // A pull past the notch springs back.
+        pullTo(90);
+        QVERIFY(pull()->property("locked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+        QTRY_VERIFY(!pull());
+        // On the pie: the press is let go, nothing is chosen.
+        if (pie->metaObject()->indexOfMethod("pointerCancelled()") >= 0) {
+            const QPointF wifiSlice = sliceCentre(pie, 2);
+            call("pointerMoved", wifiSlice);
+            call("pointerPressed", wifiSlice);
+            QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+            QVERIFY(!pie->property("held").toBool());
+            QVERIFY(wifi->property("on").toBool());
+            QCOMPARE(activated.count(), 0);
+        }
+        // A dial spun by its grip stops where it is: no fling.
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        const QPointF c = dial()->property("center").toPointF();
+        const double r = dial()->property("radius").toDouble() * 0.8;
+        const auto at = [&](double deg) {
+            const double a = (deg - 90) * M_PI / 180;
+            return c + QPointF(r * std::cos(a), r * std::sin(a));
+        };
+        call("pointerPressed", at(0));
+        for (int i = 1; i <= 4; ++i) {
+            QTest::qSleep(10);
+            call("pointerMoved", at(6.0 * i));
+        }
+        const double turned = volume->property("value").toDouble();
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QVERIFY(!dial()->property("moving").toBool());
+        QCOMPARE(volume->property("value").toDouble(), turned);
+        // The release that never came does nothing if it comes late; neither
+        // does a move.
+        call("pointerMoved", at(60));
+        call("pointerReleased", at(60));
+        QCOMPARE(volume->property("value").toDouble(), turned);
+        // A press on Back, cancelled, does not go back.
+        const QPointF back = dial()->property("backCenter").toPointF();
+        call("pointerPressed", back);
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QVERIFY(dial());
+    }
+
     void pullDraggedBackOutUnlocks()
     {
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
