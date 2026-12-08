@@ -14,9 +14,14 @@ DialModel::DialModel(Binding &binding, DialMetrics metrics)
     , m_metrics(metrics)
     , m_momentum(metrics.momentum)
 {
+    m_rejections = m_binding.rejections();
     m_subscription = m_binding.subscribe([this] {
-        // The source caught up with the last request: show its value again.
-        if (m_target && stepsBetween(m_binding.value(), *m_target) == 0) {
+        // The source caught up with the last request, or refused it: show
+        // its value again.
+        if (m_binding.rejections() != m_rejections) {
+            m_rejections = m_binding.rejections();
+            m_target.reset();
+        } else if (m_target && stepsBetween(m_binding.value(), *m_target) == 0) {
             m_target.reset();
         }
         notify();

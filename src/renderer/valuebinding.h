@@ -12,7 +12,7 @@
 //               maximum2, step2, page2, unit2, padTop, padBottom, padLeft,
 //               padRight, presets (a list of {label, value, value2});
 //               detents (optional: a list of numbers, uneven stops)
-//   signal      changed()
+//   signal      changed(); optional: rejected() (a request was refused)
 //   methods     request(double), requestSwitch(bool), requestColor(QColor),
 //               requestPair(double, double)
 //
@@ -148,6 +148,9 @@ public:
 
 Q_SIGNALS:
     void changed();
+    /// A request was refused or failed (interface version 5): controls drop
+    /// what they were showing and show `value` again.
+    void rejected();
 
 protected:
     /// The source: ask it for a new value or switch state. The value changes
@@ -170,6 +173,8 @@ protected:
     void setCurrentPair(double value, double value2);
     /// Tell listeners (core and QML) that something changed.
     void publish();
+    /// The source refused or failed to apply a request (audit CT-08).
+    void rejectRequest();
 
 private:
     ticktock::controls::BindingDescription m_description;

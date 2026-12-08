@@ -77,6 +77,7 @@ NightLightBinding::NightLightBinding(QObject *parent)
     connect(&m_stopTimer, &QTimer::timeout, this, &NightLightBinding::stopPreview);
 
     connect(&m_brightness, &ValueBinding::changed, this, &NightLightBinding::update);
+    connect(&m_brightness, &ValueBinding::rejected, this, &NightLightBinding::rejectRequest);
     connect(&m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &NightLightBinding::reloadNightLight);
     QDBusConnection::sessionBus().connect(service, path, properties, QStringLiteral("PropertiesChanged"), this,
                                           SLOT(onPropertiesChanged(QString, QVariantMap, QStringList)));
@@ -155,16 +156,35 @@ void NightLightBinding::update()
 
 void NightLightBinding::doRequestValue(double value)
 {
+    if (!m_brightness.available()) {
+        rejectRequest(); // warmth only: no brightness to set (audit CT-18)
+        return;
+    }
     m_brightness.requestValue(value);
 }
 
 void NightLightBinding::doRequestPair(double value, double value2)
 {
-    if (m_brightness.available() && std::abs(value - m_brightness.value()) > 1e-9) {
-        m_brightness.requestValue(value);
+    // A half with no service behind it (no PowerDevil, or no KWin night
+    // light) is refused, so the pad shows the value in use again (audits
+    // CT-08 and CT-18). The other half still goes.
+    bool refused = false;
+    if (std::abs(value - m_brightness.value()) > 1e-9) {
+        if (m_brightness.available()) {
+            m_brightness.requestValue(value);
+        } else {
+            refused = true;
+        }
     }
-    if (m_present && std::abs(value2 - warmthFor(temperature())) > 1e-9) {
-        requestWarmth(value2);
+    if (std::abs(value2 - warmthFor(temperature())) > 1e-9) {
+        if (m_present) {
+            requestWarmth(value2);
+        } else {
+            refused = true;
+        }
+    }
+    if (refused) {
+        rejectRequest();
     }
 }
 

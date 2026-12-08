@@ -7,7 +7,11 @@
 #include <QTimerEvent>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <wp/wp.h>
 
@@ -188,6 +192,36 @@ void OutputVolumeBinding::timerEvent(QTimerEvent *event)
     ValueBinding::timerEvent(event);
 }
 
+namespace
+{
+/// Each channel's level from mixer-api's get-volume, by channel index. Its
+/// "volume" is the first channel's alone, so a balance would read as the left.
+std::vector<double> channelLevels(GVariant *v)
+{
+    std::vector<double> levels;
+    GVariant *channels = g_variant_lookup_value(v, "channelVolumes", G_VARIANT_TYPE_VARDICT);
+    if (!channels) {
+        return levels;
+    }
+    GVariantIter iter;
+    g_variant_iter_init(&iter, channels);
+    const gchar *index = nullptr;
+    GVariant *channel = nullptr;
+    while (g_variant_iter_loop(&iter, "{&sv}", &index, &channel)) {
+        const std::size_t i = std::strtoul(index, nullptr, 10);
+        double level = 0;
+        if (i < 64 && g_variant_lookup(channel, "volume", "d", &level)) {
+            if (levels.size() <= i) {
+                levels.resize(i + 1, 0);
+            }
+            levels[i] = level;
+        }
+    }
+    g_variant_unref(channels);
+    return levels;
+}
+} // namespace
+
 void OutputVolumeBinding::refresh()
 {
     if (!d || !d->mixer || !d->defaults || !d->installed) {
@@ -211,6 +245,10 @@ void OutputVolumeBinding::refresh()
     gboolean mute = FALSE;
     g_variant_lookup(v, "volume", "d", &volume);
     g_variant_lookup(v, "mute", "b", &mute);
+    // The loudest channel, as Plasma shows it (audit CT-29).
+    if (const std::vector<double> levels = channelLevels(v); !levels.empty()) {
+        volume = *std::max_element(levels.begin(), levels.end());
+    }
     g_variant_unref(v);
 
     QString label;
@@ -243,13 +281,41 @@ void OutputVolumeBinding::refresh()
 void OutputVolumeBinding::doRequestValue(double value)
 {
     if (!d || !d->mixer || d->node == noNode) {
+        rejectRequest(); // no output to set (audit CT-08)
         return;
     }
+    // mixer-api's "volume" sets every channel alike, which would flatten a
+    // balance set in Plasma. With channels apart, each is scaled by the same
+    // ratio, so the loudest lands on the value (audit CT-29).
+    std::vector<double> levels;
+    GVariant *now = nullptr;
+    g_signal_emit_by_name(d->mixer, "get-volume", d->node, &now);
+    if (now) {
+        levels = channelLevels(now);
+        g_variant_unref(now);
+    }
+    const double loudest = levels.empty() ? 0 : *std::max_element(levels.begin(), levels.end());
+    const bool balanced = loudest > 0 && std::any_of(levels.begin(), levels.end(), [loudest](double l) {
+        return std::abs(l - loudest) > 1e-6;
+    });
     GVariantBuilder b = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
-    g_variant_builder_add(&b, "{sv}", "volume", g_variant_new_double(value));
+    if (balanced) {
+        GVariantBuilder channels = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            GVariantBuilder channel = G_VARIANT_BUILDER_INIT(G_VARIANT_TYPE_VARDICT);
+            g_variant_builder_add(&channel, "{sv}", "volume", g_variant_new_double(levels[i] * value / loudest));
+            g_variant_builder_add(&channels, "{sv}", std::to_string(i).c_str(), g_variant_builder_end(&channel));
+        }
+        g_variant_builder_add(&b, "{sv}", "channelVolumes", g_variant_builder_end(&channels));
+    } else {
+        g_variant_builder_add(&b, "{sv}", "volume", g_variant_new_double(value));
+    }
     gboolean ok = FALSE;
     g_signal_emit_by_name(d->mixer, "set-volume", d->node, g_variant_builder_end(&b), &ok);
-    qCDebug(lcVolume) << "set volume" << value << (ok ? "ok" : "refused");
+    qCDebug(lcVolume) << "set volume" << value << (balanced ? "per channel" : "") << (ok ? "ok" : "refused");
+    if (!ok) {
+        rejectRequest(); // the control shows the output's volume again (audit CT-08)
+    }
 }
 
 void OutputVolumeBinding::doRequestToggled(bool on)

@@ -196,9 +196,11 @@ void AccentColorBinding::runNext()
     process->setArguments(m_arguments + QStringList{QStringLiteral("--accent-color"), code});
     process->setProcessChannelMode(QProcess::MergedChannels);
     connect(process, &QProcess::finished, this, [this, process, code, restore](int exitCode, QProcess::ExitStatus status) {
+        bool failed = false;
         if (status != QProcess::NormalExit || exitCode != 0) {
             qCWarning(lcAccent) << "applying" << code << "failed:" << process->readAll().trimmed();
             restore();
+            failed = true;
         } else {
             // The tool applies the scheme with the accent but does not store
             // the setting; the Colors page saves it after the colors, so do
@@ -210,6 +212,9 @@ void AccentColorBinding::runNext()
         m_process = nullptr;
         reload();
         Q_EMIT changed();
+        if (failed && !m_pending) {
+            rejectRequest(); // nothing newer to apply: the wheel shows the color in use (audit CT-08)
+        }
         runNext();
     });
     connect(process, &QProcess::errorOccurred, this, [this, process, restore](QProcess::ProcessError error) {
@@ -223,6 +228,7 @@ void AccentColorBinding::runNext()
         m_pending.reset();
         setCurrentAvailable(false);
         Q_EMIT changed();
+        rejectRequest();
     });
     qCDebug(lcAccent) << "applying" << code;
     process->start();

@@ -5,26 +5,24 @@
 The audit's findings (Planning phase/Audit-2026-12-06/controls.md) and those
 routed here from input, themes, notifications and the live walk:
 
-- Merged: anti-aliasing (#48: CT-01, CT-21); core stepping (#49:
-  off-grid ends, slow twists, flings into an end, the pull's notch).
-- In review:
+- Merged:
+  - #48, anti-aliasing: CT-01, CT-21.
+  - #49, core stepping: off-grid ends, slow twists, flings into an end, the pull's notch.
   - #50, desktop bindings: CT-05, CT-06, CT-17, CT-19, CT-25.
   - #51, the reel's view: CT-07, LW-22, CT-37, CT-27.
   - #52, input: IN-1, IN-2, IN-11/CT-28, CT-32.
   - #53, screen readers: CT-10, CT-11, CT-31, CT-36.
   - #54, sounds: TH-02/CT-26, TH-04.
   - #55, the e2e cleanup under dash, and CT-15.
-  - #56, the look: NT-41, CT-13, CT-14, CT-22, and the controls' side of
-    CT-30.
+  - #56, the look: NT-41, CT-13, CT-14, CT-22, and the controls' side of CT-30.
   - #57, a letter typed into a reel: LW-53.
-- Deferred:
-  - CT-08: a change to the core binding interface.
-  - CT-18: follows CT-08.
-  - CT-29: not reproduced yet.
+- In review:
+  - #59: CT-08 and CT-18 (binding interface version 5: a refused request shows the source's value again), and CT-29 (the volume keeps its left/right balance).
+  - #60: CT-12 (the pulled slice's words stay readable). The pie engine routed it back: the cause isn't the engine's draw order.
 - Routed elsewhere:
   - to tick-tock-themes: Petal's `danger` token (CT-30) and Petal's label
     clipping;
-  - to the pie engine: the pull hub's elide and CT-12.
+  - to the pie engine: the pull hub's elide.
 - Design questions, left open: CT-16 (the brightness minimum) and CT-20 (a
   hub tap during a spin).
 

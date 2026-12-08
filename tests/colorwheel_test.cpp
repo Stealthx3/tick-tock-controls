@@ -173,6 +173,17 @@ private Q_SLOTS:
         QCOMPARE(w.model.color().h, 210.0);
     }
 
+    void aRefusedRequestShowsTheSourceAgain()
+    {
+        // Audit CT-08.
+        Wheel w;
+        w.binding.setDeferred(true);
+        w.model.step(1);
+        QCOMPARE(w.model.color().h, 205.0);
+        w.binding.reject();
+        QCOMPARE(w.model.color().h, 200.0);
+    }
+
     void unavailableDoesNothing()
     {
         Wheel w;

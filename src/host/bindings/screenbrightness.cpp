@@ -161,6 +161,7 @@ void ScreenBrightnessBinding::onRangeChanged(const QString &display, int maxBrig
 void ScreenBrightnessBinding::doRequestValue(double value)
 {
     if (m_display.isEmpty() || m_max <= 0) {
+        rejectRequest(); // no display to set (audit CT-08)
         return;
     }
     // Round toward where the request goes from the panel's level: to the
@@ -171,7 +172,16 @@ void ScreenBrightnessBinding::doRequestValue(double value)
     const int level = raw < now - 1e-9 ? int(std::floor(raw + 1e-9)) : raw > now + 1e-9 ? int(std::ceil(raw - 1e-9)) : int(std::lround(raw));
     QDBusMessage m = QDBusMessage::createMethodCall(service, displayPath(m_display), displayInterface, QStringLiteral("SetBrightness"));
     m << std::clamp(level, 0, m_max) << suppressIndicator;
-    QDBusConnection::sessionBus().asyncCall(m);
+    // A refused or failed call: the control shows the panel's level again
+    // (audit CT-08).
+    auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m), this);
+    connect(w, &QDBusPendingCallWatcher::finished, this, [this, w] {
+        w->deleteLater();
+        if (w->isError()) {
+            qCWarning(lcBrightness) << "SetBrightness failed:" << w->error().message();
+            rejectRequest();
+        }
+    });
 }
 
 void ScreenBrightnessBinding::applyRange()

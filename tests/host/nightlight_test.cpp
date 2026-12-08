@@ -274,6 +274,34 @@ private Q_SLOTS:
         QTRY_COMPARE(b.value(), 0.6);
     }
 
+    void warmthWithoutKWinIsRejected()
+    {
+        // Audits CT-08 and CT-18: with no KWin night light, warmth is refused
+        // and the pad shows the value in use again; brightness still goes.
+        if (realKWin()) {
+            QSKIP("stand-ins only");
+        }
+        reset(true, false, 1, 4500);
+        display.calls.clear();
+        display.brightness = 200; // an earlier case leaves it elsewhere
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        QVERIFY(bus.unregisterService(QStringLiteral("org.kde.KWin.NightLight")));
+        {
+            NightLightBinding b;
+            QTRY_VERIFY(b.available());
+            QTRY_COMPARE(b.value(), 0.5);
+            QVERIFY(!b.nightLightPresent());
+            const double warmth = b.value2();
+            QSignalSpy rejected(&b, &ValueBinding::rejected);
+            b.requestPair(0.6, 0.6);
+            QCOMPARE(rejected.count(), 1);
+            QTRY_COMPARE(display.calls, QList<int>{240});
+            QCOMPARE(b.value2(), warmth);
+            QVERIFY(night.previews.isEmpty());
+        }
+        QVERIFY(bus.registerService(QStringLiteral("org.kde.KWin.NightLight")));
+    }
+
     void againstARealKWin()
     {
         if (!realKWin()) {

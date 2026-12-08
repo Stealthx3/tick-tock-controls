@@ -12,7 +12,7 @@ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Qml Quick)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
 find_package(PkgConfig)
 if(PKG_CONFIG_FOUND)
-    pkg_check_modules(WIREPLUMBER IMPORTED_TARGET wireplumber-0.5)
+    pkg_check_modules(WIREPLUMBER IMPORTED_TARGET GLOBAL wireplumber-0.5) # GLOBAL: the host test links it too
 endif()
 add_feature_info(WirePlumber WIREPLUMBER_FOUND "the output volume binding (libwireplumber-0.5 development files)")
 

@@ -155,6 +155,13 @@ public:
 
     /// Called after any change: value, label, availability, switch, description.
     std::size_t subscribe(Listener listener);
+    /// How many requests the source has refused or failed to apply
+    /// (interface version 5). When it grows, a control drops the request it
+    /// was showing and shows value() again (audit CT-08).
+    std::size_t rejections() const
+    {
+        return m_rejections;
+    }
     void unsubscribe(std::size_t id);
 
     /// `value` kept in range and on the step grid from the minimum, or on the
@@ -165,10 +172,13 @@ public:
 
 protected:
     void notifyChanged();
+    /// A request was refused or failed: counts it and tells the listeners.
+    void notifyRejected();
 
 private:
     std::map<std::size_t, Listener> m_listeners;
     std::size_t m_next = 1;
+    std::size_t m_rejections = 0;
 };
 
 /// A binding that keeps its value itself: for tests, demos and values the shell
@@ -203,6 +213,9 @@ public:
     void setDeferred(bool deferred);
     /// Applies the requests that waited (deferred mode); returns how many.
     std::size_t deliver();
+    /// Refuses the requests that waited (deferred mode), as a source that
+    /// fails would: the value stays.
+    void reject();
     std::size_t requests() const
     {
         return m_requests;

@@ -51,8 +51,12 @@ HubPadModel::HubPadModel(Binding &binding, HubPadMetrics metrics)
     : m_binding(binding)
     , m_metrics(metrics)
 {
+    m_rejections = m_binding.rejections();
     m_subscription = m_binding.subscribe([this] {
-        if (m_target) {
+        if (m_binding.rejections() != m_rejections) {
+            m_rejections = m_binding.rejections();
+            m_target.reset(); // the source refused it
+        } else if (m_target) {
             const BindingDescription d = m_binding.description();
             if (std::abs(m_binding.value() - m_target->first) < std::max(d.step, 1e-9) / 2
                 && std::abs(m_binding.value2() - m_target->second) < std::max(d.step2, 1e-9) / 2) {

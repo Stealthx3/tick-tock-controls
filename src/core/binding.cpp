@@ -35,6 +35,12 @@ void Binding::notifyChanged()
     }
 }
 
+void Binding::notifyRejected()
+{
+    ++m_rejections;
+    notifyChanged();
+}
+
 namespace
 {
 double clampTo(const BindingDescription &d, double v);
@@ -238,6 +244,14 @@ void MemoryBinding::setValue2(double v)
 void MemoryBinding::setDeferred(bool deferred)
 {
     m_deferred = deferred;
+}
+
+void MemoryBinding::reject()
+{
+    m_hasPending = false;
+    m_hasPendingPair = false;
+    m_hasPendingColor = false;
+    notifyRejected();
 }
 
 std::size_t MemoryBinding::deliver()

@@ -27,8 +27,12 @@ ColorWheelModel::ColorWheelModel(Binding &binding, ColorWheelMetrics metrics)
     : m_binding(binding)
     , m_metrics(metrics)
 {
+    m_rejections = m_binding.rejections();
     m_subscription = m_binding.subscribe([this] {
-        if (m_target && near(m_binding.color(), *m_target)) {
+        if (m_binding.rejections() != m_rejections) {
+            m_rejections = m_binding.rejections();
+            m_target.reset(); // the source refused it
+        } else if (m_target && near(m_binding.color(), *m_target)) {
             m_target.reset(); // the source caught up
         }
         notify();
