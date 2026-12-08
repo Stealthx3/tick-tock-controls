@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ticktock::controls
 {
@@ -68,6 +69,31 @@ void ReelModel::setGeometry(Point center, double hubRadius, double radius, doubl
     m_radius = radius;
     m_zoom = zoom;
     notify();
+}
+
+bool ReelModel::spinning() const
+{
+    switch (m_motion) {
+    case Motion::Flick:
+    case Motion::Twist:
+        return true;
+    case Motion::Glide:
+        return std::lround(m_glideTo) != long(marker());
+    case Motion::Still:
+    case Motion::Drag:
+        return false;
+    }
+    return false;
+}
+
+bool ReelModel::stopSpin()
+{
+    if (!spinning()) {
+        return false;
+    }
+    m_motion = Motion::Still;
+    setPosition(double(marker()));
+    return true;
 }
 
 std::size_t ReelModel::marker() const
@@ -309,6 +335,7 @@ void ReelModel::press(Point p, double time)
         m_pressLetter = k;
     } else if (distance(p, m_center) < m_hubRadius) {
         m_grip = Grip::Hub;
+        m_pressStopped = stopSpin();
     } else {
         m_grip = Grip::Rim;
         m_pressName = nameAt(p);
@@ -340,6 +367,9 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
     case Grip::Back:
         return distance(p, backCenter()) <= backRadius() ? Outcome::Back : Outcome::None;
     case Grip::Hub:
+        if (std::exchange(m_pressStopped, false)) {
+            return Outcome::None; // the press stopped a spin: a second tap picks
+        }
         return distance(p, m_center) < m_hubRadius ? Outcome::Pick : Outcome::None;
     case Grip::Letter:
         if (m_pressLetter && letterAt(p) == m_pressLetter) {

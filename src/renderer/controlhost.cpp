@@ -895,7 +895,11 @@ void ControlHost::select()
         // hub pad keeps the value and closes the pie, as a selection ends a control (rule 2.7).
         invokePie("done");
     } else if (m_reel) {
-        // The hub picks the name at the marker (rule 2.15).
+        // The hub picks the name at the marker (rule 2.15); during a spin it
+        // stops the reel there first (maintainer decision on CT-20).
+        if (m_reel->model().stopSpin()) {
+            return;
+        }
         if (const auto index = m_reel->model().pick()) {
             QMetaObject::invokeMethod(m_pie, "chooseItem", Q_ARG(int, int(*index)));
         }
