@@ -109,6 +109,7 @@ Item {
                     label: dialView.modelData.title
                     text: dialView.modelData.valueText
                     value: dialView.modelData.fraction * 100
+                    stepSize: dialView.modelData.stepPercent
                     onIncrease: root.host.step(1)
                     onDecrease: root.host.step(-1)
                 }
@@ -188,6 +189,7 @@ Item {
                     role: Accessible.Grouping
                     label: wheelView.modelData.title
                     ControlAccess {
+                        nested: true
                         control: wheelView.modelData
                         active: wheelView.modelData !== root.host.closing
                         role: Accessible.Slider
@@ -200,6 +202,7 @@ Item {
                         onDecrease: root.host.step(-1)
                     }
                     ControlAccess {
+                        nested: true
                         control: wheelView.modelData
                         active: wheelView.modelData !== root.host.closing
                         role: Accessible.Slider
@@ -247,6 +250,7 @@ Item {
                     role: Accessible.Grouping
                     label: padView.modelData.title
                     ControlAccess {
+                        nested: true
                         control: padView.modelData
                         active: padView.modelData !== root.host.closing
                         role: Accessible.Slider
@@ -254,16 +258,19 @@ Item {
                         label: padView.modelData.padTop.length > 0 ? padView.modelData.padTop : qsTr("First value")
                         text: padView.modelData.valueText
                         value: padView.modelData.fraction * 100
+                        stepSize: padView.modelData.stepPercent
                         onIncrease: root.host.step(1)
                         onDecrease: root.host.step(-1)
                     }
                     ControlAccess {
+                        nested: true
                         control: padView.modelData
                         active: padView.modelData !== root.host.closing
                         role: Accessible.Slider
                         label: padView.modelData.padRight.length > 0 ? padView.modelData.padRight : qsTr("Second value")
                         text: padView.modelData.valueText2
                         value: padView.modelData.fraction2 * 100
+                        stepSize: padView.modelData.stepPercent2
                         onIncrease: root.host.step2(1)
                         onDecrease: root.host.step2(-1)
                     }

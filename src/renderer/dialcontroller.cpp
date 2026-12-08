@@ -6,6 +6,19 @@
 #include <QTimerEvent>
 #include <QVariantMap>
 
+namespace
+{
+/// One step as a share of the range, in percent, for a screen reader's
+/// value interface (audit CT-36).
+double stepPercent(const ticktock::controls::BindingDescription &d, bool second)
+{
+    const double lo = second ? d.minimum2 : d.minimum;
+    const double hi = second ? d.maximum2 : d.maximum;
+    const double step = second ? d.step2 : d.step;
+    return hi > lo && step > 0 ? step / (hi - lo) * 100 : 1;
+}
+} // namespace
+
 using namespace ticktock::controls;
 
 namespace
@@ -118,6 +131,10 @@ double DialController::value() const
 double DialController::fraction() const
 {
     return m_model->fraction();
+}
+double DialController::stepPercent() const
+{
+    return m_binding ? ::stepPercent(m_binding->description(), false) : 1;
 }
 bool DialController::detent() const
 {

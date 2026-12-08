@@ -126,9 +126,12 @@ Item {
                 color: themePalette.windowText
             }
             Text {
+                objectName: "dialHubValue"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: view.dial.valueText
+                // Unavailable: a dash, and the words on the smaller line
+                // below, where they fit (audit CT-31: "Not ava…").
+                text: view.dial.available ? view.dial.valueText : "—"
                 font.bold: true
                 font.pixelSize: Math.max(11, view.dial.hubRadius * 0.38)
                 color: themePalette.windowText
@@ -137,7 +140,8 @@ Item {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: view.dial.label
+                objectName: "dialHubLabel"
+                text: view.dial.available ? view.dial.label : qsTr("Not available")
                 font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
                 color: themePalette.placeholderText
                 elide: Text.ElideRight

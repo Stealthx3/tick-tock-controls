@@ -164,7 +164,7 @@ Item {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: view.dial.valueText
+                text: view.dial.available ? view.dial.valueText : "—" // audit CT-31
                 font.bold: true
                 font.pixelSize: Math.max(11, view.dial.hubRadius * 0.38)
                 color: themePalette.windowText
@@ -174,7 +174,7 @@ Item {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: view.dial.label !== "" ? view.dial.label : view.dial.title
+                text: !view.dial.available ? qsTr("Not available") : view.dial.label !== "" ? view.dial.label : view.dial.title
                 font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
                 color: themePalette.placeholderText
                 elide: Text.ElideRight

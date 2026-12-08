@@ -32,6 +32,8 @@ class DialController : public QObject
     Q_PROPERTY(bool available READ available NOTIFY changed)
     Q_PROPERTY(double value READ value NOTIFY changed)
     Q_PROPERTY(double fraction READ fraction NOTIFY changed)
+    /// One step as a share of the range, in percent (for screen readers).
+    Q_PROPERTY(double stepPercent READ stepPercent NOTIFY changed)
     Q_PROPERTY(double rotation READ rotation NOTIFY changed)
     Q_PROPERTY(bool hasMute READ hasMute NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
@@ -92,6 +94,7 @@ public:
     bool available() const;
     double value() const;
     double fraction() const;
+    double stepPercent() const;
     double rotation() const;
     bool hasMute() const;
     bool muted() const;

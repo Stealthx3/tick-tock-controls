@@ -84,6 +84,7 @@ class ControlHostTest : public QObject
     std::unique_ptr<QObject> root;
     QObject *pie = nullptr;
     QObject *host = nullptr;
+    static inline QStringList announced; ///< Announcements seen (aFastTurnIsAnnouncedOnce()).
     QObject *volume = nullptr;
     QObject *wifi = nullptr;
     QTemporaryDir iconDir; ///< Icon files for the reel's hub (appsMenu()).
@@ -361,6 +362,107 @@ private Q_SLOTS:
         };
         hubWalk(qobject_cast<QQuickItem *>(layer));
         QCOMPARE(hubs, 1);
+    }
+
+    static QQuickItem *findNamed(QQuickItem *item, const QString &name)
+    {
+        for (QQuickItem *c : item->childItems()) {
+            if (c->objectName() == name) {
+                return c;
+            }
+            if (QQuickItem *found = findNamed(c, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+    static QList<QQuickItem *> controlAccess(QQuickItem *item)
+    {
+        QList<QQuickItem *> out;
+        for (QQuickItem *c : item->childItems()) {
+            if (QString::fromLatin1(c->metaObject()->className()).startsWith(QLatin1String("ControlAccess"))) {
+                out << c;
+            }
+            out << controlAccess(c);
+        }
+        return out;
+    }
+    void screenReadersSeeTwoValueControlsRightly()
+    {
+        // Audit CT-10 and CT-36: the pad's two sliders sit over the pad (not
+        // offset twice), report the binding's step, list increase and
+        // decrease once, and do them; the group offers no actions.
+        QObject *night = root->property("nightLight").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(night, "requestPair", Q_ARG(double, 0.5), Q_ARG(double, 0.5)));
+        click(sliceCentre(pie, 7));
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QQuickItem *group = nullptr;
+        QList<QQuickItem *> sliders;
+        for (QQuickItem *i : controlAccess(layer)) {
+            QAccessibleInterface *x = QAccessible::queryAccessibleInterface(i);
+            QVERIFY(x);
+            if (x->role() == QAccessible::Grouping) {
+                group = i;
+            } else if (x->role() == QAccessible::Slider) {
+                sliders << i;
+            }
+        }
+        QVERIFY(group);
+        QCOMPARE(sliders.size(), 2);
+        QAccessibleInterface *g = QAccessible::queryAccessibleInterface(group);
+        QVERIFY(!g->actionInterface() || !g->actionInterface()->actionNames().contains(QAccessibleActionInterface::increaseAction()));
+        for (QQuickItem *s : sliders) {
+            QCOMPARE(s->mapToItem(layer, QPointF()), group->mapToItem(layer, QPointF()));
+            QAccessibleInterface *x = QAccessible::queryAccessibleInterface(s);
+            QVERIFY(x->valueInterface());
+            QCOMPARE(x->valueInterface()->minimumStepSize().toDouble(), 5.0); // 0.05 of 0 to 1
+            const QStringList actions = x->actionInterface()->actionNames();
+            QCOMPARE(actions.count(QAccessibleActionInterface::increaseAction()), 1);
+            QCOMPARE(actions.count(QAccessibleActionInterface::decreaseAction()), 1);
+        }
+        QAccessibleInterface *first = QAccessible::queryAccessibleInterface(sliders.first());
+        const double before = night->property("current").toDouble() + night->property("current2").toDouble();
+        first->actionInterface()->doAction(QAccessibleActionInterface::increaseAction());
+        QVERIFY(std::abs(night->property("current").toDouble() + night->property("current2").toDouble() - (before + 0.05)) < 1e-9);
+        QMetaObject::invokeMethod(host, "back");
+        // The dial: its step too, its actions once.
+        click(sliceCentre(pie, 0));
+        QList<QQuickItem *> dials = controlAccess(layer);
+        QCOMPARE(dials.size(), 1);
+        QAccessibleInterface *d = QAccessible::queryAccessibleInterface(dials.first());
+        QCOMPARE(d->valueInterface()->minimumStepSize().toDouble(), 2.0);
+        QCOMPARE(d->actionInterface()->actionNames().count(QAccessibleActionInterface::increaseAction()), 1);
+        d->actionInterface()->doAction(QAccessibleActionInterface::increaseAction());
+        QCOMPARE(volume->property("value").toDouble(), 0.52);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    static void collectAnnouncements(QAccessibleEvent *event)
+    {
+        if (event->type() == QAccessible::Announcement) {
+            announced << static_cast<QAccessibleAnnouncementEvent *>(event)->message();
+        }
+    }
+    void aFastTurnIsAnnouncedOnce()
+    {
+        // Audit CT-11: ten steps in a row are one announcement, of the last value.
+        click(sliceCentre(pie, 0));
+        QTest::qWait(400);
+        announced.clear();
+        QAccessible::installUpdateHandler(&ControlHostTest::collectAnnouncements);
+        for (int i = 0; i < 10; ++i) {
+            QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        }
+        QTest::qWait(50);
+        const int early = int(announced.size());
+        QTest::qWait(500);
+        QAccessible::installUpdateHandler(nullptr);
+        QMetaObject::invokeMethod(host, "back");
+        if (announced.isEmpty()) {
+            QSKIP("announcements are not delivered to an update handler here");
+        }
+        QCOMPARE(early, 0);
+        QCOMPARE(announced, QStringList{QStringLiteral("70%")});
     }
 
     void backOrbitsOutFromTheChosenSlice()
@@ -1743,6 +1845,14 @@ private Q_SLOTS:
         QCOMPARE(dial(), open.data());
         QVERIFY(!open->property("available").toBool());
         QCOMPARE(open->property("valueText").toString(), QStringLiteral("Not available"));
+        // The hub: a dash, and the words whole on the line below (audit CT-31).
+        QQuickItem *layerItem = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QQuickItem *hubValue = findNamed(layerItem, QStringLiteral("dialHubValue"));
+        QQuickItem *hubLabel = findNamed(layerItem, QStringLiteral("dialHubLabel"));
+        QVERIFY(hubValue && hubLabel);
+        QCOMPARE(hubValue->property("text").toString(), QStringLiteral("—"));
+        QCOMPARE(hubLabel->property("text").toString(), QStringLiteral("Not available"));
+        QVERIFY(!hubLabel->property("truncated").toBool());
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!host->property("controlActive").toBool());
