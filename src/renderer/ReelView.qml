@@ -391,6 +391,7 @@ Item {
                 elide: Text.ElideRight
                 text: hub.hasIcon ? qsTr("Open") : view.reel.markerLabel
                 font.bold: true
+                font.pixelSize: Math.max(10, view.reel.hubRadius * 0.27) // scales with zoom (audit CT-22)
                 color: themePalette.windowText
             }
             Text {
@@ -399,7 +400,7 @@ Item {
                 Accessible.ignored: true
                 horizontalAlignment: Text.AlignHCenter
                 text: view.reel.count
-                font.pixelSize: 10
+                font.pixelSize: Math.max(8, view.reel.hubRadius * 0.21) // scales with zoom (audit CT-22)
                 color: themePalette.placeholderText
             }
         }

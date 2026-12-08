@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
@@ -844,6 +845,18 @@ private Q_SLOTS:
         QVERIFY(pie->property("open").toBool());
     }
 
+    void aPullClosingWithThePieSaysNothing()
+    {
+        // Notifications NT-41: the pie closing under a held pull left the
+        // pull's view reading a null pull (TypeErrors in the log).
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError")));
+        pullTo(30);
+        QVERIFY(pull());
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QTRY_VERIFY(!pull());
+        QTest::qWait(50);
+    }
+
     void pullFromAStrokeOutOfTheHub()
     {
         // A press in the hub carried out across the rim grabs the slice at the rim.
@@ -1666,6 +1679,44 @@ private Q_SLOTS:
         QVERIFY(host->property("controlActive").toBool());
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!host->property("hubPad").value<QObject *>());
+    }
+
+    void aPresetsFlashOutlastsTheBindingsAnswer()
+    {
+        // Audit CT-14: the binding's answer changes which preset is current;
+        // the slices update in place, so the one flashing keeps flashing.
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
+        QObject *night = root->property("nightLight").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(night, "requestPair", Q_ARG(double, 0.5), Q_ARG(double, 0.5)));
+        click(sliceCentre(pie, 7));
+        QObject *pad = host->property("hubPad").value<QObject *>();
+        QVERIFY(pad);
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        const auto slices = [&] {
+            QList<QQuickItem *> out;
+            std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+                for (QQuickItem *c : item->childItems()) {
+                    if (c->property("flash").isValid() && c->property("labelR").isValid()) {
+                        out << c;
+                    }
+                    walk(c);
+                }
+            };
+            walk(layer);
+            return out;
+        };
+        const QList<QQuickItem *> before = slices();
+        QCOMPARE(before.size(), 4);
+        // Press and release on the "Day" preset (12 o'clock, out past the pad).
+        const QPointF c = pad->property("center").toPointF();
+        const double r = (pad->property("padRadius").toDouble() + pad->property("radius").toDouble()) / 2;
+        call("pointerPressed", c + QPointF(0, -r));
+        call("pointerReleased", c + QPointF(0, -r));
+        QCOMPARE(night->property("current").toDouble(), 1.0); // Day applied
+        QCOMPARE(slices(), before); // the same slices, not new ones
+        QTest::qWait(60);
+        QVERIFY(before.first()->property("flash").toDouble() > 0);
+        QMetaObject::invokeMethod(host, "back");
     }
 
     void pieInputPassesThrough()

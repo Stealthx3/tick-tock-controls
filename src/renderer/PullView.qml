@@ -23,34 +23,46 @@ Item {
     required property PullController pull
     property real motionScale: 1
 
-    readonly property real cx: pull.center.x
-    readonly property real cy: pull.center.y
+    // The pull may go (the pie closing) a moment before this view does, so
+    // everything below reads it null-safe (notifications NT-41).
+    readonly property bool held: pull?.held ?? false
+    readonly property real cx: pull?.center.x ?? 0
+    readonly property real cy: pull?.center.y ?? 0
+    readonly property real grab: pull?.grab ?? 0
+    readonly property real notchAt: pull?.notch ?? 0
+    readonly property real angle: pull?.angle ?? 0
+    readonly property real from: pull?.from ?? 0
+    readonly property real to: pull?.to ?? 0
+    readonly property real innerRadius: pull?.innerRadius ?? 0
     /// The stretch drawn: the pointer's, the notch while locked, 0 once let go.
-    property real shown: !pull.held ? 0 : (pull.locked ? pull.notch : pull.stretch)
+    property real shown: !held ? 0 : ((pull?.locked ?? false) ? notchAt : (pull?.stretch ?? 0))
     Behavior on shown {
-        enabled: view.motionScale > 0 && (!view.pull.held || view.pull.locked)
+        enabled: view.motionScale > 0 && (!view.held || (view.pull?.locked ?? false))
         NumberAnimation {
-            duration: (view.pull.held ? 280 : 360) * view.motionScale
-            easing.type: view.pull.held ? Easing.OutBack : Easing.OutCubic
+            duration: (view.held ? 280 : 360) * view.motionScale
+            easing.type: view.held ? Easing.OutBack : Easing.OutCubic
         }
     }
     property real tremble: 0
-    readonly property real outer: pull.grab + shown + tremble
+    readonly property real outer: grab + shown + tremble
 
     function px(angle, r) { return cx + r * Math.sin(angle * Math.PI / 180) }
     function py(angle, r) { return cy - r * Math.cos(angle * Math.PI / 180) }
 
     ThemePalette { id: themePalette }
-    // The theme's danger role; the plate's red until the theme has one.
-    readonly property var roles: themePalette
-    readonly property color danger: view.roles["danger"] ?? "#ff5a5a"
+    // The theme's danger role. A theme without its own has come out black
+    // (audit CT-30, Petal), and a pull drawn black is lost on a dark screen:
+    // then the plate's red (PLACEHOLDER until every theme has the token).
+    readonly property color plateDanger: "#ff5a5a"
+    readonly property color themeDanger: themePalette.danger
+    readonly property color danger: themeDanger.a === 0 || themeDanger.r + themeDanger.g + themeDanger.b < 0.05 ? plateDanger : themeDanger
 
     // The stretched slice: from its inner edge out to where it is pulled.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, 0.35 + 0.5 * view.pull.progress)
+            fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, 0.35 + 0.5 * (view.pull?.progress ?? 0))
             strokeColor: view.danger
             strokeWidth: 2
             strokeStyle: ShapePath.DashLine
@@ -58,15 +70,15 @@ Item {
             PathAngleArc {
                 centerX: view.cx; centerY: view.cy
                 radiusX: view.outer; radiusY: view.outer
-                startAngle: view.pull.from - 90
-                sweepAngle: view.pull.to - view.pull.from
+                startAngle: view.from - 90
+                sweepAngle: view.to - view.from
             }
             PathAngleArc {
                 moveToStart: false
                 centerX: view.cx; centerY: view.cy
-                radiusX: view.pull.innerRadius; radiusY: view.pull.innerRadius
-                startAngle: view.pull.to - 90
-                sweepAngle: view.pull.from - view.pull.to
+                radiusX: view.innerRadius; radiusY: view.innerRadius
+                startAngle: view.to - 90
+                sweepAngle: view.from - view.to
             }
         }
     }
@@ -75,7 +87,7 @@ Item {
     // by pulling past the rim").
     Shape {
         anchors.fill: parent
-        visible: view.pull.held
+        visible: view.held
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             fillColor: "transparent"
@@ -83,9 +95,9 @@ Item {
             strokeWidth: 2
             strokeStyle: ShapePath.DashLine
             dashPattern: [2, 2]
-            startX: view.px(view.pull.angle, view.pull.innerRadius)
-            startY: view.py(view.pull.angle, view.pull.innerRadius)
-            PathLine { x: view.px(view.pull.angle, view.outer); y: view.py(view.pull.angle, view.outer) }
+            startX: view.px(view.angle, view.innerRadius)
+            startY: view.py(view.angle, view.innerRadius)
+            PathLine { x: view.px(view.angle, view.outer); y: view.py(view.angle, view.outer) }
         }
     }
 
@@ -93,7 +105,7 @@ Item {
     Shape {
         id: notch
         anchors.fill: parent
-        visible: view.pull.held
+        visible: view.held
         preferredRendererType: Shape.CurveRenderer
         property real flash: 0
         ShapePath {
@@ -102,11 +114,11 @@ Item {
             strokeWidth: 3 + 4 * notch.flash
             capStyle: ShapePath.RoundCap
             PathAngleArc {
-                readonly property real r: view.pull.grab + view.pull.notch
+                readonly property real r: view.grab + view.notchAt
                 centerX: view.cx; centerY: view.cy
                 radiusX: r; radiusY: r
-                startAngle: view.pull.from - 90
-                sweepAngle: view.pull.to - view.pull.from
+                startAngle: view.from - 90
+                sweepAngle: view.to - view.from
             }
         }
         SequentialAnimation {
@@ -117,12 +129,12 @@ Item {
     }
 
     Text {
-        x: view.px(view.pull.angle, view.pull.grab + view.pull.notch + 18) - width / 2
-        y: view.py(view.pull.angle, view.pull.grab + view.pull.notch + 18) - height / 2
+        x: view.px(view.angle, view.grab + view.notchAt + 18) - width / 2
+        y: view.py(view.angle, view.grab + view.notchAt + 18) - height / 2
         text: qsTr("pull to here") // by the notch (plate "Delete by pulling past the rim")
         color: view.danger
         font.bold: true
-        opacity: view.pull.held ? 1 : 0
+        opacity: view.held ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 360 * view.motionScale } }
     }
 
