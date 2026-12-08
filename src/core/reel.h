@@ -161,6 +161,13 @@ public:
     {
         return m_motion != Motion::Still && m_motion != Motion::Drag;
     }
+    /// Spinning past names: a flick, a twist, or a glide to another name
+    /// than the one at the marker (a step's settle onto it is not).
+    bool spinning() const;
+    /// The hub during a spin (maintainer decision on CT-20, 2026-12-08):
+    /// the reel stops on the marked name and nothing is picked; a second
+    /// tap picks it. Returns whether it was spinning.
+    bool stopSpin();
 
     /// One call per name crossing the marker: the tick (rule 2.9's ticks, on the reel).
     std::function<void(int direction)> ticked;
@@ -192,6 +199,7 @@ private:
     double m_twistIdle = 0; ///< ms since the last twist, while twisting.
 
     Grip m_grip = Grip::None;
+    bool m_pressStopped = false; ///< The hub press stopped a spin: its release picks nothing.
     std::optional<std::size_t> m_pressName;
     Point m_pressPoint;
     std::optional<std::size_t> m_pressLetter;

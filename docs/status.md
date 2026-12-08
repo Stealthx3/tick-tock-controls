@@ -429,6 +429,7 @@ The duplicate ids that #20 brought in reached main because CI did not lint (fixe
 
 Answers to former open points; the numbers are kept free.
 
+- **CT-20, a hub tap during a spin** (maintainer decision, 2026-12-08): it stops the reel on the marked name and picks nothing; a second tap picks it. Enter and a gamepad's A on the hub behave alike. A step's short settle onto the marked name is not a spin, so a quick tap after a step picks.
 - **25, uneven detents** (maintainer decision, 2026-11-30): yes. A binding may list explicit detent stops (zoom 33, 50, 67, 100%); the detent dial snaps to those, spaced evenly round the arc. The even step grid stays the default when no list is given. An additive binding interface change: version 4.
 - **29, a built-in color binding** (maintainer decision, 2026-11-30): release 1 ships the **accent color** on the color wheel: Plasma's `AccentColor` in kdeglobals, applied the way System Settings does, so apps pick it up live. Tested with stand-in services, and against the real ones in the lab where they exist.
 - **Artbook edition 5.13** (maintainer-approved final values, 2026-11-30; passed on by the integration session):

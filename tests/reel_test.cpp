@@ -307,6 +307,36 @@ private Q_SLOTS:
         QCOMPARE(r.model.position(), double(r.model.size() - 1));
     }
 
+    void aHubTapDuringASpinStopsThenPicks()
+    {
+        // Maintainer decision on CT-20 (2026-12-08): a hub tap during a spin
+        // stops the reel on the marked name; a second tap picks it.
+        Reel r;
+        double t = 0;
+        r.model.press(pointAt(r.centre, 100, 140), t);
+        for (int i = 1; i <= 4; ++i) {
+            r.model.move(pointAt(r.centre, 100 - 9.0 * i, 140), t += 10);
+        }
+        r.model.release(pointAt(r.centre, 64, 140), t + 5);
+        r.model.advance(100);
+        QVERIFY(r.model.spinning());
+        const std::size_t marked = r.model.marker();
+        r.model.press(r.centre, t += 120);
+        QVERIFY(!r.model.moving()); // stopped at once, on the marked name
+        QCOMPARE(r.model.position(), double(marked));
+        QCOMPARE(r.model.release(r.centre, t += 50), ReelModel::Outcome::None);
+        r.model.press(r.centre, t += 100);
+        QCOMPARE(r.model.release(r.centre, t += 50), ReelModel::Outcome::Pick);
+        QCOMPARE(r.model.marker(), marked);
+        // A step's settle onto the marked name is not a spin: the tap picks.
+        r.model.step(-1);
+        r.model.advance(r.model.metrics().settle * 0.8);
+        QVERIFY(r.model.moving());
+        QVERIFY(!r.model.spinning());
+        r.model.press(r.centre, t += 100);
+        QCOMPARE(r.model.release(r.centre, t += 50), ReelModel::Outcome::Pick);
+    }
+
     void backButton()
     {
         Reel r;
