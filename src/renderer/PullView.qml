@@ -45,6 +45,8 @@ Item {
     }
     property real tremble: 0
     readonly property real outer: grab + shown + tremble
+    /// The base covers the whole slice, out to the rim at least.
+    readonly property real baseOuter: Math.max(outer, pull?.rim ?? 0)
 
     function px(angle, r) { return cx + r * Math.sin(angle * Math.PI / 180) }
     function py(angle, r) { return cy - r * Math.cos(angle * Math.PI / 180) }
@@ -56,11 +58,34 @@ Item {
     readonly property color plateDanger: "#ff5a5a"
     readonly property color themeDanger: themePalette.danger
     readonly property color danger: themeDanger.a === 0 || themeDanger.r + themeDanger.g + themeDanger.b < 0.05 ? plateDanger : themeDanger
+    // The slice's label, drawn here over the fill (audit CT-12): the pie draws
+    // it in the danger color, which the fill hides. White with a dark halo, as
+    // the hub pad's words (PLACEHOLDER: tick-tock-themes owns the look).
+    readonly property color labelColor: "#ffffff"
+    readonly property color labelHalo: "#99000000"
 
-    // The stretched slice: from its inner edge out to where it is pulled.
+    // The stretched slice: an opaque base over the pie's own slice, then the
+    // danger fill, deepening toward the notch.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: themePalette.button
+            strokeColor: "transparent"
+            PathAngleArc {
+                centerX: view.cx; centerY: view.cy
+                radiusX: view.baseOuter; radiusY: view.baseOuter
+                startAngle: view.from - 90
+                sweepAngle: view.to - view.from
+            }
+            PathAngleArc {
+                moveToStart: false
+                centerX: view.cx; centerY: view.cy
+                radiusX: view.innerRadius; radiusY: view.innerRadius
+                startAngle: view.to - 90
+                sweepAngle: view.from - view.to
+            }
+        }
         ShapePath {
             fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, 0.35 + 0.5 * (view.pull?.progress ?? 0))
             strokeColor: view.danger
@@ -81,6 +106,20 @@ Item {
                 sweepAngle: view.from - view.to
             }
         }
+    }
+
+    // The slice's label, where the pie draws it: half way between the hub
+    // and the rim.
+    Text {
+        objectName: "pullLabel"
+        readonly property real at: (view.innerRadius + (view.pull?.rim ?? 0)) / 2
+        x: view.px(view.angle, at) - width / 2
+        y: view.py(view.angle, at) - height / 2
+        text: view.pull?.label ?? ""
+        color: view.labelColor
+        style: Text.Outline
+        styleColor: view.labelHalo
+        font.bold: true
     }
 
     // The pointer line, along the slice to as far as it is pulled (plate "Delete
@@ -129,8 +168,14 @@ Item {
     }
 
     Text {
-        x: view.px(view.angle, view.grab + view.notchAt + 18) - width / 2
-        y: view.py(view.angle, view.grab + view.notchAt + 18) - height / 2
+        id: hint
+        objectName: "pullHint"
+        // Past the notch by half its own diagonal, so the arc never runs
+        // through it at any angle, and kept inside the view near a screen
+        // edge (audit CT-12).
+        readonly property real at: view.grab + view.notchAt + 8 + Math.hypot(width, height) / 2
+        x: Math.max(2, Math.min(view.width - width - 2, view.px(view.angle, at) - width / 2))
+        y: Math.max(2, Math.min(view.height - height - 2, view.py(view.angle, at) - height / 2))
         text: qsTr("pull to here") // by the notch (plate "Delete by pulling past the rim")
         color: view.danger
         font.bold: true
