@@ -37,6 +37,8 @@ QDBusMessage get(const QString &path, const QString &interface, const QString &p
     m << interface << property;
     return m;
 }
+/// The lowest brightness the dial sets (maintainer decision on CT-16).
+constexpr double floorShare = 0.05;
 } // namespace
 
 ScreenBrightnessBinding::ScreenBrightnessBinding(QObject *parent)
@@ -45,7 +47,10 @@ ScreenBrightnessBinding::ScreenBrightnessBinding(QObject *parent)
 {
     ticktock::controls::BindingDescription desc;
     desc.id = "screen-brightness";
-    desc.minimum = 0;
+    // A floor of 5%, read as 5% (maintainer decision on CT-16, 2026-12-08):
+    // the dial never turns the panel dark.
+    desc.minimum = floorShare;
+    desc.percentFromZero = true;
     desc.maximum = 1;
     desc.step = 0.05; // PLACEHOLDER: 5% a tick; no document sets it
     desc.page = 0.2; // PLACEHOLDER
@@ -171,7 +176,9 @@ void ScreenBrightnessBinding::doRequestValue(double value)
     const double now = this->value() * m_max;
     const int level = raw < now - 1e-9 ? int(std::floor(raw + 1e-9)) : raw > now + 1e-9 ? int(std::ceil(raw - 1e-9)) : int(std::lround(raw));
     QDBusMessage m = QDBusMessage::createMethodCall(service, displayPath(m_display), displayInterface, QStringLiteral("SetBrightness"));
-    m << std::clamp(level, 0, m_max) << suppressIndicator;
+    // Never under the floor, rounding included (CT-16).
+    const int lowest = int(std::ceil(floorShare * m_max - 1e-9));
+    m << std::clamp(level, lowest, m_max) << suppressIndicator;
     // A refused or failed call: the control shows the panel's level again
     // (audit CT-08).
     auto *w = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(m), this);
@@ -190,9 +197,12 @@ void ScreenBrightnessBinding::applyRange()
     // ten levels, 10% a tick.
     ticktock::controls::BindingDescription desc = description();
     const double step = m_max > 0 ? std::max(0.05, 1.0 / m_max) : 0.05;
-    if (desc.step != step) {
+    // The floor (5%) is one step: on a coarse panel its first level, so the
+    // step grid from it falls on the panel's own levels.
+    if (desc.step != step || desc.minimum != step) {
         desc.step = step;
         desc.page = std::max(0.2, step);
+        desc.minimum = step;
         setDescription(desc);
     }
 }

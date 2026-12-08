@@ -58,6 +58,10 @@ BindingDescription ObjectBinding::description() const
     d.maximum = num("maximum", d.maximum);
     d.step = num("step", d.step);
     d.page = num("page", d.page);
+    // How "%" is written (CT-05's 100% above a raised maximum; a floor read
+    // from 0, CT-16). Optional.
+    d.fullScale = num("fullScale", d.fullScale);
+    d.percentFromZero = m_source->property("percentFromZero").toBool();
     if (const QVariant u = m_source->property("unit"); u.isValid()) {
         d.unit = u.toString().toStdString();
     }

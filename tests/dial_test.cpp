@@ -247,6 +247,23 @@ private Q_SLOTS:
         QCOMPARE(d.model.value(), 0.52);
     }
 
+    void percentFromZeroReadsAFloorAsItself()
+    {
+        // Maintainer decision on CT-16: a 5% floor reads 5%, not 0%; and a
+        // raised maximum still writes 100% at fullScale (CT-05).
+        BindingDescription d;
+        d.minimum = 0.05;
+        d.maximum = 1;
+        QCOMPARE(formatValue(d, 0.05), std::string("0%"));
+        d.percentFromZero = true;
+        QCOMPARE(formatValue(d, 0.05), std::string("5%"));
+        QCOMPARE(formatValue(d, 0.6), std::string("60%"));
+        BindingDescription v;
+        v.maximum = 1.5;
+        v.fullScale = 1;
+        QCOMPARE(formatValue(v, 1.2), std::string("120%"));
+    }
+
     void pointerDragsTheBar()
     {
         Dial d;

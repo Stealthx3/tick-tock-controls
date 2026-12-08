@@ -43,7 +43,9 @@ NightLightBinding::NightLightBinding(QObject *parent)
     desc.id = "night-light";
     desc.kind = ticktock::controls::BindingKind::Pair;
     // Brightness, as ScreenBrightness describes it.
-    desc.minimum = 0;
+    // Brightness never below 5%, read as 5% (maintainer decision on CT-16).
+    desc.minimum = 0.05;
+    desc.percentFromZero = true;
     desc.maximum = 1;
     desc.step = 0.05; // Rule 2.16 (edition 5.13): 5% of brightness a step
     desc.page = 0.2; // PLACEHOLDER

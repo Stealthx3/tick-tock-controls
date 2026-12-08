@@ -274,6 +274,26 @@ private Q_SLOTS:
         QTRY_COMPARE(b.value(), 0.6);
     }
 
+    void brightnessNeverBelowTheFloor()
+    {
+        // Maintainer decision on CT-16: the pad's brightness axis stops at 5%.
+        if (realKWin()) {
+            QSKIP("stand-ins only");
+        }
+        reset(true, false, 1, 4500);
+        display.calls.clear();
+        display.brightness = 200;
+        NightLightBinding b;
+        QTRY_VERIFY(b.nightLightPresent());
+        QTRY_COMPARE(b.value(), 0.5);
+        QCOMPARE(b.minimum(), 0.05);
+        b.requestPair(0, b.value2());
+        QTRY_COMPARE(display.calls, QList<int>{20});
+        QTRY_COMPARE(b.value(), 0.05);
+        QCOMPARE(b.valueText(), QStringLiteral("5%"));
+        display.brightness = 200;
+    }
+
     void warmthWithoutKWinIsRejected()
     {
         // Audits CT-08 and CT-18: with no KWin night light, warmth is refused

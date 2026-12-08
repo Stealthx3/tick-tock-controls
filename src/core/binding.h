@@ -62,6 +62,10 @@ struct BindingDescription {
     /// the maximum). Output volume set above 100% elsewhere raises its
     /// maximum to that volume and keeps 1 here (audit CT-05).
     double fullScale = 0;
+    /// For "%": count from 0, not from the minimum, so a floor above zero
+    /// reads as itself (screen brightness's 5%, maintainer decision on
+    /// CT-16; interface version 6).
+    bool percentFromZero = false;
     /// The value has an on/off switch beside it, such as mute for volume. The
     /// dial shows it on the rim at the bottom (plate p. 39), and a flip slice
     /// can be bound to it.
