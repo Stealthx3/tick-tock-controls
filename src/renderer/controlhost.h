@@ -145,6 +145,10 @@ public:
     Q_INVOKABLE void back();
     Q_INVOKABLE void goHome();
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
+    /// A letter typed while a reel is open (LW-53): the reel spins to the
+    /// first name under it. Returns whether it was taken: false with no reel
+    /// up or no name under that letter, so the host may start a search.
+    Q_INVOKABLE bool typeLetter(const QString &text);
     Q_INVOKABLE void zoomBy(int notches);
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void turn(qreal notches);

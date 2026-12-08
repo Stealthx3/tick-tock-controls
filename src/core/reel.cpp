@@ -268,6 +268,18 @@ void ReelModel::jump(int direction)
     }
 }
 
+bool ReelModel::typeLetter(const std::string &text)
+{
+    if (text.empty()) {
+        return false;
+    }
+    const std::size_t k = letterOf(text);
+    if (k >= m_letters.size() || !m_letters[k].present) {
+        return false;
+    }
+    spinToLetter(k);
+    return true;
+}
 void ReelModel::spinToLetter(std::size_t k)
 {
     if (k < m_letters.size() && m_letters[k].present) {
