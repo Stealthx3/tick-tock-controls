@@ -36,6 +36,10 @@ cat >"$home/session.sh" <<'SESSION'
 export QT_QPA_PLATFORM=wayland
 dbus-update-activation-environment WAYLAND_DISPLAY QT_QPA_PLATFORM XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME 2>/dev/null
 h="$TT_HOME"; r="$h/result"; log="$h/app.log"
+# The PIDs this session starts, killed on every way out: dash keeps no job
+# list for a kill of the shell's jobs to read (input IN-18).
+pids=""
+trap 'kill $pids 2>/dev/null' EXIT
 vol() { wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null; }
 note() { echo "$1=$(vol)" >>"$r"; }
 waitlog() { # waitlog <pattern> <tenths>
@@ -44,8 +48,10 @@ waitlog() { # waitlog <pattern> <tenths>
 
 # Sound: PipeWire, WirePlumber and a null sink as the default output.
 pipewire >"$h/pipewire.log" 2>&1 &
+pids="$pids $!"
 sleep 0.5
 wireplumber >"$h/wireplumber.log" 2>&1 &
+pids="$pids $!"
 sleep 1
 pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=tt-test-sink node.description="Test speakers" media.class=Audio/Sink audio.position=[ FL FR ] object.linger=true monitor.channel-volumes=true }' >"$h/pwcli.log" 2>&1
 for i in $(seq 1 50); do vol | grep -q Volume && break; sleep 0.2; done
@@ -55,7 +61,8 @@ note start
 QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_INPUT_MATRIX="$TT_MATRIX" QT_FORCE_STDERR_LOGGING=1 \
     QT_LOGGING_RULES="org.ticktock.input.debug=true;org.ticktock.controls.debug=true;org.ticktock.controls.volume.debug=true" \
     "$TT_APP" >"$log" 2>&1 &
-waitlog "TT ready" 100 || { echo "ready=no" >>"$r"; kill $(jobs -p); exit 0; }
+pids="$pids $!"
+waitlog "TT ready" 100 || { echo "ready=no" >>"$r"; exit 0; }
 waitlog "TT volume 0.50" 50
 sleep 0.5
 
@@ -109,15 +116,20 @@ waitlog "TT control reel" 20 && echo "reel=open" >>"$r"
 "$TT_FAKE" key 108 sleep 500 key 108 sleep 800 key 28 sleep 800
 grep "TT activated" "$log" | tail -n 1 | sed 's/^.*TT activated /activated=/' >>"$r"
 grep -c "TT tick dial" "$log" | sed 's/^/dial_ticks=/' >>"$r"
-kill $(jobs -p) 2>/dev/null
 exit 0
 SESSION
 chmod +x "$home/session.sh"
 
+# The nested session runs in a process group of its own, killed whole when
+# it ends: nothing it started may outlive the test.
 TT_HOME="$home" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_MATRIX="$MATRIX" TT_FAKE="$FAKE" \
 XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
-    timeout 150 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
-    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1
+    setsid timeout 150 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen \
+    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1 &
+session=$!
+trap 'kill -TERM -- -"$session" 2>/dev/null' INT TERM
+wait "$session"
+kill -TERM -- -"$session" 2>/dev/null
 
 echo "--- result"; cat "$home/result" 2>/dev/null
 ok=1
