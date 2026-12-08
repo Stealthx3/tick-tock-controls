@@ -443,6 +443,7 @@ Answers to former open points; the numbers are kept free.
 - **37, screen reader names** (maintainer decision, 2026-12-01): keep the English names ("Back", "Hue", "Softness", the hub pad's directions) and mark them for translation. Done: `qsTr` in the views, `QCoreApplication::translate` for night light's pad words.
 - **Animation speed** (maintainer, 2026-12-01, through the integration session): the 29 Nov half-speed default holds, and standard is the half-speed look. Reel and dial momentum have no speed; the fold, the glide and a letter's spin follow it.
 - **32, a built-in pair binding** (maintainer decision, 2026-11-30): release 1 ships **night light** on the hub pad: brightness (PowerDevil) with night-light temperature (KWin's `org.kde.KWin.NightLight`). Presets from plate p. 46 (Day, Reading, Evening, Night) with placeholder values. Tested as the accent color is.
+- **CT-16, the brightness floor** (maintainer decision, 2026-12-08): screen brightness and night light's brightness axis never go below 5%, which reads as 5% (`percentFromZero`, binding interface version 6). On a coarse panel the floor is its first level.
 
 ## Open points
 
@@ -457,7 +458,7 @@ Questions the design documents do not answer; each has a `GUESS` or `PLACEHOLDER
 7. **Enter on the dial** keeps the value and closes the pie (placeholder: a selection ends a control, rule 2.7).
 8. **Keys on a control**: Up raises and Down lowers (Right and Left as on the pie, clockwise raises); Page Up and Page Down jump 10% of volume (the decision log's old bumper jump) and 20% of brightness (guesses). On the reel this makes Up and the wheel up move toward A.
 9. **Volume range**: 0 to 100%. A volume already set above 100% (Plasma's "raise maximum volume") raises the dial's maximum to it, so a turn never drops it to 100%; the dial itself does not offer more (CT-05, in review). Balance is not kept: a turn sets every channel alike.
-10. **Brightness**: the first internal display (else the first), 5% a tick, PowerDevil's indicator suppressed; several displays are open (the hub pad of plate p. 46 sets brightness and warmth together).
+10. **Brightness**: the first internal display (else the first), 5% a tick, never below 5% (decided, CT-16), PowerDevil's indicator suppressed; several displays are open (the hub pad of plate p. 46 sets brightness and warmth together).
 11. **A control near a screen edge** moves just far enough to stay whole on screen, and the move is animated (both decided, 2026-12-01). Placeholders: how far it moves (the engine's), and the glide's timing and motion: 400 ms (200 ms authored), ease-out, back again as it folds.
 12. **The reel's layout**, read from plate p. 38 and guessed: the marker at 3 o'clock, names every 18°, letters from about half past five clockwise to 1 o'clock, a "#" for names not starting with A to Z, sorting by label ignoring case (locale-aware collation is open). Timings: momentum time constant 760 ms, a letter's spin 640 ms (the motion studies' 380 and 320 ms, doubled for the default look), settling 240 ms (placeholder).
 13. **A submenu chosen on a reel** opens in the reel's place; Back returns to the reel (interpretation of rule 2.7).

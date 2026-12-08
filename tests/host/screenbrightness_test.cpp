@@ -151,6 +151,25 @@ private Q_SLOTS:
         QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
     }
 
+    void neverBelowTheFloor()
+    {
+        // Maintainer decision on CT-16 (2026-12-08): 5% at least, read as 5%.
+        QVERIFY(QDBusConnection::sessionBus().registerService(service));
+        {
+            ScreenBrightnessBinding b;
+            QTRY_VERIFY(b.available());
+            QCOMPARE(b.minimum(), 0.05);
+            builtIn.calls.clear();
+            b.request(0);
+            QTRY_COMPARE(builtIn.calls.size(), 1);
+            QCOMPARE(builtIn.calls.last().first, 20); // 5% of 400
+            QTRY_COMPARE(b.value(), 0.05);
+            QCOMPARE(b.valueText(), QStringLiteral("5%"));
+        }
+        QVERIFY(QDBusConnection::sessionBus().unregisterService(service));
+        builtIn.brightness = 200;
+    }
+
     void aCoarseBacklightStepsByItsOwnLevels()
     {
         // Audit CT-17. With ten levels a step is one level (10%).
@@ -161,6 +180,7 @@ private Q_SLOTS:
             ScreenBrightnessBinding b;
             QTRY_VERIFY(b.available());
             QCOMPARE(b.description().step, 0.1);
+            QCOMPARE(b.minimum(), 0.1); // the floor is its first level
         }
         // With thirty, 5% lies between levels: a request rounds toward where
         // it goes, so a step down from 14 is 13, not back to 14.

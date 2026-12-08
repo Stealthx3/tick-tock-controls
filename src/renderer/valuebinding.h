@@ -56,6 +56,10 @@ class ValueBinding : public QObject, public ticktock::controls::Binding
     // A pair binding's second value and its description (the hub pad's
     // horizontal axis), the pad's edge words and its presets.
     Q_PROPERTY(double value2 READ value2 NOTIFY changed)
+    /// For "%": the value written as 100% when it is not the maximum, and
+    /// whether to count from 0 rather than the minimum (interface version 6).
+    Q_PROPERTY(double fullScale READ fullScale WRITE setFullScale NOTIFY changed)
+    Q_PROPERTY(bool percentFromZero READ percentFromZero WRITE setPercentFromZero NOTIFY changed)
     Q_PROPERTY(double minimum2 READ minimum2 WRITE setMinimum2 NOTIFY changed)
     Q_PROPERTY(double maximum2 READ maximum2 WRITE setMaximum2 NOTIFY changed)
     Q_PROPERTY(double step2 READ step2 WRITE setStep2 NOTIFY changed)
@@ -86,6 +90,10 @@ public:
 
     double value2() const override;
     Q_INVOKABLE void requestPair(double value, double value2) override;
+    double fullScale() const;
+    void setFullScale(double v);
+    bool percentFromZero() const;
+    void setPercentFromZero(bool v);
     double minimum2() const;
     void setMinimum2(double v);
     double maximum2() const;

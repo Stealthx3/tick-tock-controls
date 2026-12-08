@@ -216,6 +216,30 @@ private Q_SLOTS:
         QCOMPARE(volume->property("value").toDouble(), 1.0);
     }
 
+    void theDialWritesPercentAsTheBindingSays()
+    {
+        // ObjectBinding passes fullScale (CT-05: a volume raised above 100%
+        // reads 120%) and percentFromZero (CT-16: a 5% floor reads 5%).
+        volume->setProperty("maximum", 1.5);
+        volume->setProperty("fullScale", 1.0);
+        volume->setProperty("current", 1.2);
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        QCOMPARE(dial()->property("valueText").toString(), QStringLiteral("120%"));
+        QMetaObject::invokeMethod(host, "back");
+        volume->setProperty("maximum", 1.0);
+        volume->setProperty("fullScale", 0.0);
+        volume->setProperty("minimum", 0.05);
+        volume->setProperty("percentFromZero", true);
+        volume->setProperty("current", 0.05);
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        QCOMPARE(dial()->property("valueText").toString(), QStringLiteral("5%"));
+        QMetaObject::invokeMethod(host, "back");
+        volume->setProperty("minimum", 0.0);
+        volume->setProperty("percentFromZero", false);
+    }
+
     void dialGripFlingCarriesOn()
     {
         // Spun by its grip, the dial carries on and settles at the top

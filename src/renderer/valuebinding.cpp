@@ -221,6 +221,8 @@ void ValueBinding::setCurrentPair(double v, double v2)
             publish(); \
         } \
     }
+TT_DESCRIPTION_FIELD(double, fullScale, setFullScale, fullScale)
+TT_DESCRIPTION_FIELD(bool, percentFromZero, setPercentFromZero, percentFromZero)
 TT_DESCRIPTION_FIELD(double, minimum2, setMinimum2, minimum2)
 TT_DESCRIPTION_FIELD(double, maximum2, setMaximum2, maximum2)
 TT_DESCRIPTION_FIELD(double, step2, setStep2, step2)
