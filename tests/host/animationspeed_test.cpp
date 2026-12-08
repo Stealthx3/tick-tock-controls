@@ -72,6 +72,11 @@ private Q_SLOTS:
         speed.reload();
         QCOMPARE(speed.speed(), QStringLiteral("slower"));
 
+        write("Controls", "ControlsSpeed", QStringLiteral("medium")); // unknown: follows it too (CT-25)
+        speed.reload();
+        QCOMPARE(speed.speed(), QStringLiteral("slower"));
+        QCOMPARE(speed.motionScale(), 2.0);
+
         speed.reload(); // unchanged: no signal
         QCOMPARE(changed.size(), 3);
     }

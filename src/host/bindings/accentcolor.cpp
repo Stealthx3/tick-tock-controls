@@ -177,19 +177,28 @@ void AccentColorBinding::runNext()
     // A custom color turns the wallpaper's accent off, as on the Colors page;
     // otherwise Plasma would put the wallpaper's color back.
     KConfigGroup g = m_config->group(general);
-    if (g.readEntry("accentColorFromWallpaper", false)) {
+    const bool fromWallpaper = g.readEntry("accentColorFromWallpaper", false);
+    if (fromWallpaper) {
         g.writeEntry("accentColorFromWallpaper", false, KConfig::Notify);
     }
     m_config->sync();
+    // If the tool fails, the wallpaper's accent comes back on (audit CT-19).
+    const auto restore = [this, fromWallpaper] {
+        if (fromWallpaper) {
+            m_config->group(general).writeEntry("accentColorFromWallpaper", true, KConfig::Notify);
+            m_config->sync();
+        }
+    };
 
     auto *process = new QProcess(this);
     m_process = process;
     process->setProgram(program);
     process->setArguments(m_arguments + QStringList{QStringLiteral("--accent-color"), code});
     process->setProcessChannelMode(QProcess::MergedChannels);
-    connect(process, &QProcess::finished, this, [this, process, code](int exitCode, QProcess::ExitStatus status) {
+    connect(process, &QProcess::finished, this, [this, process, code, restore](int exitCode, QProcess::ExitStatus status) {
         if (status != QProcess::NormalExit || exitCode != 0) {
             qCWarning(lcAccent) << "applying" << code << "failed:" << process->readAll().trimmed();
+            restore();
         } else {
             // The tool applies the scheme with the accent but does not store
             // the setting; the Colors page saves it after the colors, so do
@@ -203,11 +212,12 @@ void AccentColorBinding::runNext()
         Q_EMIT changed();
         runNext();
     });
-    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+    connect(process, &QProcess::errorOccurred, this, [this, process, restore](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart) {
             return; // finished() follows
         }
         qCWarning(lcAccent) << "cannot run" << process->program();
+        restore();
         process->deleteLater();
         m_process = nullptr;
         m_pending.reset();

@@ -46,6 +46,8 @@ public:
 
     /// The motionScale for a speed name; an unknown name is standard.
     static double scaleFor(const QString &speed);
+    /// Whether `speed` names one of the speeds scaleFor() knows.
+    static bool known(const QString &speed);
 
     QString speed() const;
     double motionScale() const;

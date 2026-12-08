@@ -63,6 +63,12 @@ double AnimationSpeed::scaleFor(const QString &speed)
     return 1; // standard, or a name this version does not know
 }
 
+bool AnimationSpeed::known(const QString &speed)
+{
+    static const QStringList names{QStringLiteral("off"), QStringLiteral("faster"), QStringLiteral("fast"), QStringLiteral("standard"), QStringLiteral("slow"), QStringLiteral("slower")};
+    return names.contains(speed.trimmed().toLower());
+}
+
 QString AnimationSpeed::speed() const
 {
     return m_speed;
@@ -77,8 +83,11 @@ void AnimationSpeed::reload()
 {
     m_settings->sharedConfig()->reparseConfiguration();
     m_settings->read();
-    const QString own = m_settings->controlsSpeed().trimmed();
-    QString speed = own.isEmpty() ? m_settings->allEffects().trimmed().toLower() : own.toLower();
+    // The controls' own key, when it names a speed; absent or unknown, it
+    // follows AllEffects (tick-tock-themes docs/settings-conventions.md;
+    // audit CT-25).
+    const QString own = m_settings->controlsSpeed().trimmed().toLower();
+    QString speed = known(own) ? own : m_settings->allEffects().trimmed().toLower();
     if (speed.isEmpty()) {
         speed = QStringLiteral("standard");
     }

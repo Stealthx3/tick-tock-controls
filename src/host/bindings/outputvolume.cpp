@@ -6,6 +6,9 @@
 #include <QLoggingCategory>
 #include <QTimerEvent>
 
+#include <algorithm>
+#include <memory>
+
 #include <wp/wp.h>
 
 Q_LOGGING_CATEGORY(lcVolume, "org.ticktock.controls.volume", QtWarningMsg)
@@ -27,17 +30,28 @@ struct OutputVolumeBinding::Private {
     bool installed = false;
     guint32 node = noNode;
 
+    // The loads finish later, maybe after this Private is gone (the binding
+    // destroyed, or a retry while PipeWire is not up): each holds a weak
+    // reference of its own (audit CT-06).
     static void onLoaded(GObject *source, GAsyncResult *res, gpointer data)
     {
-        auto *self = static_cast<Private *>(data);
+        const std::unique_ptr<std::weak_ptr<Private>> token(static_cast<std::weak_ptr<Private> *>(data));
         GError *error = nullptr;
-        if (!wp_core_load_component_finish(WP_CORE(source), res, &error)) {
-            qCWarning(lcVolume) << "WirePlumber component did not load:" << (error ? error->message : "?");
+        const bool loaded = wp_core_load_component_finish(WP_CORE(source), res, &error);
+        const std::shared_ptr<Private> self = token->lock();
+        if (!loaded) {
+            if (self) {
+                qCWarning(lcVolume) << "WirePlumber component did not load:" << (error ? error->message : "?");
+            }
             g_clear_error(&error);
         }
-        if (--self->loading == 0) {
+        if (self && --self->loading == 0) {
             self->pluginsReady();
         }
+    }
+    static gpointer token(const std::shared_ptr<Private> &d)
+    {
+        return new std::weak_ptr<Private>(d);
     }
     static void onChanged(gpointer, guint, gpointer data)
     {
@@ -91,7 +105,8 @@ OutputVolumeBinding::OutputVolumeBinding(QObject *parent)
     ticktock::controls::BindingDescription desc;
     desc.id = "output-volume";
     desc.minimum = 0;
-    desc.maximum = 1; // PLACEHOLDER: Plasma's "raise maximum volume" (150%) is not offered.
+    desc.maximum = 1; // PLACEHOLDER: Plasma's "raise maximum volume" (150%) is not offered; refresh() raises it to a volume set above 100% elsewhere.
+    desc.fullScale = 1;
     desc.step = 0.02; // rule 2.10: "2% or 10 seconds"
     desc.page = 0.1; // GUESS: Page Up and Page Down jump 10%, the bumpers' old jump (decision log, "Volume dial")
     desc.unit = "%";
@@ -117,7 +132,7 @@ OutputVolumeBinding::~OutputVolumeBinding()
 
 void OutputVolumeBinding::connectToPipeWire()
 {
-    d = std::make_unique<Private>();
+    d = std::make_shared<Private>();
     d->q = this;
     // GLib's default main context is the one Qt's event loop runs on Linux.
     d->core = wp_core_new(nullptr, nullptr, nullptr);
@@ -128,8 +143,8 @@ void OutputVolumeBinding::connectToPipeWire()
     g_signal_connect(d->om, "objects-changed", G_CALLBACK(Private::onObjectsChanged), d.get());
     g_signal_connect(d->core, "disconnected", G_CALLBACK(Private::onDisconnected), d.get());
     d->loading = 2;
-    wp_core_load_component(d->core, "libwireplumber-module-default-nodes-api", "module", nullptr, nullptr, nullptr, Private::onLoaded, d.get());
-    wp_core_load_component(d->core, "libwireplumber-module-mixer-api", "module", nullptr, nullptr, nullptr, Private::onLoaded, d.get());
+    wp_core_load_component(d->core, "libwireplumber-module-default-nodes-api", "module", nullptr, nullptr, nullptr, Private::onLoaded, Private::token(d));
+    wp_core_load_component(d->core, "libwireplumber-module-mixer-api", "module", nullptr, nullptr, nullptr, Private::onLoaded, Private::token(d));
     if (!wp_core_connect(d->core)) {
         qCDebug(lcVolume) << "no PipeWire to connect to; retrying";
         m_retry.start(retryMs, this);
@@ -210,6 +225,15 @@ void OutputVolumeBinding::refresh()
         g_object_unref(node);
     }
     qCDebug(lcVolume) << "output" << id << label << volume << (mute ? "muted" : "");
+    // A volume raised above 100% elsewhere (Plasma's "raise maximum volume"):
+    // the dial's range reaches it, so a turn down steps down from it, not
+    // from 100% (audit CT-05). It never turns higher than that.
+    ticktock::controls::BindingDescription desc = description();
+    const double top = std::max(1.0, volume);
+    if (desc.maximum != top) {
+        desc.maximum = top;
+        setDescription(desc);
+    }
     setCurrentLabel(label);
     setCurrentToggled(mute);
     setCurrentValue(volume);

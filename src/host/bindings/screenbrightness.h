@@ -41,6 +41,7 @@ private Q_SLOTS:
 private:
     void readDisplay(const QStringList &names, int index, const QString &fallback);
     void readValues();
+    void applyRange();
 
     QDBusServiceWatcher m_watcher;
     QString m_display;

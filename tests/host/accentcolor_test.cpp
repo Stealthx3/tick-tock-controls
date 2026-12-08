@@ -45,10 +45,13 @@ QStringList fakeCalls()
     return QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
 }
 
-/// The stand-in tool: `--fake-apply [--slow] --accent-color #rrggbb`.
+/// The stand-in tool: `--fake-apply [--slow] [--fail] --accent-color #rrggbb`.
 int fakeApply(const QStringList &args)
 {
     const QString color = args.value(args.indexOf(QStringLiteral("--accent-color")) + 1);
+    if (args.contains(QStringLiteral("--fail"))) {
+        return 1;
+    }
     if (args.contains(QStringLiteral("--slow"))) {
         QThread::msleep(300);
     }
@@ -129,6 +132,20 @@ private Q_SLOTS:
         QCOMPARE(c->group(QStringLiteral("General")).readEntry("accentColorFromWallpaper", true), false);
         // The setting is stored, as the Colors page stores it.
         QCOMPARE(AccentColorBinding::readColor(c->group(QStringLiteral("General")), "AccentColor").rgb(), ValueBinding::toQColor(wanted).rgb());
+    }
+
+    void aFailedToolLeavesTheWallpapersAccentOn()
+    {
+        // Audit CT-19: the wallpaper's accent goes off only with a custom
+        // color that was applied.
+        writeGlobals(QStringLiteral("[General]\naccentColorFromWallpaper=true\n"));
+        auto b = make();
+        b->setApplyArguments({QStringLiteral("--fake-apply"), QStringLiteral("--fail")});
+        b->requestColor(Hsv{120, 0.5, 0.7});
+        QTRY_VERIFY(!b->applying());
+        KSharedConfigPtr c = KSharedConfig::openConfig(QStringLiteral("kdeglobals"), KConfig::SimpleConfig);
+        c->reparseConfiguration();
+        QCOMPARE(c->group(QStringLiteral("General")).readEntry("accentColorFromWallpaper", false), true);
     }
 
     void fastRequestsAreCoalesced()
