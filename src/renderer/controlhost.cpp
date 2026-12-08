@@ -3,8 +3,6 @@
 
 #include "controlhost.h"
 
-#include <QCoreApplication>
-#include <QKeyEvent>
 #include <QLineF>
 #include <QLoggingCategory>
 #include <QRectF>
@@ -72,9 +70,6 @@ ticktock::controls::Point pt(qreal x, qreal y)
 ControlHost::ControlHost(QObject *parent)
     : QObject(parent)
 {
-    if (auto *app = QCoreApplication::instance()) {
-        app->installEventFilter(this);
-    }
     m_foldTimeout.setSingleShot(true);
     m_foldTimeout.setInterval(foldTimeoutMs);
     connect(&m_foldTimeout, &QTimer::timeout, this, &ControlHost::folded);
@@ -120,12 +115,37 @@ void ControlHost::setPie(QObject *pie)
         // Controls can be drawn and driven: long levels become reels and
         // control slices open in the pie's place (menu format version 2).
         m_pie->setProperty("controlsAvailable", true);
+        forwardInput();
         connect(m_pie, SIGNAL(changed()), this, SLOT(syncFromPie()));
         connect(m_pie, SIGNAL(toggled(QStringList, bool, QString, QString, QVariantMap)), this,
                 SLOT(onToggled(QStringList, bool, QString, QString, QVariantMap)));
     }
     Q_EMIT pieChanged();
     syncFromPie();
+}
+
+QString ControlHost::input() const
+{
+    return m_input;
+}
+
+void ControlHost::setInput(const QString &input)
+{
+    if (input == m_input) {
+        return;
+    }
+    m_input = input;
+    forwardInput();
+    Q_EMIT inputChanged();
+}
+
+void ControlHost::forwardInput()
+{
+    // Only to a declared property: a dynamic one would be read by nothing
+    // (input IN-1).
+    if (m_pie && !m_input.isEmpty() && m_pie->metaObject()->indexOfProperty("input") >= 0) {
+        m_pie->setProperty("input", m_input);
+    }
 }
 
 QQmlListProperty<QObject> ControlHost::bindingsList()
@@ -417,6 +437,7 @@ void ControlHost::clearControl(bool fold)
     m_type.clear();
     m_title.clear();
     m_pointerDown = false;
+    m_aimAngle.reset(); // audit CT-32
     if (m_dial) {
         m_dial->stop(); // a fling ends with the dial
     }
@@ -536,8 +557,10 @@ void ControlHost::syncFromPie()
                     m_reel->model().showMenuIndex(std::size_t(aimed));
                 }
                 m_type = QStringLiteral("reel");
+                m_aimAngle.reset(); // the stick's last angle was the pie's (audit CT-32)
             } else if (form == formControl) {
                 m_type = control.value(QStringLiteral("type")).toString();
+                m_aimAngle.reset(); // the stick's last angle was the pie's (audit CT-32)
                 if (m_type == QLatin1String("dial") || m_type == QLatin1String("detent-dial")) {
                     // The detent dial (rule 2.11) is the dial in detent mode.
                     const QString id = control.value(QStringLiteral("binding")).toString();
@@ -654,20 +677,6 @@ void ControlHost::invokePie(const char *method)
 bool ControlHost::overReelHub(qreal x, qreal y) const
 {
     return QLineF(m_reel->center(), QPointF(x, y)).length() <= m_reel->hubRadius();
-}
-
-// Enter lights the reel's hub while it is held. The input layer does not yet
-// call activationHeld(), so the key is watched here and passed on untouched.
-bool ControlHost::eventFilter(QObject *watched, QEvent *event)
-{
-    const QEvent::Type type = event->type();
-    if (m_reel && (type == QEvent::KeyPress || type == QEvent::KeyRelease)) {
-        const auto *key = static_cast<QKeyEvent *>(event);
-        if (!key->isAutoRepeat() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
-            activationHeld(type == QEvent::KeyPress);
-        }
-    }
-    return QObject::eventFilter(watched, event);
 }
 
 void ControlHost::activationHeld(bool held)
@@ -817,6 +826,49 @@ void ControlHost::pointerReleased(qreal x, qreal y)
     }
     if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerReleased", Q_ARG(qreal, x), Q_ARG(qreal, y));
+    }
+}
+
+void ControlHost::pointerCancelled()
+{
+    const bool wasDown = m_pointerDown;
+    m_pointerDown = false;
+    if (m_pad) {
+        if (wasDown) {
+            m_pad->model().cancel();
+        }
+        return;
+    }
+    if (m_color) {
+        if (wasDown) {
+            m_color->model().cancel();
+        }
+        return;
+    }
+    if (m_dial) {
+        if (wasDown) {
+            m_dial->model().cancel();
+        }
+        return;
+    }
+    if (m_reel) {
+        m_reel->setHubHeld(false);
+        if (wasDown) {
+            m_reel->model().cancel();
+            m_reel->animate();
+        }
+        return;
+    }
+    if (m_triggerPull) {
+        return; // the trigger is pulling
+    }
+    if (m_pull && (m_pulling || m_pull->held())) {
+        // A held or pulled slice springs back; nothing is confirmed.
+        dropPull(m_pulling);
+        Q_EMIT changed();
+    }
+    if (!controlActive() && m_pie && m_pie->metaObject()->indexOfMethod("pointerCancelled()") >= 0) {
+        QMetaObject::invokeMethod(m_pie, "pointerCancelled");
     }
 }
 

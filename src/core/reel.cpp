@@ -275,6 +275,16 @@ void ReelModel::spinToLetter(std::size_t k)
     }
 }
 
+void ReelModel::cancel()
+{
+    const Grip grip = m_grip;
+    m_grip = Grip::None;
+    m_pressLetter.reset();
+    m_pressName.reset();
+    if (grip == Grip::Rim) {
+        glideTo(std::round(m_position), m_metrics.settle);
+    }
+}
 void ReelModel::press(Point p, double time)
 {
     m_pressLetter.reset();

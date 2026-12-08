@@ -258,6 +258,12 @@ int HubPadModel::applyPreset(std::size_t i)
     return setPair(d.presets[i].value, d.presets[i].value2);
 }
 
+void HubPadModel::cancel()
+{
+    m_pressed = Part::None;
+    m_pressedPreset.reset();
+    notify();
+}
 void HubPadModel::press(Point p)
 {
     std::size_t preset = 0;

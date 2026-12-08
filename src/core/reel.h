@@ -138,6 +138,9 @@ public:
     void press(Point p, double time);
     void move(Point p, double time);
     Outcome release(Point p, double time);
+    /// The press ended with no release (a touch that became another gesture):
+    /// nothing is chosen, and a drag settles on the nearest name, with no flick.
+    void cancel();
 
     /// The animation speed setting (1 the default look, 0 off): it scales a
     /// letter's spin and the settling, not a flick's momentum, which follows

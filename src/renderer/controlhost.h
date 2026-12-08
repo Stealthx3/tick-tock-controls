@@ -49,6 +49,10 @@ class ControlHost : public QObject
 
     /// The PieController to drive.
     Q_PROPERTY(QObject *pie READ pie WRITE setPie NOTIFY pieChanged)
+    /// The input in use, as tick-tock-input's PieInputArea reports it
+    /// ("mouse", "keyboard", "touch", "pen", ...): passed on to the pie,
+    /// whose hub words follow it (input IN-1; plate ctl-toggles).
+    Q_PROPERTY(QString input READ input WRITE setInput NOTIFY inputChanged)
     /// The bindings controls can turn, found by bindingId (and flip slices
     /// also by toggleBindingId): MemoryBinding, the desktop's OutputVolume
     /// and ScreenBrightness, or any object with a binding's interface
@@ -103,6 +107,8 @@ public:
 
     QObject *pie() const;
     void setPie(QObject *pie);
+    QString input() const;
+    void setInput(const QString &input);
     QQmlListProperty<QObject> bindingsList();
     /// The binding a control slice names, or null.
     Q_INVOKABLE QObject *binding(const QString &id) const;
@@ -130,6 +136,10 @@ public:
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);
+    /// The press ended with no release (IN-2: a touch hold that became
+    /// another gesture). A control ends its press with no outcome; a pull
+    /// springs back; with no control up, the pie is told.
+    Q_INVOKABLE void pointerCancelled();
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void select();
     Q_INVOKABLE void back();
@@ -168,6 +178,7 @@ public:
 
 Q_SIGNALS:
     void pieChanged();
+    void inputChanged();
     void changed();
     void closingChanged();
     /// One per step of a dial or name crossing a reel's marker: the haptic
@@ -187,7 +198,7 @@ private Q_SLOTS:
 
 private:
     bool overReelHub(qreal x, qreal y) const;
-    bool eventFilter(QObject *watched, QEvent *event) override;
+    void forwardInput();
 
     ObjectBinding *find(const QString &id) const;
     ObjectBinding *toggleBinding(const QString &id, bool *viaToggle) const;
@@ -236,6 +247,7 @@ private:
     std::optional<double> m_easedTo; ///< A trigger easing back from the notch, not yet applied.
     QTimer m_letGo; ///< How long the trigger has to reach 0 from the notch to count as let go.
     std::optional<double> m_aimAngle; ///< The stick's last direction while tilted.
+    QString m_input; ///< The input in use (input()); empty until the input layer says.
     QPointF m_origin;
     bool m_syncing = false;
     bool m_pointerDown = false;

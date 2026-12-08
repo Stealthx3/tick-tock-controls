@@ -170,6 +170,9 @@ public:
     void press(Point p, double time = 0);
     int move(Point p, double time = 0);
     Outcome release(Point p, double time = 0);
+    /// The press ended with no release (a touch that became another gesture):
+    /// nothing is chosen, and a drag stops where it is, with no fling.
+    void cancel();
     /// Runs the fling forward by `ms`. Returns whether it is still moving.
     bool advance(double ms);
     bool moving() const

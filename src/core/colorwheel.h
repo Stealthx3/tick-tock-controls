@@ -94,6 +94,9 @@ public:
     void press(Point p);
     int move(Point p);
     Outcome release(Point p);
+    /// The press ended with no release (a touch that became another gesture):
+    /// nothing is chosen.
+    void cancel();
     Part pressedPart() const
     {
         return m_pressed;

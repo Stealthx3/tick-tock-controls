@@ -780,6 +780,58 @@ private Q_SLOTS:
         QTRY_VERIFY(!pull());
     }
 
+    void aCancelledPressChoosesNothing()
+    {
+        // IN-2: a press that ends with no release (a touch hold that became
+        // another gesture) ends with no outcome, wherever it is.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        // A pull past the notch springs back.
+        pullTo(90);
+        QVERIFY(pull()->property("locked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+        QTRY_VERIFY(!pull());
+        // On the pie: the press is let go, nothing is chosen.
+        if (pie->metaObject()->indexOfMethod("pointerCancelled()") >= 0) {
+            const QPointF wifiSlice = sliceCentre(pie, 2);
+            call("pointerMoved", wifiSlice);
+            call("pointerPressed", wifiSlice);
+            QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+            QVERIFY(!pie->property("held").toBool());
+            QVERIFY(wifi->property("on").toBool());
+            QCOMPARE(activated.count(), 0);
+        }
+        // A dial spun by its grip stops where it is: no fling.
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        const QPointF c = dial()->property("center").toPointF();
+        const double r = dial()->property("radius").toDouble() * 0.8;
+        const auto at = [&](double deg) {
+            const double a = (deg - 90) * M_PI / 180;
+            return c + QPointF(r * std::cos(a), r * std::sin(a));
+        };
+        call("pointerPressed", at(0));
+        for (int i = 1; i <= 4; ++i) {
+            QTest::qSleep(10);
+            call("pointerMoved", at(6.0 * i));
+        }
+        const double turned = volume->property("value").toDouble();
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QVERIFY(!dial()->property("moving").toBool());
+        QCOMPARE(volume->property("value").toDouble(), turned);
+        // The release that never came does nothing if it comes late; neither
+        // does a move.
+        call("pointerMoved", at(60));
+        call("pointerReleased", at(60));
+        QCOMPARE(volume->property("value").toDouble(), turned);
+        // A press on Back, cancelled, does not go back.
+        const QPointF back = dial()->property("backCenter").toPointF();
+        call("pointerPressed", back);
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QVERIFY(dial());
+    }
+
     void pullDraggedBackOutUnlocks()
     {
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
@@ -857,6 +909,33 @@ private Q_SLOTS:
         c = accent->property("currentColor").value<QColor>();
         QVERIFY(std::abs(c.hsvSaturationF() - 0.6) < 0.01);
         QVERIFY(std::abs(c.hsvHueF() * 360 - 90) < 0.5);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void theInputInUseReachesThePie()
+    {
+        // Input IN-1: PieInputArea writes `input` on its controller, here the
+        // host; the pie's hub words follow it.
+        QVERIFY(host->setProperty("input", QStringLiteral("keyboard")));
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("keyboard"));
+        QVERIFY(host->dynamicPropertyNames().isEmpty());
+        host->setProperty("input", QStringLiteral("mouse"));
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("mouse"));
+    }
+
+    void theSticksLastAngleIsNotCarriedOver()
+    {
+        // Audit CT-32: after the stick turned one dial, a dial opened again
+        // does not turn by the difference from the old angle.
+        click(sliceCentre(pie, 0));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 0), Q_ARG(qreal, 1));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 30), Q_ARG(qreal, 1));
+        const double turned = volume->property("current").toDouble();
+        QVERIFY(turned > 0.5);
+        QMetaObject::invokeMethod(host, "back");
+        click(sliceCentre(pie, 0));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 0), Q_ARG(qreal, 1));
+        QCOMPARE(volume->property("current").toDouble(), turned);
         QMetaObject::invokeMethod(host, "back");
     }
 
@@ -1401,14 +1480,16 @@ private Q_SLOTS:
         at("pointerMoved", c + QPointF(r + 5, 0));
         QVERIFY(!hovered());
         at("pointerReleased", c + QPointF(r + 5, 0));
-        // Enter, while held.
+        // Enter seen by the process is not the host's to watch: the input
+        // layer tells it, below (input IN-11). One held as the reel opened
+        // never lights it.
         QKeyEvent down(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
         QCoreApplication::sendEvent(host, &down);
-        QVERIFY(hovered());
+        QVERIFY(!hovered());
         QKeyEvent up(QEvent::KeyRelease, Qt::Key_Return, Qt::NoModifier);
         QCoreApplication::sendEvent(host, &up);
         QVERIFY(!hovered());
-        // A gamepad's A, as the input layer will tell it.
+        // Enter or a gamepad's A, as the input layer tells it.
         QVERIFY(QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, true)));
         QVERIFY(hovered());
         QVERIFY(QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, false)));

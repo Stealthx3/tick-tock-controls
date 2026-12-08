@@ -224,6 +224,11 @@ int ColorWheelModel::setFromPoint(Point p)
     return setColor(c, wrapDelta(c.h - from));
 }
 
+void ColorWheelModel::cancel()
+{
+    m_pressed = Part::None;
+    notify();
+}
 void ColorWheelModel::press(Point p)
 {
     m_pressed = partAt(p);

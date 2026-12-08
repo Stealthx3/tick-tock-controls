@@ -367,6 +367,11 @@ int DialModel::jump(int pages)
     return applyTicks(pages * perPage);
 }
 
+void DialModel::cancel()
+{
+    m_pressed = DialPart::None;
+    notify();
+}
 void DialModel::press(Point p, double time)
 {
     m_pressed = partAt(p);
