@@ -66,10 +66,36 @@ Window {
             if (type !== window.lastType) {
                 window.lastType = type
                 console.log("TT control", type === "" ? "none" : type, controls.activeTitle)
+                if (type === "reel" && controls.reel) {
+                    // Where the letters' band lies, for the end-to-end test's touches.
+                    const r = controls.reel
+                    console.log("TT reelgeom", r.center.x.toFixed(1), r.center.y.toFixed(1), ((r.letterBandInner + r.letterBandOuter) / 2).toFixed(1))
+                    for (const l of r.letters) {
+                        console.log("TT letter", l.letter, l.present ? "present" : "empty", l.angle.toFixed(2))
+                    }
+                }
             }
         }
     }
     property string lastType: ""
+    property bool lastScrub: false
+    property string lastMarker: ""
+    Connections {
+        target: controls.reel
+        ignoreUnknownSignals: true
+        function onLetterLanded(letter, text, tapped) { console.log("TT landed", text, tapped ? "tap" : "scrub") }
+        function onChanged() {
+            const r = controls.reel
+            if (r.scrubbing !== window.lastScrub) {
+                window.lastScrub = r.scrubbing
+                console.log("TT scrub", r.scrubbing ? "on" : "off", r.aimedLetterText)
+            }
+            if (!r.moving && r.markerLabel !== window.lastMarker) {
+                window.lastMarker = r.markerLabel
+                console.log("TT marker", r.markerLabel)
+            }
+        }
+    }
     Connections {
         target: volume
         function onChanged() { console.log("TT volume", volume.value.toFixed(2), volume.toggled ? "muted" : "unmuted", volume.label) }

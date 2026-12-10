@@ -664,6 +664,93 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "back");
     }
 
+    /// The letters' band: a letter's centre, in the intents' coordinates.
+    QPointF letterPoint(const QString &letter) const
+    {
+        for (const QVariant &v : reel()->property("letters").toList()) {
+            const QVariantMap l = v.toMap();
+            if (l.value(QStringLiteral("letter")).toString() == letter) {
+                return {l.value(QStringLiteral("x")).toDouble(), l.value(QStringLiteral("y")).toDouble()};
+            }
+        }
+        return {};
+    }
+    /// The band letter's Text and plate in the view.
+    static QList<QQuickItem *> allNamed(QQuickItem *item, const QString &name)
+    {
+        QList<QQuickItem *> out;
+        if (item->objectName() == name) {
+            out << item;
+        }
+        for (QQuickItem *c : item->childItems()) {
+            out << allNamed(c, name);
+        }
+        return out;
+    }
+
+    void anAimedLetterGrowsInTheAccent()
+    {
+        // The approved mock-up (maintainer, 2026-12-10): the aimed letter
+        // grows x1.35 in the accent with a soft accent plate behind it.
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        call("pointerMoved", letterPoint(QStringLiteral("B")));
+        QCOMPARE(reel()->property("aimedLetterText").toString(), QStringLiteral("B"));
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QQuickItem *letter = nullptr;
+        for (QQuickItem *t : allNamed(layer, QStringLiteral("reelLetter"))) {
+            if (t->property("text").toString() == QStringLiteral("B")) {
+                letter = t;
+            }
+        }
+        QVERIFY(letter);
+        QTRY_COMPARE(letter->scale(), 1.35); // motion off in tests: at once
+        QQuickItem *plate = nullptr;
+        for (QQuickItem *c : letter->parentItem()->childItems()) {
+            if (c->objectName() == QStringLiteral("reelLetterPlate")) {
+                plate = c;
+            }
+        }
+        QVERIFY(plate && plate->opacity() > 0);
+        QCOMPARE(letter->property("color").value<QColor>(), plate->property("color").value<QColor>()); // the accent
+        // A letter with no names (X) is dimmed and never aimed.
+        call("pointerMoved", letterPoint(QStringLiteral("X")));
+        QCOMPARE(reel()->property("aimedLetter").toInt(), -1);
+        call("pointerMoved", letterPoint(QStringLiteral("B")));
+        if (const QByteArray dir = qgetenv("TICKTOCK_RENDERER_SNAPSHOT"); !dir.isEmpty() && layer->window()) {
+            QTest::qWait(50);
+            layer->window()->grabWindow().save(QString::fromLocal8Bit(dir) + QStringLiteral("/reel-aimed-letter.png"));
+        }
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void holdingOnTheBandScrubsTheReel()
+    {
+        // Held 0.4 s on the band, a drag round it scrubs letter by letter,
+        // the hub shows the letter large, and release lands on it.
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        call("pointerPressed", letterPoint(QStringLiteral("K")));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 200));
+        QCOMPARE(reel()->property("holdProgress").toDouble(), 0.5);
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 200));
+        QVERIFY(reel()->property("scrubbing").toBool());
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QQuickItem *hubLetter = findNamed(layer, QStringLiteral("reelHubLetter"));
+        QVERIFY(hubLetter && hubLetter->isVisible());
+        QCOMPARE(hubLetter->property("text").toString(), QStringLiteral("K"));
+        call("pointerMoved", letterPoint(QStringLiteral("E")));
+        QCOMPARE(hubLetter->property("text").toString(), QStringLiteral("E"));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Eli")); // followed live
+        call("pointerReleased", letterPoint(QStringLiteral("E")));
+        QVERIFY(!reel()->property("scrubbing").toBool());
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Eli"));
+        QVERIFY(pie->property("open").toBool()); // landing picks nothing
+        QMetaObject::invokeMethod(host, "back");
+    }
+
     void reelBackRestoresThePie()
     {
         click(sliceCentre(pie, 3));

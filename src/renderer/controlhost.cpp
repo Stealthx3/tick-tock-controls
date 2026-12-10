@@ -704,6 +704,8 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         m_reel->setHubHovered(over && (!m_pointerDown || m_reel->hubHovered()));
         if (m_pointerDown) {
             m_reel->model().move(pt(x, y), m_reel->now());
+        } else {
+            m_reel->model().hover(pt(x, y)); // aims a letter on the band
         }
     } else if (!controlActive() && m_pie) {
         if (m_triggerPull) {
@@ -745,6 +747,7 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_pointerDown = true;
         m_reel->setHubHeld(overReelHub(x, y));
         m_reel->model().press(pt(x, y), m_reel->now());
+        m_reel->animate(); // a hold on the letters' band runs on the frame clock
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
         watchPull(QPointF(x, y));

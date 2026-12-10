@@ -1,5 +1,17 @@
 # Status
 
+## The A to Z reel's letters' band (2026-12-10, in review)
+
+The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md, 2026-12-10):
+- **Aim** (a mouse or pen over a letter): the letter grows x1.35 in the accent with a soft accent plate behind it, and the names under it stand out (the others step back) in 90 ms.
+- **Tap:** the letter pulses (x1.7, settling to x1.35), and an accent sweep runs along the band from the letter to the marker while the reel spins there (240 ms, ease-out).
+- **Press and hold, 0.4 s:** a ring fills round the band. Moving more than 6 px first cancels the hold, leaving a plain tap or drag. Then a drag round the band scrubs letter by letter, skipping letters with no names. The hub shows the letter large, the reel follows live, and release lands on the letter.
+- Mouse, touch and pen take the same path (ControlHost's pointer intents).
+- Durations follow the animation speed; with reduced motion there is no pulse or sweep, only the state change. The hold's 0.4 s is input timing and does not scale.
+- Screen readers hear the letter on landing.
+- PLACEHOLDER, until the mock-up's parameters come: the plate's size and strength, the sweep's width and tail, the hold ring's place and width, the hub letter's size, and the names' dimming.
+- Tests: `reel_test` (aim, tap, hold, scrub with skipping, cancel), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `holdingOnTheBandScrubsTheReel`) and the e2e `e2e.reel-scrub` (a finger held on K scrubs to D in a nested KWin).
+
 ## Fix pass of the pre-checklist audit (2026-12-07)
 
 The audit's findings (Planning phase/Audit-2026-12-06/controls.md) and those

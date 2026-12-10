@@ -58,6 +58,9 @@ struct ReelMetrics {
     double letterSpin = 640; ///< GUESS (motion studies "Reel"): a letter spins straight to it in 320 ms, doubled.
     double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
     double twistRest = 100; ///< PLACEHOLDER: a twist settles on the nearest name once the fingers have rested this many ms.
+    // The letters' band (maintainer, 2026-12-10: the approved mock-up).
+    double holdDelay = 400; ///< A press held this long on the band starts a scrub.
+    double holdSlop = 6; ///< Moving further (px at zoom 1) first cancels the hold.
     MomentumMetrics momentum; ///< A flick's momentum (momentum.h), in items: shared with the dial.
 };
 
@@ -146,6 +149,28 @@ public:
     /// nothing is chosen, and a drag settles on the nearest name, with no flick.
     void cancel();
 
+    // The letters' band (maintainer, 2026-12-10, the approved mock-up).
+    /// A pointer over the band with no press (a mouse or pen hovering): aims
+    /// the letter under it, if it has names; elsewhere, none.
+    void hover(Point p);
+    /// The letter aimed (hovered, pressed or scrubbed), if any. Only letters
+    /// with names are aimed.
+    std::optional<std::size_t> aimedLetter() const;
+    /// A press on the band held still: 0 at the press, 1 when the scrub
+    /// starts (holdDelay); 0 when there is no hold.
+    double holdProgress() const;
+    /// Dragging round the band after a hold: the reel follows letter by
+    /// letter, skipping letters with no names; release lands on the letter.
+    bool scrubbing() const
+    {
+        return m_scrubbing;
+    }
+    /// Spinning, or a hold on the band waiting: the frame clock is needed.
+    bool busy() const
+    {
+        return moving() || (m_holdPending && m_grip == Grip::Letter);
+    }
+
     /// The animation speed setting (1 the default look, 0 off): it scales a
     /// letter's spin and the settling, not a flick's momentum, which follows
     /// the finger.
@@ -171,6 +196,9 @@ public:
 
     /// One call per name crossing the marker: the tick (rule 2.9's ticks, on the reel).
     std::function<void(int direction)> ticked;
+    /// The reel landed on a letter: tapped (the view pulses it and sweeps to
+    /// the marker) or let go after a scrub. For screen readers too.
+    std::function<void(std::size_t letter, bool tapped)> letterLanded;
     std::function<void()> changed;
 
 private:
@@ -200,6 +228,14 @@ private:
 
     Grip m_grip = Grip::None;
     bool m_pressStopped = false; ///< The hub press stopped a spin: its release picks nothing.
+    std::optional<std::size_t> m_hoverLetter;
+    bool m_holdPending = false; ///< Pressed on the band, not moved past holdSlop yet.
+    double m_holdTime = 0;
+    bool m_scrubbing = false;
+    std::size_t m_scrubLetter = 0;
+    /// The letter with names nearest to direction `angle` (degrees).
+    std::optional<std::size_t> nearestPresentLetter(double angle) const;
+    void scrubTo(std::size_t letter);
     std::optional<std::size_t> m_pressName;
     Point m_pressPoint;
     std::optional<std::size_t> m_pressLetter;

@@ -337,6 +337,103 @@ private Q_SLOTS:
         QCOMPARE(r.model.release(r.centre, t += 50), ReelModel::Outcome::Pick);
     }
 
+    // The letters' band (maintainer, 2026-12-10, the approved mock-up).
+    void hoverAimsALetterWithNames()
+    {
+        Reel r;
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>());
+        r.model.hover(r.model.letterCenter(r.letter('K')));
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('K')));
+        r.model.hover(r.model.letterCenter(r.letter('G'))); // no names: dimmed, not aimed
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>());
+        r.model.hover(r.centre);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>());
+    }
+
+    void aTapLandsWithAPulse()
+    {
+        Reel r;
+        std::vector<std::pair<std::size_t, bool>> landed;
+        r.model.letterLanded = [&](std::size_t k, bool tapped) {
+            landed.push_back({k, tapped});
+        };
+        const Point k = r.model.letterCenter(r.letter('K'));
+        r.model.press(k, 0);
+        QCOMPARE(r.model.release(k, 80), ReelModel::Outcome::Letter);
+        QCOMPARE(landed.size(), std::size_t(1));
+        QCOMPARE(landed.front().first, r.letter('K'));
+        QVERIFY(landed.front().second); // tapped: the view pulses and sweeps
+        // A letter with no names: nothing lands.
+        const Point g = r.model.letterCenter(r.letter('G'));
+        r.model.press(g, 200);
+        QCOMPARE(r.model.release(g, 260), ReelModel::Outcome::None);
+        QCOMPARE(landed.size(), std::size_t(1));
+    }
+
+    void holdingStillStartsAScrub()
+    {
+        Reel r;
+        r.model.press(r.model.letterCenter(r.letter('K')), 0);
+        QVERIFY(r.model.busy()); // the frame clock runs the hold
+        r.model.advance(200);
+        QCOMPARE(r.model.holdProgress(), 0.5);
+        QVERIFY(!r.model.scrubbing());
+        r.model.advance(199);
+        QVERIFY(!r.model.scrubbing());
+        r.model.advance(2);
+        QVERIFY(r.model.scrubbing());
+        QCOMPARE(r.model.holdProgress(), 1.0);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('K')));
+    }
+
+    void scrubbingFollowsLetterByLetterAndSkipsEmptyOnes()
+    {
+        Reel r;
+        std::vector<std::pair<std::size_t, bool>> landed;
+        r.model.letterLanded = [&](std::size_t k, bool tapped) {
+            landed.push_back({k, tapped});
+        };
+        r.model.press(r.model.letterCenter(r.letter('K')), 0);
+        r.model.advance(400);
+        QVERIFY(r.model.scrubbing());
+        // Round the band to H, which has no names: the nearest with names is F.
+        r.model.move(r.model.letterCenter(r.letter('H')), 450);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('F')));
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Farah")); // the reel follows live
+        // Off the band's radius still scrubs by direction: on to Z.
+        const Point z = r.model.letterCenter(r.letter('Z'));
+        r.model.move({r.centre.x + (z.x - r.centre.x) * 1.4, r.centre.y + (z.y - r.centre.y) * 1.4}, 500);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('Z')));
+        QCOMPARE(r.model.release(z, 520), ReelModel::Outcome::Letter);
+        QVERIFY(!r.model.scrubbing());
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Zoe")); // release lands on the letter
+        QCOMPARE(landed.size(), std::size_t(1));
+        QCOMPARE(landed.front().first, r.letter('Z'));
+        QVERIFY(!landed.front().second); // not a tap: no pulse
+    }
+
+    void movingFirstCancelsTheHold()
+    {
+        // More than 6 px before 0.4 s: no scrub; the press stays a plain tap.
+        Reel r;
+        const Point k = r.model.letterCenter(r.letter('K'));
+        r.model.press(k, 0);
+        r.model.advance(100);
+        r.model.move({k.x, k.y + 7}, 120); // 7 px: past the 6 px slop
+        QCOMPARE(r.model.holdProgress(), 0.0);
+        r.model.advance(500);
+        QVERIFY(!r.model.scrubbing());
+        // Released back on the letter, it is a tap.
+        QCOMPARE(r.model.release(k, 700), ReelModel::Outcome::Letter);
+        // And a cancelled press (another gesture) leaves no hold either.
+        r.model.press(k, 800);
+        r.model.cancel();
+        QCOMPARE(r.model.holdProgress(), 0.0);
+        QVERIFY(!r.model.busy() || r.model.moving());
+    }
+
     void backButton()
     {
         Reel r;
