@@ -8,8 +8,14 @@
 // Timings at the default half-speed look (motion studies, "Pull past the
 // rim", guesses): let go early, it springs back in 360 ms (180 authored);
 // past the notch it snaps a little beyond and settles back while the notch
-// flashes, 280 ms (140 authored); it trembles with each pulse (PLACEHOLDER:
-// 1.5 px at full strength).
+// flashes, 280 ms (140 authored).
+//
+// The rotating pull (maintainer, 2026-12-10): everything is drawn along the
+// pie's turn toward the pointer, which the engine owns; the words stay
+// upright. The drawn pull lags the pointer along the resistance curve, and
+// the red highlight shakes sideways with each pulse, harder as it nears the
+// notch (PLACEHOLDER: up to 3 px). Under reduced motion it pulses in colour
+// instead (PLACEHOLDER: 70 ms brighter).
 
 pragma ComponentBehavior: Bound
 
@@ -22,6 +28,8 @@ Item {
 
     required property PullController pull
     property real motionScale: 1
+    /// The pie's turn, degrees clockwise: the engine's levels[].rotation.
+    property real turn: 0
 
     // The pull may go (the pie closing) a moment before this view does, so
     // everything below reads it null-safe (notifications NT-41).
@@ -30,12 +38,13 @@ Item {
     readonly property real cy: pull?.center.y ?? 0
     readonly property real grab: pull?.grab ?? 0
     readonly property real notchAt: pull?.notch ?? 0
-    readonly property real angle: pull?.angle ?? 0
-    readonly property real from: pull?.from ?? 0
-    readonly property real to: pull?.to ?? 0
+    readonly property real angle: (pull?.angle ?? 0) + turn
+    readonly property real from: (pull?.from ?? 0) + turn
+    readonly property real to: (pull?.to ?? 0) + turn
     readonly property real innerRadius: pull?.innerRadius ?? 0
-    /// The stretch drawn: the pointer's, the notch while locked, 0 once let go.
-    property real shown: !held ? 0 : ((pull?.locked ?? false) ? notchAt : (pull?.stretch ?? 0))
+    /// The stretch drawn: the pointer's through the resistance curve, the
+    /// notch while locked, 0 once let go.
+    property real shown: !held ? 0 : (pull?.drawn ?? 0)
     Behavior on shown {
         enabled: view.motionScale > 0 && (!view.held || (view.pull?.locked ?? false))
         NumberAnimation {
@@ -43,8 +52,10 @@ Item {
             easing.type: view.held ? Easing.OutBack : Easing.OutCubic
         }
     }
-    property real tremble: 0
-    readonly property real outer: grab + shown + tremble
+    /// The shake, sideways (px), and the reduced-motion colour pulse (0 to 1).
+    property real shake: 0
+    property real glow: 0
+    readonly property real outer: grab + shown
     /// The base covers the whole slice, out to the rim at least.
     readonly property real baseOuter: Math.max(outer, pull?.rim ?? 0)
 
@@ -65,7 +76,7 @@ Item {
     readonly property color labelHalo: "#99000000"
 
     // The stretched slice: an opaque base over the pie's own slice, then the
-    // danger fill, deepening toward the notch.
+    // danger fill, deepening toward the notch and shaking.
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
@@ -86,8 +97,18 @@ Item {
                 sweepAngle: view.from - view.to
             }
         }
+    }
+    Shape {
+        objectName: "pullHighlight"
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        // Across the pull's direction.
+        transform: Translate {
+            x: view.shake * Math.cos(view.angle * Math.PI / 180)
+            y: view.shake * Math.sin(view.angle * Math.PI / 180)
+        }
         ShapePath {
-            fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, 0.35 + 0.5 * (view.pull?.progress ?? 0))
+            fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, Math.min(1, 0.35 + 0.5 * (view.pull?.tension ?? 0) + 0.3 * view.glow))
             strokeColor: view.danger
             strokeWidth: 2
             strokeStyle: ShapePath.DashLine
@@ -184,18 +205,28 @@ Item {
     }
 
     SequentialAnimation {
-        id: trembleAnim
+        id: shakeAnim
         property real amount: 0
-        NumberAnimation { target: view; property: "tremble"; to: trembleAnim.amount; duration: 12 }
-        NumberAnimation { target: view; property: "tremble"; to: 0; duration: 12 }
+        NumberAnimation { target: view; property: "shake"; to: shakeAnim.amount; duration: 12 }
+        NumberAnimation { target: view; property: "shake"; to: 0; duration: 12 }
+    }
+    Timer {
+        id: glowOff
+        interval: 70
+        onTriggered: view.glow = 0
     }
 
     Connections {
         target: view.pull
         function onPulsed(strength) {
+            const tension = view.pull?.tension ?? strength
             if (view.motionScale > 0) {
-                trembleAnim.amount = 1.5 * strength
-                trembleAnim.restart()
+                // Each pulse the other way, harder toward the notch.
+                shakeAnim.amount = (shakeAnim.amount > 0 ? -3 : 3) * tension
+                shakeAnim.restart()
+            } else {
+                view.glow = tension
+                glowOff.restart()
             }
         }
         function onClicked() {

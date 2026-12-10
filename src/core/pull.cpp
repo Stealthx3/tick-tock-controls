@@ -5,29 +5,19 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 namespace ticktock::controls
 {
-
-namespace
-{
-/// How far `p` lies from `c` along `angle` (negative behind it).
-double along(Point c, double angle, Point p)
-{
-    const double r = angle * std::numbers::pi / 180;
-    return (p.x - c.x) * std::sin(r) - (p.y - c.y) * std::cos(r);
-}
-}
 
 PullModel::PullModel(Point center, double angle, double rim, double zoom, Point grabbedAt, double reach, PullSettings settings)
     : m_center(center)
     , m_angle(angle)
     , m_rim(rim)
     , m_zoom(zoom > 0 ? zoom : 1)
-    , m_grab(std::max(rim, along(center, angle, grabbedAt)))
+    , m_grab(std::max(rim, distance(center, grabbedAt)))
     , m_notch(settings.notchDistance * m_zoom)
     , m_settings(settings)
+    , m_direction(angle)
 {
     if (reach > 0) {
         // PLACEHOLDER (open point): near a screen edge the notch moves inward
@@ -39,14 +29,20 @@ PullModel::PullModel(Point center, double angle, double rim, double zoom, Point 
 
 void PullModel::move(Point p)
 {
-    m_stretch = std::max(0.0, along(m_center, m_angle, p) - m_grab);
-    // A point placed exactly on the notch (a full trigger) comes back from
-    // the projection a hair short of it, by float error (audit CT-35).
+    m_stretch = std::max(0.0, distance(m_center, p) - m_grab);
+    if (m_stretch > 0) {
+        m_direction = angleOf(m_center, p); // inside the grab it keeps the last
+    }
+    // A point placed exactly on the notch (a full trigger) comes back a hair
+    // short of it, by float error (audit CT-35).
     if (!m_locked && m_stretch >= m_notch - 1e-6 * m_zoom) {
         m_locked = true;
         m_sincePulse = 0;
         if (lockChanged) {
             lockChanged(true);
+        }
+        if (m_haptics) {
+            m_haptics->pullSnapped();
         }
     } else if (m_locked && m_stretch < m_notch - m_settings.give * m_zoom) {
         m_locked = false;
@@ -54,6 +50,9 @@ void PullModel::move(Point p)
         if (lockChanged) {
             lockChanged(false);
         }
+    }
+    if (m_haptics) {
+        m_haptics->pullTension(tension());
     }
 }
 
@@ -71,6 +70,22 @@ double PullModel::progress() const
         return 1;
     }
     return m_notch > 0 ? std::clamp(m_stretch / m_notch, 0.0, 1.0) : 0;
+}
+
+double PullModel::drawn() const
+{
+    if (m_locked) {
+        return m_notch;
+    }
+    if (m_notch <= 0) {
+        return 0;
+    }
+    return m_notch * (1 - std::exp(-m_settings.resistance * m_stretch / m_notch));
+}
+
+double PullModel::tension() const
+{
+    return m_notch > 0 ? drawn() / m_notch : 0;
 }
 
 double PullModel::pulseInterval() const

@@ -36,8 +36,16 @@ class PullController : public QObject
     Q_PROPERTY(double grab READ grab CONSTANT)
     /// The notch, past the grab.
     Q_PROPERTY(double notch READ notch CONSTANT)
-    /// How far past the grab the slice is pulled; 0 after release.
+    /// How far past the grab the pointer is; 0 after release.
     Q_PROPERTY(double stretch READ stretch NOTIFY changed)
+    /// How far the slice is drawn pulled: the stretch through the resistance
+    /// curve, the whole notch once locked.
+    Q_PROPERTY(double drawn READ drawn NOTIFY changed)
+    /// `drawn` as a share of the notch, 0 to 1: the shake follows it.
+    Q_PROPERTY(double tension READ tension NOTIFY changed)
+    /// Where the pointer is from the center once pulled (the slice's angle
+    /// before); the pie engine turns the pie to it.
+    Q_PROPERTY(double direction READ direction NOTIFY changed)
     Q_PROPERTY(double progress READ progress NOTIFY changed)
     Q_PROPERTY(bool locked READ locked NOTIFY changed)
     /// Held: false once let go (it springs back, then ControlHost drops it).
@@ -80,6 +88,18 @@ public:
     double grab() const;
     double notch() const;
     double stretch() const;
+    double drawn() const
+    {
+        return m_model.drawn();
+    }
+    double tension() const
+    {
+        return m_model.tension();
+    }
+    double direction() const
+    {
+        return m_model.direction();
+    }
     double progress() const;
     bool locked() const;
     bool held() const

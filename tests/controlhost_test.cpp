@@ -1129,6 +1129,85 @@ private Q_SLOTS:
         QTRY_VERIFY(!pull());
     }
 
+    void thePieTurnsWithThePull()
+    {
+        // The rotating pull (maintainer, 2026-12-10): pulled off to the side,
+        // the pie turns so the slice points at the pointer, the pull is
+        // measured from the centre, and the view draws along the turn. Let
+        // go, the pie turns back. A trigger has no direction: no turn.
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104 (setPullAngle, endPull, levels[].rotation)");
+        }
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        const auto rotation = [&] {
+            return newest(pie).value(QStringLiteral("rotation")).toDouble();
+        };
+        const double unturned = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble();
+        const QPointF c(newest(pie).value(QStringLiteral("x")).toDouble(), newest(pie).value(QStringLiteral("y")).toDouble());
+        const auto around = [&](double angle, double d) {
+            const double a = (angle - 90) * M_PI / 180;
+            return c + QPointF(d * std::cos(a), d * std::sin(a));
+        };
+        pullTo(20);
+        QVERIFY(pull() && pull()->property("held").toBool());
+        // Round 60 degrees, still 30 past the rim.
+        const double turnedTo = unturned + 60;
+        for (double a = unturned + 10; a <= turnedTo; a += 10) {
+            call("pointerMoved", around(a, rim() + 30));
+        }
+        QVERIFY(std::abs(pull()->property("direction").toDouble() - std::fmod(turnedTo, 360)) < 1e-6);
+        QVERIFY(std::abs(pull()->property("stretch").toDouble() - 30) < 1e-6);
+        QVERIFY(std::abs(std::remainder(rotation() - 60, 360)) < 1e-6);
+        const double drawnAt = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble();
+        QVERIFY(std::abs(std::remainder(drawnAt - turnedTo, 360)) < 1e-6);
+        // The drawn pull lags the pointer (resistance).
+        QVERIFY(pull()->property("drawn").toDouble() < 30);
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&named](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = named(child, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
+        QVERIFY(std::abs(std::remainder(view->property("angle").toDouble() - turnedTo, 360)) < 1e-6);
+        // Let go early: nothing runs, and the pie turns back.
+        call("pointerReleased", around(turnedTo, rim() + 30));
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+        QTRY_VERIFY(std::abs(rotation()) < 1e-6);
+        QTRY_VERIFY(!pull());
+        // Pulled round and on to the notch there: the action runs.
+        pullTo(20);
+        for (double a = unturned - 10; a >= unturned - 90; a -= 10) {
+            call("pointerMoved", around(a, rim() + 30));
+        }
+        call("pointerMoved", around(unturned - 90, rim() + 80));
+        QVERIFY(pull()->property("locked").toBool());
+        QVERIFY(std::abs(std::remainder(rotation() + 90, 360)) < 1e-6);
+        call("pointerReleased", around(unturned - 90, rim() + 80));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
+    }
+
+    void aTriggerPullDoesNotTurnThePie()
+    {
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        click(sliceCentre(pie, 5));
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.6));
+        QVERIFY(pull());
+        QCOMPARE(newest(pie).value(QStringLiteral("rotation")).toDouble(), 0.0);
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
+        QTRY_VERIFY(!pull());
+    }
+
     void pullFromAStrokeOutOfTheHub()
     {
         // A press in the hub carried out across the rim grabs the slice at the rim.

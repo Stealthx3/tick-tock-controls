@@ -114,6 +114,12 @@ public:
     Q_INVOKABLE QObject *binding(const QString &id) const;
     /// For hosts in C++.
     void addBinding(QObject *binding);
+    /// A haptic backend for the pull's tension and snap (a hook: no device
+    /// is driven yet). Not owned; null for none.
+    void setHaptics(ticktock::controls::Haptics *haptics)
+    {
+        m_haptics = haptics;
+    }
 
     bool isOpen() const;
     int mode() const;
@@ -224,7 +230,10 @@ private:
     QVariantMap aimedPullSlice(QVariantMap *level = nullptr) const;
     void moveTriggerPull(double amount);
     /// Let go of the pull slice; `springBack` keeps it drawn while it returns.
+    /// The pie turns back.
     void dropPull(bool springBack = false);
+    /// The pie turns so the pulled slice points at the pointer (pie-engine#104).
+    void turnPie();
 
     QPointer<QObject> m_pie;
     QList<QObject *> m_bindings;
@@ -246,6 +255,7 @@ private:
     QPointF m_closingShift;
     QTimer m_foldTimeout;
     QPointer<PullController> m_pull; ///< Held, or springing back.
+    ticktock::controls::Haptics *m_haptics = nullptr;
     bool m_pulling = false; ///< m_pull is held and pulled out: the pointer is the pull's.
     bool m_triggerPull = false; ///< m_pull is pulled by a trigger, not the pointer.
     std::optional<double> m_easedTo; ///< A trigger easing back from the notch, not yet applied.
