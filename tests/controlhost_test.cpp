@@ -622,8 +622,8 @@ private Q_SLOTS:
 
     void reelNamesUseTheRoomTheyHave()
     {
-        // Live walk LW-22: names of up to eight letters show whole wherever
-        // only the ring limits them (elided at about 70 px before).
+        // Live walk LW-22: a name has the whole free chord of the ring at its
+        // row wherever only the ring limits it (a fixed ~70 px before).
         QMetaObject::invokeMethod(pie, "dismiss");
         QString items;
         const QStringList labels{QStringLiteral("Activities"), QStringLiteral("Compress"), QStringLiteral("Create New"), QStringLiteral("Copy Location"),
@@ -646,16 +646,23 @@ private Q_SLOTS:
             for (QQuickItem *t : reelNames(layer)) {
                 // Near 12 and 6 o'clock a neighbour's row overlaps and keeps
                 // the name short by design; elsewhere only the ring does.
-                if (t->property("text").toString().size() > 8 || std::isfinite(t->property("clear").toDouble())) {
+                if (std::isfinite(t->property("clear").toDouble())) {
                     continue;
                 }
                 ++checked;
-                QVERIFY2(!t->property("truncated").toBool(),
-                         qPrintable(QStringLiteral("%1: room %2, wanted %3, at %4 rad")
-                                        .arg(t->property("text").toString())
-                                        .arg(t->property("room").toDouble())
-                                        .arg(t->property("implicitWidth").toDouble())
-                                        .arg(t->property("a").toDouble())));
+                // The whole chord of the ring at its row is the name's (not
+                // a fixed width), and it is cut only if wider than that. How
+                // wide a name is depends on the font, so no fixed size here.
+                const double room = t->property("room").toDouble();
+                const double chord = t->property("outerX").toDouble() - t->property("innerX").toDouble();
+                const QString what = QStringLiteral("%1: room %2, chord %3, wanted %4, at %5 rad")
+                                         .arg(t->property("text").toString())
+                                         .arg(room)
+                                         .arg(chord)
+                                         .arg(t->property("implicitWidth").toDouble())
+                                         .arg(t->property("a").toDouble());
+                QVERIFY2(std::abs(room - std::max(0.0, chord)) < 0.5, qPrintable(what));
+                QVERIFY2(!t->property("truncated").toBool() || t->property("implicitWidth").toDouble() > room, qPrintable(what));
             }
             QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
             QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
