@@ -341,9 +341,14 @@ Item {
             model: root.host.pullSlice ? [root.host.pullSlice] : []
             delegate: PullView {
                 required property var modelData
+                // The engine's PieController, untyped here: this module does not link the engine.
+                readonly property var pie: root.host.pie
+                readonly property var level: pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
                 width: root.width
                 height: root.height
                 pull: modelData
+                // The pie's turn toward the pointer, easing back after (pie-engine#104).
+                turn: level?.rotation ?? 0
                 motionScale: root.motionScale
             }
         }

@@ -11,8 +11,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
-#include <numbers>
 #include <optional>
 
 // QT_LOGGING_RULES="org.ticktock.controls.debug=true" logs what opens and turns.
@@ -36,30 +34,6 @@ constexpr double aimTilt = 0.5;
 // back more slowly, the pull unlocks as a pointer dragged back does (motion
 // studies, gamepad row: "pulled to the notch, eased back, let go").
 constexpr int triggerLetGoMs = 120;
-
-/// How far from `c`, in direction `angle` (clockwise from 12), the edge of
-/// `screen` lies; 0 if `c` is outside it.
-double reachTo(const QRectF &screen, QPointF c, double angle)
-{
-    if (screen.isEmpty() || !screen.contains(c)) {
-        return 0;
-    }
-    const double r = angle * std::numbers::pi / 180;
-    const double dx = std::sin(r);
-    const double dy = -std::cos(r);
-    double t = std::numeric_limits<double>::max();
-    if (dx > 1e-9) {
-        t = std::min(t, (screen.right() - c.x()) / dx);
-    } else if (dx < -1e-9) {
-        t = std::min(t, (screen.left() - c.x()) / dx);
-    }
-    if (dy > 1e-9) {
-        t = std::min(t, (screen.bottom() - c.y()) / dy);
-    } else if (dy < -1e-9) {
-        t = std::min(t, (screen.top() - c.y()) / dy);
-    }
-    return t;
-}
 
 ticktock::controls::Point pt(qreal x, qreal y)
 {
@@ -290,8 +264,25 @@ PullController *ControlHost::pullSlice() const
     return m_pull;
 }
 
+void ControlHost::turnPie()
+{
+    // The rotating pull (maintainer, 2026-12-10): the pie turns so the pulled
+    // slice points at the pointer. Not for a trigger, which has no direction.
+    // An engine before tick-tock-pie-engine#104 has no turn: the slice stays.
+    if (!m_pull || m_triggerPull || !m_pie || !m_pull->model().active()
+        || m_pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+        return;
+    }
+    bool turned = false;
+    QMetaObject::invokeMethod(m_pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, m_pull->index()), Q_ARG(qreal, m_pull->direction()));
+}
+
 void ControlHost::dropPull(bool springBack)
 {
+    // The pie turns back (the engine eases it); harmless if it never turned.
+    if (m_pull && m_pie && m_pie->metaObject()->indexOfMethod("endPull()") >= 0) {
+        QMetaObject::invokeMethod(m_pie, "endPull");
+    }
     m_pulling = false;
     m_triggerPull = false;
     m_easedTo.reset();
@@ -368,16 +359,21 @@ bool ControlHost::watchPull(QPointF p, bool byTrigger)
     if (byTrigger) {
         p = c;
     }
-    const double angle = slice.value(QStringLiteral("center")).toDouble();
+    // The slice as it lies unturned: a pie still turning back from an earlier
+    // pull draws its slices turned (levels[].rotation, pie-engine#104).
+    const double turn = lv.value(QStringLiteral("rotation")).toDouble();
+    const double angle = slice.value(QStringLiteral("center")).toDouble() - turn;
     const double rim = lv.value(QStringLiteral("radius")).toDouble();
     const double zoom = m_pie->property("zoom").toDouble();
-    const double reach = reachTo(m_pie->property("screen").toRectF(), c, angle);
-    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(p.x(), p.y()), reach);
+    // No reach: the pull goes in any direction, and the engine keeps room for
+    // the whole of it in at least one (pie-engine#104).
+    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(p.x(), p.y()));
+    model.setHaptics(m_haptics);
     if (m_pull) {
         m_pull->deleteLater();
     }
-    m_pull = new PullController(aimed, slice.value(QStringLiteral("label")).toString(), slice.value(QStringLiteral("from")).toDouble(),
-                                slice.value(QStringLiteral("to")).toDouble(), lv.value(QStringLiteral("innerRadius")).toDouble(), std::move(model), this);
+    m_pull = new PullController(aimed, slice.value(QStringLiteral("label")).toString(), slice.value(QStringLiteral("from")).toDouble() - turn,
+                                slice.value(QStringLiteral("to")).toDouble() - turn, lv.value(QStringLiteral("innerRadius")).toDouble(), std::move(model), this);
     connect(m_pull, &PullController::pulsed, this, [this](double strength) {
         Q_EMIT pulsed(QStringLiteral("pull"), strength);
     });
@@ -719,6 +715,7 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         if (m_pull && m_pull->held()) {
             m_pull->move(QPointF(x, y));
             if (m_pull->model().active()) {
+                turnPie();
                 if (!m_pulling) {
                     m_pulling = true;
                     qCDebug(lcControls) << "pull" << m_pull->label();

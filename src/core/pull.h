@@ -12,10 +12,18 @@
 // from one every 120 ms at the rim to one every 24 ms near it; past the notch
 // it locks with one strong click and holds still; dragged back out past the
 // notch by 25 px of give, it unlocks and the pulses resume.
+//
+// The rotating pull (maintainer, 2026-12-10, refining decision 17): the pull
+// is measured radially from the pie's center, in any direction, and the pie
+// engine turns the pie so the slice points where the pointer is
+// (`direction`). The drawn pull lags the pointer more and more toward the
+// notch (rubber-band resistance, `drawn`), and snaps to it only when the
+// pointer reaches it.
 
 #pragma once
 
 #include "geometry.h"
+#include "haptics.h"
 
 #include <functional>
 
@@ -37,6 +45,12 @@ struct PullSettings {
     /// PLACEHOLDER: a notch that would lie past the screen edge moves inward
     /// so it stays reachable, but never closer than this to the grab (px at zoom 1).
     double minNotchDistance = 32;
+    /// PLACEHOLDER (motion studies, the pull's resistance): drawn =
+    /// notch * (1 - e^(-resistance * pulled / notch)). At 1 the drawn pull
+    /// keeps up with the pointer at first and lags it more and more after,
+    /// reaching 63% of the way at the notch, and snaps the rest. Above 1 it
+    /// would run ahead of the pointer at first.
+    double resistance = 1;
 };
 
 class PullModel
@@ -48,10 +62,12 @@ public:
     };
 
     /// The slice points in `angle` (degrees clockwise from 12) from `center`;
-    /// `rim` is the pie's drawn rim. The pull is measured along the slice's
-    /// direction from where it was grabbed: `grabbedAt`, or the rim if that
-    /// lies inside it. `reach` is how far from the center the pointer can go
-    /// in that direction (the screen edge); 0 for no limit.
+    /// `rim` is the pie's drawn rim. The pull is measured from the center, in
+    /// any direction, past where it was grabbed: `grabbedAt`, or the rim if
+    /// that lies inside it. `reach` is how far from the center the pointer
+    /// can go (the screen edge), which brings the notch in; 0 for no limit.
+    /// The pie engine keeps room for the whole pull in at least one direction
+    /// (tick-tock-pie-engine#104), so the controls pass 0.
     PullModel(Point center, double angle, double rim, double zoom, Point grabbedAt, double reach = 0, PullSettings settings = {});
 
     /// The pointer moved, with the slice held.
@@ -78,17 +94,30 @@ public:
     {
         return m_grab;
     }
-    /// How far past the grab the slice is pulled (px, never negative).
+    /// How far past the grab the pointer is (px, never negative).
     double stretch() const
     {
         return m_stretch;
+    }
+    /// How far the slice is drawn pulled: the stretch through the resistance
+    /// curve, and the whole notch once locked.
+    double drawn() const;
+    /// `drawn` as a share of the notch: 0 at the grab, 1 once locked. The
+    /// shake and the haptic hook follow it.
+    double tension() const;
+    /// Where the slice points: the pointer's direction from the center once
+    /// pulled, and the slice's own angle until then.
+    double direction() const
+    {
+        return m_direction;
     }
     /// The notch, measured from the grab.
     double notch() const
     {
         return m_notch;
     }
-    /// 0 at the grab, 1 at the notch (and while locked).
+    /// The pointer's way to the notch: 0 at the grab, 1 at the notch (and
+    /// while locked). The pulses quicken with it.
     double progress() const;
     bool locked() const
     {
@@ -108,6 +137,11 @@ public:
     std::function<void(double strength)> pulsed;
     /// Locked into the notch (true: the one strong click) or unlocked (false).
     std::function<void(bool locked)> lockChanged;
+    /// Told the tension on every move and the snap; none by default.
+    void setHaptics(Haptics *haptics)
+    {
+        m_haptics = haptics;
+    }
 
 private:
     Point m_center;
@@ -120,6 +154,8 @@ private:
     double m_stretch = 0;
     bool m_locked = false;
     double m_sincePulse = 0;
+    double m_direction;
+    Haptics *m_haptics = nullptr;
 };
 
 } // namespace ticktock::controls

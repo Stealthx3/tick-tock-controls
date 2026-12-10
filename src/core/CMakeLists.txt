@@ -9,7 +9,7 @@ add_library(tick_tock_controls_core STATIC
     dial.cpp dial.h
     reel.cpp reel.h
     momentum.cpp momentum.h
-    pull.cpp pull.h
+    pull.cpp pull.h haptics.h
     colorwheel.cpp colorwheel.h
     hubpad.cpp hubpad.h
 )
@@ -34,6 +34,7 @@ install(FILES
     reel.h
     momentum.h
     pull.h
+    haptics.h
     colorwheel.h
     hubpad.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_controls_version.h"

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Tick-Tock contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Pull past the rim (rule 2.14): measured along the slice from its grab, it
-// locks at the notch with one click, holds still, unlocks when dragged back
+// Pull past the rim (rule 2.14): measured from the centre past its grab, in
+// any direction (the rotating pull, 2026-12-10), it lags the pointer more and
+// more toward the notch, locks at the notch with one click, holds still, unlocks when dragged back
 // past the give, confirms only when let go locked, and pulses faster and
 // stronger toward the notch.
 
@@ -50,18 +51,94 @@ private Q_SLOTS:
         QCOMPARE(Pull().model.notch(), 72.0);
     }
 
-    void stretchesAlongTheSlice()
+    void stretchesInAnyDirection()
     {
         Pull p;
+        QCOMPARE(p.model.direction(), 180.0); // the slice's own, until pulled
         p.model.move(down(120));
         QCOMPARE(p.model.stretch(), 0.0);
         QVERIFY(!p.model.active());
-        p.model.move(down(186, 40)); // sideways is ignored
+        QCOMPARE(p.model.direction(), 180.0);
+        p.model.move(down(186));
         QCOMPARE(p.model.stretch(), 36.0);
         QCOMPARE(p.model.progress(), 0.5);
         QVERIFY(p.model.active());
-        p.model.move({centre.x, centre.y - 300}); // the other way: not pulled
+        // Off to the side: measured from the centre, and the slice turns there.
+        p.model.move({centre.x + 186, centre.y});
+        QCOMPARE(p.model.stretch(), 36.0);
+        QCOMPARE(p.model.direction(), 90.0);
+        p.model.move({centre.x, centre.y - 200}); // straight up, the other way
+        QCOMPARE(p.model.stretch(), 50.0);
+        QCOMPARE(p.model.direction(), 0.0);
+        // Back inside the grab: not pulled, and it keeps pointing where it was.
+        p.model.move({centre.x - 100, centre.y});
         QCOMPARE(p.model.stretch(), 0.0);
+        QCOMPARE(p.model.direction(), 0.0);
+    }
+
+    void locksInAnyDirection()
+    {
+        Pull p;
+        p.model.move({centre.x - 222, centre.y}); // to the left, at the notch
+        QVERIFY(p.model.locked());
+        QCOMPARE(p.model.direction(), 270.0);
+        QCOMPARE(p.model.release(), PullModel::Outcome::Confirm);
+    }
+
+    void resistanceLagsThenSnaps()
+    {
+        Pull p;
+        double last = 0;
+        for (double d = 151; d < 222; d += 1) {
+            p.model.move(down(d));
+            const double drawn = p.model.drawn();
+            QVERIFY2(drawn > last && drawn < p.model.stretch(), qPrintable(QString::number(d)));
+            last = drawn;
+        }
+        // At the pointer's last pixel short of the notch, the drawn pull is
+        // still well short of it: the rest is the snap.
+        QVERIFY(p.model.tension() < 0.64 && p.model.tension() > 0.62);
+        QVERIFY(!p.model.locked());
+        p.model.move(down(222));
+        QVERIFY(p.model.locked());
+        QCOMPARE(p.model.drawn(), 72.0);
+        QCOMPARE(p.model.tension(), 1.0);
+        p.model.move(down(210)); // inside the notch, within the give: still the whole notch
+        QCOMPARE(p.model.drawn(), 72.0);
+        QCOMPARE(p.model.release(), PullModel::Outcome::Confirm);
+        QCOMPARE(p.model.drawn(), 0.0);
+    }
+
+    void hapticsFollowTheTensionToTheSnap()
+    {
+        struct Recorder : Haptics {
+            std::vector<double> tension;
+            int snaps = 0;
+            void pullTension(double t) override
+            {
+                tension.push_back(t);
+            }
+            void pullSnapped() override
+            {
+                ++snaps;
+            }
+        } haptics;
+        Pull p;
+        p.model.setHaptics(&haptics);
+        p.model.move(down(170));
+        p.model.move(down(200));
+        p.model.move(down(230));
+        p.model.move(down(240)); // still locked: no second snap
+        QCOMPARE(haptics.snaps, 1);
+        QCOMPARE(haptics.tension.size(), std::size_t(4));
+        QVERIFY(haptics.tension[0] > 0 && haptics.tension[0] < haptics.tension[1]);
+        QCOMPARE(haptics.tension[2], 1.0);
+        // The default does nothing, and none is needed.
+        Haptics none;
+        Pull q;
+        q.model.setHaptics(&none);
+        q.model.move(down(230));
+        QVERIFY(q.model.locked());
     }
 
     void locksAtTheNotchAndConfirms()
