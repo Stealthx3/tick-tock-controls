@@ -16,8 +16,9 @@ This is the maintainer's refinement of decision 17, with its pull feel and the u
   - `hapticsFollowTheTensionToTheSnap`.
 - **Tests:** `controlhost_test`:
   - `thePieTurnsWithThePull` (turned 60° and back; −90° to the notch confirms);
-  - `aTriggerPullDoesNotTurnThePie`.
-  - Both skip with an engine before #104.
+  - `aTriggerPullDoesNotTurnThePie`;
+  - `aPieAtTheBottomEdgePullsUpward`: the table's bug 1. At the bottom edge the notch along the slice is off screen, so the pull is swung round and up, every point on screen, and confirms.
+  - All three skip with an engine before #104.
 - **Open:** the resistance k, the shake's size and the reduced-motion pulse are placeholders for the motion studies.
 
 ## The A to Z reel's letters' band (2026-12-10, in review)

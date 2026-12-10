@@ -1195,6 +1195,64 @@ private Q_SLOTS:
         QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
     }
 
+    void aPieAtTheBottomEdgePullsUpward()
+    {
+        // The table's bug 1 (with pie-engine#104): a pie at the bottom edge
+        // keeps its pull slice pointing down, where the notch is off screen.
+        // Pulled out past the rim, then swung round and up to the notch, the
+        // pie turns with it and the action runs. Every point is on screen.
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summonAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu)), Q_ARG(QVariant, 640),
+                                          Q_ARG(QVariant, 799)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QRectF screen(0, 0, 1280, 800);
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const QVariantMap slice = lv.value(QStringLiteral("slices")).toList().at(5).toMap();
+        QCOMPARE(slice.value(QStringLiteral("label")).toString(), QStringLiteral("Delete"));
+        const double from = slice.value(QStringLiteral("from")).toDouble();
+        const double to = slice.value(QStringLiteral("to")).toDouble();
+        const auto around = [&](double angle, double d) {
+            const double a = (angle - 90) * M_PI / 180;
+            return c + QPointF(d * std::cos(a), d * std::sin(a));
+        };
+        // Straight out along the slice, the notch lies off the screen.
+        QVERIFY(!screen.contains(alongSlice(pie, 5, rim() + 72)));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        const auto move = [&](const QPointF &p) {
+            QVERIFY2(screen.contains(p), qPrintable(QStringLiteral("%1,%2 is off screen").arg(p.x()).arg(p.y())));
+            call("pointerMoved", p);
+        };
+        // Press on the slice, then out past the rim near its upper side.
+        const QPointF press = sliceCentre(pie, 5);
+        call("pointerMoved", press);
+        call("pointerPressed", press);
+        const double side = std::cos(from * M_PI / 180) > std::cos(to * M_PI / 180) ? from + 3 : to - 3;
+        for (double d = (lv.value(QStringLiteral("innerRadius")).toDouble() + rim()) / 2; d <= rim() + 4; d += 6) {
+            move(around(side, d));
+        }
+        move(around(side, rim() + 4));
+        QVERIFY(pull() && pull()->property("held").toBool());
+        // Round the rim to 12 o'clock, the short way, then out to the notch.
+        const double toTop = std::remainder(0 - side, 360);
+        for (int i = 1; i <= 12; ++i) {
+            move(around(side + toTop * i / 12, rim() + 4 + i));
+        }
+        for (double d = rim() + 20; d <= rim() + 84; d += 8) {
+            move(around(0, d));
+        }
+        QVERIFY(pull()->property("locked").toBool());
+        QVERIFY(std::abs(std::remainder(pull()->property("direction").toDouble(), 360)) < 1e-6);
+        call("pointerReleased", around(0, rim() + 84));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
+        QVERIFY(!pie->property("open").toBool());
+    }
+
     void aTriggerPullDoesNotTurnThePie()
     {
         if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
