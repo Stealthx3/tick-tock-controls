@@ -514,7 +514,7 @@ bool ReelModel::advance(double ms)
     switch (m_motion) {
     case Motion::Still:
     case Motion::Drag:
-        return false;
+        return busy(); // a hold on the band still needs the frame clock
     case Motion::Twist:
         m_twistIdle += ms;
         if (m_twistIdle >= m_metrics.twistRest) {

@@ -376,6 +376,14 @@ private Q_SLOTS:
         Reel r;
         r.model.press(r.model.letterCenter(r.letter('K')), 0);
         QVERIFY(r.model.busy()); // the frame clock runs the hold
+        // Each frame says to keep the clock running until the hold takes (a
+        // still reel once said stop after the first frame).
+        for (int i = 0; i < 12; ++i) {
+            QVERIFY(r.model.advance(16));
+        }
+        QVERIFY(!r.model.scrubbing());
+        r.model.cancel();
+        r.model.press(r.model.letterCenter(r.letter('K')), 0);
         r.model.advance(200);
         QCOMPARE(r.model.holdProgress(), 0.5);
         QVERIFY(!r.model.scrubbing());
