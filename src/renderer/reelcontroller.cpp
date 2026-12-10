@@ -82,7 +82,6 @@ void ReelController::timerEvent(QTimerEvent *event)
     m_lastFrame = t;
     if (still) {
         m_frames.stop();
-        qCDebug(lcReel) << "reel frames stop: hold" << m_model->holdProgress() << "scrubbing" << m_model->scrubbing();
     }
 }
 

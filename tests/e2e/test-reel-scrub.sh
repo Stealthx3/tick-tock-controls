@@ -63,6 +63,8 @@ while awk -v a="$a" -v d="$ad" 'BEGIN { exit !(a > d) }'; do
 done
 "$TT_FAKE" sleep 500 touch-down 0 $(at "$ak") touch-frame sleep 600 $path touch-move 0 $(at "$ad") touch-frame sleep 400 touch-up 0 touch-frame sleep 1500
 grep "TT scrub on" "$log" | tail -n 1 | sed 's/^.*TT scrub on /scrubbed=/' >>"$r"
+# Followed live: a name between K and D came to the marker before the lift.
+sed -n '/TT scrub on/,/TT landed/p' "$log" | grep -q "TT marker \(Haruna\|Gwenview\|Filelight\|Elisa\)" && echo "followed=yes" >>"$r"
 grep "TT landed" "$log" | tail -n 1 | sed 's/^.*TT landed /landed=/' >>"$r"
 grep "TT marker" "$log" | tail -n 1 | sed 's/^.*TT marker /marker=/' >>"$r"
 grep -c "TT activated" "$log" | sed 's/^/activated=/' >>"$r"
@@ -86,6 +88,7 @@ ok=1
 check() { grep -q "$1" "$home/result" 2>/dev/null || { echo "FAIL: $2"; ok=0; }; }
 check '^reel=open' "the long Apps menu did not open as a reel"
 check '^scrubbed=K' "a finger held 0.6 s on K did not start a scrub there"
+check '^followed=yes' "the reel did not follow the scrub live (no name between K and D came to the marker)"
 check '^landed=D scrub' "lifting the finger at D did not land the reel on D"
 check '^marker=Discover' "the reel did not come to rest on Discover, D's first name"
 check '^activated=0' "the scrub picked an entry; it should only land on the letter"
