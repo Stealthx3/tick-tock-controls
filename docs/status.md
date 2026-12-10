@@ -9,7 +9,15 @@ The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md
 - Mouse, touch and pen take the same path (ControlHost's pointer intents).
 - Durations follow the animation speed; with reduced motion there is no pulse or sweep, only the state change. The hold's 0.4 s is input timing and does not scale.
 - Screen readers hear the letter on landing.
-- PLACEHOLDER, until the mock-up's parameters come: the plate's size and strength, the sweep's width and tail, the hold ring's place and width, the hub letter's size, and the names' dimming.
+- The mock-up's parameters (integration, 2026-12-10), as shares of the band and the reel:
+  - letters at 11/26 of the band's depth;
+  - the plate a rounded rectangle, 1.45 by 1.55 of the letter's size with corner radius 0.36, the accent at 22%;
+  - the pulse x1.7 in 80 ms, then back to x1.35 in 160 ms;
+  - the sweep clockwise from the letter to the marker on the band's centre line, 3/26 of its depth wide, revealed in 220 ms and faded over 260 ms from 200 ms;
+  - the hold ring on the band's outer edge, 3 px at a 172 px reel, 55% while scrubbing, fading in 150 ms;
+  - the hub letter at 0.85 of the hub radius;
+  - names under the aimed letter tinted 60% accent toward white, nothing dimmed, and the names' distance fade, max(0.25, 1 - angle / 95 degrees);
+  - a tap spins the reel in 260 ms, and each scrub step is a 90 ms move.
 - Tests: `reel_test` (aim, tap, hold, scrub with skipping, cancel), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `holdingOnTheBandScrubsTheReel`) and the e2e `e2e.reel-scrub` (a finger held on K scrubs to D in a nested KWin).
 
 ## Fix pass of the pre-checklist audit (2026-12-07)

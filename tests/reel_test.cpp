@@ -145,10 +145,11 @@ private Q_SLOTS:
         r.model.press(k, 0);
         QCOMPARE(r.model.release(k, 50), ReelModel::Outcome::Letter);
         QVERIFY(r.model.moving());
-        // The spin takes the motion studies' time (320 ms, doubled).
-        r.model.advance(r.model.metrics().letterSpin / 2);
+        // The spin takes the approved mock-up's 260 ms (maintainer, 2026-12-10).
+        QCOMPARE(r.model.metrics().bandSpin, 260.0);
+        r.model.advance(r.model.metrics().bandSpin / 2);
         QVERIFY(r.model.moving());
-        r.model.advance(r.model.metrics().letterSpin / 2 + 1);
+        r.model.advance(r.model.metrics().bandSpin / 2 + 1);
         QVERIFY(!r.model.moving());
         QCOMPARE(r.atMarker(), std::string("Kai"));
         // A letter with no names does nothing.

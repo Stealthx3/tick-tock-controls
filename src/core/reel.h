@@ -61,6 +61,8 @@ struct ReelMetrics {
     // The letters' band (maintainer, 2026-12-10: the approved mock-up).
     double holdDelay = 400; ///< A press held this long on the band starts a scrub.
     double holdSlop = 6; ///< Moving further (px at zoom 1) first cancels the hold.
+    double bandSpin = 260; ///< A tap on the band, or a scrub's landing, spins to the letter (cubic ease-out).
+    double scrubStep = 90; ///< While scrubbing, each letter change moves the reel this fast.
     MomentumMetrics momentum; ///< A flick's momentum (momentum.h), in items: shared with the dial.
 };
 

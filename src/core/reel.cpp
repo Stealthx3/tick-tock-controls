@@ -349,7 +349,7 @@ void ReelModel::scrubTo(std::size_t letter)
 {
     m_scrubLetter = letter;
     // The reel follows live: a short glide to the letter's first name.
-    glideTo(double(m_letters[letter].first), m_metrics.settle);
+    glideTo(double(m_letters[letter].first), m_metrics.scrubStep);
     notify();
 }
 
@@ -453,7 +453,7 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
         m_holdPending = false;
         if (scrubbed) {
             // Let go after a scrub: it lands on the letter.
-            spinToLetter(m_scrubLetter);
+            glideTo(double(m_letters[m_scrubLetter].first), m_metrics.bandSpin);
             m_hoverLetter = m_scrubLetter; // stays aimed until the next input
             notify();
             if (letterLanded) {
@@ -463,7 +463,7 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
         }
         notify();
         if (m_pressLetter && letterAt(p) == m_pressLetter && m_letters[*m_pressLetter].present) {
-            spinToLetter(*m_pressLetter);
+            glideTo(double(m_letters[*m_pressLetter].first), m_metrics.bandSpin);
             m_hoverLetter = m_pressLetter; // the pulse settles on the aimed size
             notify();
             if (letterLanded) {
