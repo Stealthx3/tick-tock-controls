@@ -143,6 +143,9 @@ Item {
                 objectName: "dialHubLabel"
                 text: view.dial.available ? view.dial.label : qsTr("Not available")
                 font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
+                // Shrinks to fit before it elides, whatever the font (CT-31).
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 7
                 color: themePalette.placeholderText
                 elide: Text.ElideRight
             }

@@ -67,7 +67,24 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(volume.available(), 10000);
         // Left at 60%, right at 40% (cubic, as Plasma shows them).
         QVERIFY(setChannels(std::pow(0.6, 3), std::pow(0.4, 3)));
-        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 0.6) < 0.005, 5000); // the loudest channel
+        // Some PipeWire versions (1.4.2 on Debian 13) take the parameter from
+        // pw-cli without the node holding it: then the balance this test
+        // needs cannot be set up here, and the binding is not what failed.
+        const auto held = [] {
+            const QList<double> c = channels();
+            return c.size() == 2 && std::abs(c.at(0) - std::pow(0.6, 3)) < 1e-3 && std::abs(c.at(1) - std::pow(0.4, 3)) < 1e-3;
+        };
+        for (int i = 0; i < 50 && !held(); ++i) {
+            QTest::qWait(100);
+        }
+        if (!held()) {
+            const QList<double> c = channels();
+            QSKIP(qPrintable(QStringLiteral("the sink did not take a balance from pw-cli (it holds %1 channel(s): %2)")
+                                 .arg(c.size())
+                                 .arg(c.isEmpty() ? QStringLiteral("none") : QStringLiteral("%1, %2").arg(c.value(0)).arg(c.value(1)))));
+        }
+        // The node holds it: the binding must show the loudest channel.
+        QTRY_VERIFY2_WITH_TIMEOUT(std::abs(volume.value() - 0.6) < 0.005, qPrintable(QStringLiteral("the binding reads %1").arg(volume.value())), 5000);
         volume.requestValue(0.62);
         QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 0.62) < 0.005, 5000);
         const QList<double> after = channels();
