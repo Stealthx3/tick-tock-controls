@@ -1,5 +1,25 @@
 # Status
 
+## The A to Z reel's letters' band (2026-12-10, in review)
+
+The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md, 2026-12-10):
+- **Aim** (a mouse or pen over a letter): the letter grows x1.35 in the accent with a soft accent plate behind it, and the names under it stand out (the others step back) in 90 ms.
+- **Tap:** the letter pulses (x1.7, settling to x1.35), and an accent sweep runs along the band from the letter to the marker while the reel spins there (240 ms, ease-out).
+- **Press and hold, 0.4 s:** a ring fills round the band. Moving more than 6 px first cancels the hold, leaving a plain tap or drag. Then a drag round the band scrubs letter by letter, skipping letters with no names. The hub shows the letter large, the reel follows live, and release lands on the letter.
+- Mouse, touch and pen take the same path (ControlHost's pointer intents).
+- Durations follow the animation speed; with reduced motion there is no pulse or sweep, only the state change. The hold's 0.4 s is input timing and does not scale.
+- Screen readers hear the letter on landing.
+- The mock-up's parameters (integration, 2026-12-10), as shares of the band and the reel:
+  - letters at 11/26 of the band's depth;
+  - the plate a rounded rectangle, 1.45 by 1.55 of the letter's size with corner radius 0.36, the accent at 22%;
+  - the pulse x1.7 in 80 ms, then back to x1.35 in 160 ms;
+  - the sweep clockwise from the letter to the marker on the band's centre line, 3/26 of its depth wide, revealed in 220 ms and faded over 260 ms from 200 ms;
+  - the hold ring on the band's outer edge, 3 px at a 172 px reel, 55% while scrubbing, fading in 150 ms;
+  - the hub letter at 0.85 of the hub radius;
+  - names under the aimed letter tinted 60% accent toward white, nothing dimmed, and the names' distance fade, max(0.25, 1 - angle / 95 degrees);
+  - a tap spins the reel in 260 ms, and each scrub step is a 90 ms move.
+- Tests: `reel_test` (aim, tap, hold, scrub with skipping, cancel), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `holdingOnTheBandScrubsTheReel`) and the e2e `e2e.reel-scrub` (a finger held on K scrubs to D in a nested KWin).
+
 ## Fix pass of the pre-checklist audit (2026-12-07)
 
 The audit's findings (Planning phase/Audit-2026-12-06/controls.md) and those

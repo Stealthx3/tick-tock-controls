@@ -703,7 +703,14 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         }
         m_reel->setHubHovered(over && (!m_pointerDown || m_reel->hubHovered()));
         if (m_pointerDown) {
+            const double held = m_reel->model().holdProgress();
             m_reel->model().move(pt(x, y), m_reel->now());
+            if (held > 0 && held < 1 && m_reel->model().holdProgress() == 0) {
+                qCDebug(lcControls) << "reel hold cancelled by a move to" << x << y;
+            }
+            m_reel->animate(); // a scrub's step glides on the frame clock
+        } else {
+            m_reel->model().hover(pt(x, y)); // aims a letter on the band
         }
     } else if (!controlActive() && m_pie) {
         if (m_triggerPull) {
@@ -745,6 +752,7 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_pointerDown = true;
         m_reel->setHubHeld(overReelHub(x, y));
         m_reel->model().press(pt(x, y), m_reel->now());
+        m_reel->animate(); // a hold on the letters' band runs on the frame clock
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
         watchPull(QPointF(x, y));

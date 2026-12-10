@@ -3,6 +3,7 @@
 
 #include "reelcontroller.h"
 
+#include <QLoggingCategory>
 #include <QTimerEvent>
 #include <QVariantMap>
 
@@ -15,6 +16,7 @@ namespace
 {
 constexpr int frameMs = 16;
 }
+Q_LOGGING_CATEGORY(lcReel, "org.ticktock.controls.reel", QtWarningMsg)
 
 ReelController::ReelController(const QList<Entry> &entries, const QString &title, QObject *parent)
     : QObject(parent)
@@ -36,6 +38,10 @@ ReelController::ReelController(const QList<Entry> &entries, const QString &title
     m_model->changed = [this] {
         Q_EMIT changed();
     };
+    m_model->letterLanded = [this](std::size_t letter, bool tapped) {
+        const auto &ls = m_model->letters();
+        Q_EMIT letterLanded(int(letter), letter < ls.size() ? QString::fromStdString(ls[letter].letter) : QString(), tapped);
+    };
     m_model->ticked = [this](int d) {
         Q_EMIT ticked(d);
     };
@@ -49,7 +55,7 @@ double ReelController::now() const
 
 void ReelController::animate()
 {
-    if (m_model->moving() && !m_frames.isActive()) {
+    if (m_model->busy() && !m_frames.isActive()) {
         m_lastFrame = m_clock.elapsed();
         m_frames.start(frameMs, this);
     }
@@ -68,7 +74,11 @@ void ReelController::timerEvent(QTimerEvent *event)
         return;
     }
     const qint64 t = m_clock.elapsed();
+    const bool wasScrubbing = m_model->scrubbing();
     const bool still = !m_model->advance(double(t - m_lastFrame));
+    if (m_model->scrubbing() && !wasScrubbing) {
+        qCDebug(lcReel) << "reel scrub starts at" << aimedLetterText();
+    }
     m_lastFrame = t;
     if (still) {
         m_frames.stop();
@@ -173,6 +183,7 @@ QVariantList ReelController::letters() const
         const Point p = m_model->letterCenter(k);
         out << QVariantMap{{QStringLiteral("letter"), QString::fromStdString(l.letter)},
                            {QStringLiteral("present"), l.present},
+                           {QStringLiteral("angle"), l.angle},
                            {QStringLiteral("x"), p.x},
                            {QStringLiteral("y"), p.y}};
     }
@@ -198,4 +209,23 @@ QPointF ReelController::backCenter() const
 double ReelController::backRadius() const
 {
     return m_model->backRadius();
+}
+
+int ReelController::aimedLetter() const
+{
+    const auto k = m_model->aimedLetter();
+    return k ? int(*k) : -1;
+}
+QString ReelController::aimedLetterText() const
+{
+    const auto k = m_model->aimedLetter();
+    return k ? QString::fromStdString(m_model->letters()[*k].letter) : QString();
+}
+double ReelController::holdProgress() const
+{
+    return m_model->holdProgress();
+}
+bool ReelController::scrubbing() const
+{
+    return m_model->scrubbing();
 }

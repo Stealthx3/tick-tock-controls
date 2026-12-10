@@ -35,6 +35,18 @@ Item {
     }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
+    // The letters' band (maintainer, 2026-12-10, the approved mock-up).
+    // Its parameters (integration, 2026-12-10), in shares of the band.
+    readonly property real aimScale: 1.35
+    readonly property real tapScale: 1.7
+    readonly property real letterSize: Math.max(5, (bandOuter - bandInner) * 11 / 26)
+    /// The names under the aimed letter: the accent, about 60% toward white.
+    readonly property color aimTint: Qt.rgba(themePalette.highlight.r * 0.6 + 0.4, themePalette.highlight.g * 0.6 + 0.4, themePalette.highlight.b * 0.6 + 0.4, 1)
+    /// The band letter a label is filed under: "#" for anything but A to Z.
+    function letterOf(label) {
+        const c = String(label).charAt(0).toUpperCase()
+        return c >= "A" && c <= "Z" ? c : "#"
+    }
     // Two rings that never meet (core reel.h): the letters' band by the hub,
     // the names' ring from it out to the rim, where the tick ring starts.
     readonly property real bandInner: reel.letterBandInner
@@ -245,9 +257,14 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: item >= 0 ? (view.reel?.sortedLabels[item] ?? "") : ""
-            opacity: item >= 0 && (view.reel?.sortedEnabled[item] ?? true) ? 1 : 0.35
+            // Under the aimed letter, a name takes a lighter accent tint;
+            // and names fade with their distance from the marker (the
+            // approved mock-up): max(0.25, 1 - angle / 95 degrees).
+            readonly property bool underAim: (view.reel?.aimedLetterText ?? "") !== "" && view.letterOf(text) === view.reel.aimedLetterText
+            readonly property real fromMarker: Math.abs((item - (view.reel?.position ?? 0)) * (view.reel?.degreesPerItem ?? 18))
+            opacity: (item >= 0 && (view.reel?.sortedEnabled[item] ?? true) ? 1 : 0.35) * Math.max(0.25, 1 - fromMarker / 95)
             font.bold: atMarker
-            color: atMarker ? themePalette.highlightedText : themePalette.buttonText
+            color: atMarker ? themePalette.highlightedText : underAim ? view.aimTint : themePalette.buttonText
             // A list item for screen readers, the marked one selected (decision 12).
             Accessible.role: Accessible.ListItem
             Accessible.name: text
@@ -257,21 +274,161 @@ Item {
         }
     }
 
-    // The letters on the inner ring.
+    // The letters on the inner ring (maintainer, 2026-12-10, the approved
+    // mock-up). The aimed letter grows x1.35 in the accent with a soft accent
+    // plate behind it (90 ms); a tapped one pulses to x1.7 and settles back.
+    // The model is a count, so the delegates (and a running pulse) stay
+    // while the reel changes.
     Repeater {
-        model: view.reel.letters
-        delegate: Text {
-            required property var modelData
-            readonly property bool current: modelData.letter === String(view.reel?.markerLabel ?? "").charAt(0).toUpperCase()
-            x: modelData.x - width / 2
-            y: modelData.y - height / 2
-            text: modelData.letter
-            opacity: modelData.present ? 1 : 0.3
-            font.pixelSize: Math.max(5, (view.bandOuter - view.bandInner) * 0.48)
-            font.bold: current
-            color: current ? themePalette.highlight : themePalette.buttonText
-            // The ring of letters is a way to aim; the names carry the content.
-            Accessible.ignored: true
+        model: view.reel.letterCount
+        delegate: Item {
+            id: letterItem
+            required property int index
+            readonly property var info: view.reel?.letters[index] ?? ({})
+            readonly property bool current: info.letter === view.letterOf(view.reel?.markerLabel ?? "")
+            readonly property bool aimed: index === (view.reel?.aimedLetter ?? -1)
+            x: info.x ?? 0
+            y: info.y ?? 0
+            property real grow: aimed ? view.aimScale : 1
+            Behavior on grow {
+                enabled: view.motionScale > 0
+                NumberAnimation { duration: 90 * view.motionScale; easing.type: Easing.OutCubic }
+            }
+            property real pulse: 1
+            SequentialAnimation {
+                id: pulseAnim
+                NumberAnimation { target: letterItem; property: "pulse"; to: view.tapScale / view.aimScale; duration: 80 * view.motionScale; easing.type: Easing.OutCubic }
+                NumberAnimation { target: letterItem; property: "pulse"; to: 1; duration: 160 * view.motionScale; easing.type: Easing.OutCubic }
+            }
+            Connections {
+                target: view.reel
+                function onLetterLanded(letter: int, text: string, tapped: bool) {
+                    if (tapped && letter === letterItem.index && view.motionScale > 0) {
+                        pulseAnim.restart()
+                    }
+                }
+            }
+            // The soft accent plate: a rounded rectangle 1.45 by 1.55 of the
+            // letter's size, the accent at 22%.
+            Rectangle {
+                objectName: "reelLetterPlate"
+                antialiasing: true
+                anchors.centerIn: parent
+                width: view.letterSize * 1.45
+                height: view.letterSize * 1.55
+                radius: view.letterSize * 0.36
+                color: themePalette.highlight
+                opacity: letterItem.aimed ? 0.22 : 0
+                Behavior on opacity {
+                    enabled: view.motionScale > 0
+                    NumberAnimation { duration: 90 * view.motionScale }
+                }
+            }
+            Text {
+                id: letterText
+                objectName: "reelLetter"
+                anchors.centerIn: parent
+                text: letterItem.info.letter ?? ""
+                opacity: letterItem.info.present ? 1 : 0.3
+                font.pixelSize: view.letterSize
+                font.bold: letterItem.current || letterItem.aimed
+                scale: letterItem.grow * letterItem.pulse
+                antialiasing: true
+                color: letterItem.current || letterItem.aimed ? themePalette.highlight : themePalette.buttonText
+                // The ring of letters is a way to aim; the names carry the content.
+                Accessible.ignored: true
+            }
+        }
+    }
+
+    // A tap's accent sweep: an arc on the letters' centre line from the
+    // letter clockwise to the marker, revealed from the letter end in 220 ms
+    // (ease-out), then faded over 260 ms from 200 ms. None with reduced motion.
+    Shape {
+        id: sweep
+        objectName: "reelSweep"
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        property real from: 0 // the letter's direction, degrees clockwise from 12
+        property real span: 0 // clockwise to the marker
+        property real head: 0 // 0 to 1: how much is revealed
+        opacity: 0
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: themePalette.highlight
+            strokeWidth: Math.max(1.5, (view.bandOuter - view.bandInner) * 3 / 26)
+            capStyle: ShapePath.RoundCap
+            PathAngleArc {
+                centerX: view.reel.center.x; centerY: view.reel.center.y
+                radiusX: (view.bandInner + view.bandOuter) / 2; radiusY: radiusX
+                startAngle: sweep.from - 90
+                sweepAngle: Math.max(0.01, sweep.span * sweep.head)
+            }
+        }
+        ParallelAnimation {
+            id: sweepAnim
+            NumberAnimation { target: sweep; property: "head"; from: 0; to: 1; duration: 220 * view.motionScale; easing.type: Easing.OutCubic }
+            SequentialAnimation {
+                PropertyAction { target: sweep; property: "opacity"; value: 1 }
+                PauseAnimation { duration: 200 * view.motionScale }
+                NumberAnimation { target: sweep; property: "opacity"; to: 0; duration: 260 * view.motionScale }
+            }
+        }
+        Connections {
+            target: view.reel
+            function onLetterLanded(letter: int, text: string, tapped: bool) {
+                if (!tapped || view.motionScale <= 0) {
+                    return
+                }
+                const a = view.reel.letters[letter]?.angle ?? 0
+                sweep.from = a
+                sweep.span = ((view.reel.markerAngle - a) % 360 + 360) % 360
+                sweepAnim.restart()
+            }
+        }
+    }
+
+    // A press held on the band: a ring on the band's outer edge fills
+    // clockwise from 12 o'clock over the 0.4 s, stays at 55% while scrubbing,
+    // and fades out in 150 ms on release or when a move cancels the hold.
+    Shape {
+        id: holdRing
+        objectName: "reelHoldRing"
+        anchors.fill: parent
+        preferredRendererType: Shape.CurveRenderer
+        readonly property real progress: view.reel?.holdProgress ?? 0
+        property real shown: 0 // keeps the last fill while fading out
+        onProgressChanged: if (progress > 0) shown = progress
+        opacity: view.reel?.scrubbing ? 0.55 : progress > 0 ? 1 : 0
+        Behavior on opacity {
+            enabled: view.motionScale > 0 && holdRing.progress === 0
+            NumberAnimation { duration: 150 * view.motionScale }
+        }
+        visible: opacity > 0
+        ShapePath {
+            fillColor: "transparent"
+            strokeColor: themePalette.highlight
+            strokeWidth: Math.max(1.5, (view.reel?.radius ?? 172) * 3 / 172)
+            capStyle: ShapePath.FlatCap
+            PathAngleArc {
+                centerX: view.reel.center.x; centerY: view.reel.center.y
+                radiusX: view.bandOuter; radiusY: radiusX
+                startAngle: -90
+                sweepAngle: 360 * holdRing.shown
+            }
+        }
+    }
+
+    // Screen readers hear the letter the reel lands on.
+    Item {
+        id: letterVoice
+        Accessible.role: Accessible.StaticText
+        Accessible.ignored: true
+        Connections {
+            target: view.reel
+            function onLetterLanded(letter: int, text: string, tapped: bool) {
+                letterVoice.Accessible.announce(text === "#" ? qsTr("Other") : text)
+            }
         }
     }
 
@@ -357,7 +514,8 @@ Item {
         Column {
             anchors.centerIn: parent
             width: parent.width * 0.85
-            opacity: view.reel.markerEnabled ? 1 : 0.4
+            // While scrubbing, the hub shows the letter large instead.
+            opacity: view.reel.scrubbing ? 0 : (view.reel.markerEnabled ? 1 : 0.4)
             Item {
                 objectName: "reelHubIcon"
                 property string name: hub.icon
@@ -403,6 +561,18 @@ Item {
                 font.pixelSize: Math.max(8, view.reel.hubRadius * 0.21) // scales with zoom (audit CT-22)
                 color: themePalette.placeholderText
             }
+        }
+        // Scrubbing round the band (maintainer, 2026-12-10): the letter,
+        // large (0.85 of the hub radius).
+        Text {
+            objectName: "reelHubLetter"
+            anchors.centerIn: parent
+            visible: view.reel.scrubbing
+            text: view.reel.aimedLetterText
+            font.bold: true
+            font.pixelSize: Math.max(12, view.reel.hubRadius * 0.85)
+            color: themePalette.highlight
+            Accessible.ignored: true // announced on landing
         }
     }
 

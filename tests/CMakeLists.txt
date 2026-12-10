@@ -134,6 +134,13 @@ if(TICKTOCK_BUILD_HOST AND TARGET tick-tock-controls-demo AND TICKTOCK_CONTROLS_
             "${TickTockInput_SOURCE_DIR}/data/desktop-release1.json" $<TARGET_FILE:ticktock-fake-input>
             "${CMAKE_CURRENT_SOURCE_DIR}/e2e/atspi-controls.py")
     set_tests_properties(tick-tock-controls.e2e.atspi PROPERTIES LABELS e2e TIMEOUT 150 SKIP_RETURN_CODE 77)
+    # The A to Z reel's letters' band with a finger: hold, scrub, land
+    # (maintainer, 2026-12-10, the approved mock-up).
+    add_test(NAME tick-tock-controls.e2e.reel-scrub
+        COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/e2e/test-reel-scrub.sh"
+            $<TARGET_FILE:tick-tock-controls-demo> "${CMAKE_BINARY_DIR}/bin"
+            "${TickTockInput_SOURCE_DIR}/data/desktop-release1.json" $<TARGET_FILE:ticktock-fake-input>)
+    set_tests_properties(tick-tock-controls.e2e.reel-scrub PROPERTIES LABELS e2e TIMEOUT 150 SKIP_RETURN_CODE 77)
 else()
     message(STATUS "tick-tock-controls: the end-to-end test needs the host layer, kwin_wayland and the pie engine's and input layer's modules in one build; skipped")
 endif()

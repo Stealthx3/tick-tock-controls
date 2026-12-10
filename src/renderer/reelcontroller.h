@@ -61,6 +61,9 @@ class ReelController : public QObject
     Q_PROPERTY(double degreesPerItem READ degreesPerItem CONSTANT)
     /// The inner ring: letter, present, x, y.
     Q_PROPERTY(QVariantList letters READ letters NOTIFY changed)
+    /// How many letters the band has (# and A to Z): a model that never
+    /// rebuilds its delegates, which read `letters` by index.
+    Q_PROPERTY(int letterCount READ letterCount CONSTANT)
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
     Q_PROPERTY(double hubRadius READ hubRadius NOTIFY changed)
     Q_PROPERTY(double radius READ radius NOTIFY changed)
@@ -68,6 +71,13 @@ class ReelController : public QObject
     Q_PROPERTY(double letterBandOuter READ letterBandOuter NOTIFY changed)
     Q_PROPERTY(QPointF backCenter READ backCenter NOTIFY changed)
     Q_PROPERTY(double backRadius READ backRadius NOTIFY changed)
+    // The letters' band (maintainer, 2026-12-10, the approved mock-up).
+    /// The aimed letter's index in `letters` (hovered, pressed or scrubbed), or -1.
+    Q_PROPERTY(int aimedLetter READ aimedLetter NOTIFY changed)
+    Q_PROPERTY(QString aimedLetterText READ aimedLetterText NOTIFY changed)
+    /// A press held on the band: 0 to 1 over 0.4 s; 1 while scrubbing.
+    Q_PROPERTY(double holdProgress READ holdProgress NOTIFY changed)
+    Q_PROPERTY(bool scrubbing READ scrubbing NOTIFY changed)
 
 public:
     struct Entry {
@@ -135,6 +145,14 @@ public:
     QPointF center() const;
     double hubRadius() const;
     double radius() const;
+    int letterCount() const
+    {
+        return int(m_model->letters().size());
+    }
+    int aimedLetter() const;
+    QString aimedLetterText() const;
+    double holdProgress() const;
+    bool scrubbing() const;
     double letterBandInner() const
     {
         return m_model->letterBandInner();
@@ -147,6 +165,9 @@ public:
     double backRadius() const;
 
 Q_SIGNALS:
+    /// The reel landed on a letter: tapped (pulse and sweep), or let go
+    /// after a scrub. Screen readers announce it.
+    void letterLanded(int letter, const QString &text, bool tapped);
     void changed();
     void ticked(int direction);
     void hubLitChanged();
