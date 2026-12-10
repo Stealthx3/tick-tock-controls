@@ -1,5 +1,25 @@
 # Status
 
+## The rotating destructive pull (2026-12-10, in review)
+
+This is the maintainer's refinement of decision 17, with its pull feel and the upright hub (Decisions-answered-2026-12-01.md, 2026-12-10). The engine side merged as tick-tock-pie-engine#104.
+- **Radial measure:** the pull is measured from the pie's centre in any direction. Once pulled, `direction` is the pointer's. ControlHost calls the engine's `setPullAngle(index, direction)` on every pulled move. It doesn't for a trigger, which has no direction.
+- **Ending:** `endPull()` is called wherever a pull ends (`dropPull`), before `confirmPull` on a confirm. The engine eases the pie back.
+- **No edge clamp:** the screen edge along the slice no longer brings the notch in. The engine keeps room for the whole pull in at least one direction. The core's `reach` parameter stays, for API compatibility, and the controls pass 0.
+- **Resistance:** `drawn = notch·(1 − e^(−k·stretch/notch))`, with k = 1 (PLACEHOLDER; above 1 the drawn pull would run ahead of the pointer at first). The drawn pull is at 63% when the pointer reaches the notch, then it snaps (OutBack).
+- **Drawing:** PullView draws along the engine's `levels[last].rotation`; the words stay upright. The red highlight shakes sideways with each pulse, harder with the tension (PLACEHOLDER: up to 3 px). Under reduced motion it pulses in colour instead (PLACEHOLDER: 70 ms).
+- **Haptics:** a hook, the core's `Haptics` (`pullTension`, `pullSnapped`), set through `ControlHost::setHaptics`. It does nothing by default; no device is driven yet.
+- **Tests:** `pull_test`:
+  - `stretchesInAnyDirection`;
+  - `locksInAnyDirection`;
+  - `resistanceLagsThenSnaps`;
+  - `hapticsFollowTheTensionToTheSnap`.
+- **Tests:** `controlhost_test`:
+  - `thePieTurnsWithThePull` (turned 60° and back; −90° to the notch confirms);
+  - `aTriggerPullDoesNotTurnThePie`.
+  - Both skip with an engine before #104.
+- **Open:** the resistance k, the shake's size and the reduced-motion pulse are placeholders for the motion studies.
+
 ## The A to Z reel's letters' band (2026-12-10, in review)
 
 The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md, 2026-12-10):

@@ -46,9 +46,11 @@ struct PullSettings {
     /// so it stays reachable, but never closer than this to the grab (px at zoom 1).
     double minNotchDistance = 32;
     /// PLACEHOLDER (motion studies, the pull's resistance): drawn =
-    /// notch * (1 - e^(-resistance * pulled / notch)), so the drawn pull
-    /// reaches 80% of the way at the notch and snaps the rest.
-    double resistance = 1.6;
+    /// notch * (1 - e^(-resistance * pulled / notch)). At 1 the drawn pull
+    /// keeps up with the pointer at first and lags it more and more after,
+    /// reaching 63% of the way at the notch, and snaps the rest. Above 1 it
+    /// would run ahead of the pointer at first.
+    double resistance = 1;
 };
 
 class PullModel

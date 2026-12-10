@@ -97,7 +97,7 @@ private Q_SLOTS:
         }
         // At the pointer's last pixel short of the notch, the drawn pull is
         // still well short of it: the rest is the snap.
-        QVERIFY(p.model.tension() < 0.81 && p.model.tension() > 0.79);
+        QVERIFY(p.model.tension() < 0.64 && p.model.tension() > 0.62);
         QVERIFY(!p.model.locked());
         p.model.move(down(222));
         QVERIFY(p.model.locked());
