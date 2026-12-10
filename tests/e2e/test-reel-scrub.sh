@@ -54,7 +54,7 @@ ak=$(angle K); ad=$(angle D)
 at() { awk -v cx="$cx" -v cy="$cy" -v r="$rad" -v a="$1" 'BEGIN { t = a * 3.14159265 / 180; printf "%.1f %.1f", cx + r * sin(t), cy - r * cos(t) }'; }
 
 # A finger on K, held still 0.6 s (the scrub starts at 0.4 s), then round
-# the band to D in 2-degree moves, and lift. The finger rests 0.6 s on each
+# the band to D in 2-degree moves, and lift. The finger rests 1 s on each
 # letter with names it crosses, and on D: a slow frame clock (software GL in
 # CI) merges touch moves that come between two frames, and the rest gives the
 # reel a frame there. One fake-input run holds the finger throughout: KWin
@@ -65,10 +65,10 @@ path=$(awk -v k="$ak" -v d="$ad" -v cx="$cx" -v cy="$cy" -v r="$rad" -v l="$lett
     for (a = k - 2; a > d; a -= 2) {
         t = a * 3.14159265 / 180
         printf " touch-move 0 %.1f %.1f touch-frame sleep 20", cx + r * sin(t), cy - r * cos(t)
-        for (i = 1; i <= n; ++i) if (at[i] < a + 1 && at[i] >= a - 1 && at[i] > d + 1) printf " sleep 600"
+        for (i = 1; i <= n; ++i) if (at[i] < a + 1 && at[i] >= a - 1 && at[i] > d + 1) printf " sleep 1000"
     }
 }')
-"$TT_FAKE" sleep 500 touch-down 0 $(at "$ak") touch-frame sleep 600 $path touch-move 0 $(at "$ad") touch-frame sleep 600 touch-up 0 touch-frame sleep 1500
+"$TT_FAKE" sleep 500 touch-down 0 $(at "$ak") touch-frame sleep 600 $path touch-move 0 $(at "$ad") touch-frame sleep 1000 touch-up 0 touch-frame sleep 1500
 grep "TT scrub on" "$log" | tail -n 1 | sed 's/^.*TT scrub on /scrubbed=/' >>"$r"
 # Followed live: a name between K and D came to the marker before the lift.
 # Every name that passed the marker during the scrub goes in the result.
