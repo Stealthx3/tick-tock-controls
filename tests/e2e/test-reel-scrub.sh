@@ -6,7 +6,7 @@
 # 2026-12-10, the approved mock-up): in a headless nested KWin
 # (kwin_wayland --virtual), the controls demo opens its Apps menu as a reel;
 # a finger held on K for 0.6 s starts a scrub, drags round the band to D,
-# and lifts: the reel lands on D, at Discover. KWin's fake-input protocol
+# resting on each letter it crosses, and lifts: the reel lands on D, at Discover. KWin's fake-input protocol
 # drives the touch screen; the demo logs where the band's letters lie.
 #
 # Usage: test-reel-scrub.sh <tick-tock-controls-demo> <qml import path>
@@ -54,17 +54,27 @@ ak=$(angle K); ad=$(angle D)
 at() { awk -v cx="$cx" -v cy="$cy" -v r="$rad" -v a="$1" 'BEGIN { t = a * 3.14159265 / 180; printf "%.1f %.1f", cx + r * sin(t), cy - r * cos(t) }'; }
 
 # A finger on K, held still 0.6 s (the scrub starts at 0.4 s), then round
-# the band to D in 2-degree moves, a rest there, and lift.
-path=""
-a=$ak
-while awk -v a="$a" -v d="$ad" 'BEGIN { exit !(a > d) }'; do
-    a=$(awk -v a="$a" 'BEGIN { print a - 2 }')
-    path="$path touch-move 0 $(at "$a") touch-frame sleep 20"
-done
-"$TT_FAKE" sleep 500 touch-down 0 $(at "$ak") touch-frame sleep 600 $path touch-move 0 $(at "$ad") touch-frame sleep 400 touch-up 0 touch-frame sleep 1500
+# the band to D in 2-degree moves, and lift. The finger rests 0.6 s on each
+# letter with names it crosses, and on D: a slow frame clock (software GL in
+# CI) merges touch moves that come between two frames, and the rest gives the
+# reel a frame there. One fake-input run holds the finger throughout: KWin
+# cancels its touches when the client leaves.
+letters=$(grep "TT letter . present " "$log" | awk '{print $NF}' | tr '\n' ' ')
+path=$(awk -v k="$ak" -v d="$ad" -v cx="$cx" -v cy="$cy" -v r="$rad" -v l="$letters" 'BEGIN {
+    n = split(l, at, " ")
+    for (a = k - 2; a > d; a -= 2) {
+        t = a * 3.14159265 / 180
+        printf " touch-move 0 %.1f %.1f touch-frame sleep 20", cx + r * sin(t), cy - r * cos(t)
+        for (i = 1; i <= n; ++i) if (at[i] < a + 1 && at[i] >= a - 1 && at[i] > d + 1) printf " sleep 600"
+    }
+}')
+"$TT_FAKE" sleep 500 touch-down 0 $(at "$ak") touch-frame sleep 600 $path touch-move 0 $(at "$ad") touch-frame sleep 600 touch-up 0 touch-frame sleep 1500
 grep "TT scrub on" "$log" | tail -n 1 | sed 's/^.*TT scrub on /scrubbed=/' >>"$r"
 # Followed live: a name between K and D came to the marker before the lift.
-sed -n '/TT scrub on/,/TT landed/p' "$log" | grep -q "TT marker \(Haruna\|Gwenview\|Filelight\|Elisa\)" && echo "followed=yes" >>"$r"
+# Every name that passed the marker during the scrub goes in the result.
+passed=$(sed -n '/TT scrub on/,/TT landed/p' "$log" | grep "TT marker " | sed 's/^.*TT marker //' | tr '\n' ' ')
+echo "passed=$passed" >>"$r"
+echo " $passed" | grep -q " \(Haruna\|Gwenview\|Filelight\|Elisa\) " && echo "followed=yes" >>"$r"
 grep "TT landed" "$log" | tail -n 1 | sed 's/^.*TT landed /landed=/' >>"$r"
 grep "TT marker" "$log" | tail -n 1 | sed 's/^.*TT marker /marker=/' >>"$r"
 grep -c "TT activated" "$log" | sed 's/^/activated=/' >>"$r"
