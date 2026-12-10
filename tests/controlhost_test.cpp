@@ -717,9 +717,22 @@ private Q_SLOTS:
         call("pointerMoved", letterPoint(QStringLiteral("X")));
         QCOMPARE(reel()->property("aimedLetter").toInt(), -1);
         call("pointerMoved", letterPoint(QStringLiteral("B")));
-        if (const QByteArray dir = qgetenv("TICKTOCK_RENDERER_SNAPSHOT"); !dir.isEmpty() && layer->window()) {
-            QTest::qWait(50);
-            layer->window()->grabWindow().save(QString::fromLocal8Bit(dir) + QStringLiteral("/reel-aimed-letter.png"));
+        // A snapshot of the aimed letter: the layer shown in a window of its
+        // own for a moment (the harness has none), saved where asked.
+        if (const QByteArray dir = qgetenv("TICKTOCK_RENDERER_SNAPSHOT"); !dir.isEmpty()) {
+            QQuickWindow window;
+            window.resize(1280, 800);
+            window.setColor(Qt::black);
+            QQuickItem *parent = layer->parentItem();
+            layer->setParentItem(window.contentItem());
+            window.show();
+            if (QTest::qWaitForWindowExposed(&window)) {
+                QTest::qWait(100);
+                const QImage shot = window.grabWindow();
+                QVERIFY(!shot.isNull());
+                QVERIFY(shot.save(QString::fromLocal8Bit(dir) + QStringLiteral("/reel-aimed-letter.png")));
+            }
+            layer->setParentItem(parent);
         }
         QMetaObject::invokeMethod(host, "back");
     }
