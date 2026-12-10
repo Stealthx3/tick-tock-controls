@@ -79,6 +79,11 @@ Window {
     }
     property string lastType: ""
     property bool lastScrub: false
+    // Frames drawn while a scrub runs, for the e2e test's log: a window that
+    // draws none gets its touch moves only at the lift (Qt Quick sends them
+    // with the next frame).
+    property int scrubFrames: 0
+    onFrameSwapped: if (lastScrub) ++scrubFrames
     property string lastMarker: ""
     Connections {
         target: controls.reel
@@ -89,6 +94,9 @@ Window {
             if (r.scrubbing !== window.lastScrub) {
                 window.lastScrub = r.scrubbing
                 console.log("TT scrub", r.scrubbing ? "on" : "off", r.aimedLetterText)
+                if (!r.scrubbing)
+                    console.log("TT scrubframes", window.scrubFrames)
+                window.scrubFrames = 0
             }
             if (!r.moving && r.markerLabel !== window.lastMarker) {
                 window.lastMarker = r.markerLabel

@@ -20,6 +20,7 @@ The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md
   - a tap spins the reel in 260 ms, and each scrub step is a 90 ms move.
 - Tests: `reel_test` (aim, tap, hold, scrub with skipping, cancel), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `holdingOnTheBandScrubsTheReel`) and the e2e `e2e.reel-scrub` (a finger held on K scrubs to D in a nested KWin).
   - #66: the e2e's finger rests 1 s on each letter it crosses. In shell#87's Arch run, software GL merged the whole drag into one touch move, so no name reached the marker between K and D. The result now lists the names that passed the marker.
+  - #67: #66 wasn't enough. In shell CI's Arch container the demo drew no frames while the finger was down, and Qt Quick sends merged touch moves only with a frame, so they all came at the lift. The test now sets `QML_NO_TOUCH_COMPRESSION=1` for the demo, and records the frames it drew during the scrub (`frames=`). Why that window draws no frames isn't known; the Dell, even with `/dev/dri` hidden, draws them.
 
 ## Fix pass of the pre-checklist audit (2026-12-07)
 
