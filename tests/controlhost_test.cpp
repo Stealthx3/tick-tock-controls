@@ -1204,7 +1204,9 @@ private Q_SLOTS:
         if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
             QSKIP("needs tick-tock-pie-engine#104");
         }
-        // As the table's widget pie: Remove, a pull, at 6 o'clock.
+        // As the table's widget pie: Remove, a pull, at 6 o'clock, on a whole
+        // pie just above the bottom edge (rim 150 at y 640 reaches 790; any
+        // lower and the engine lays the slices out as a fan facing up).
         const char *widget = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"widget","label":"Widget","items":[
   {"id":"open","label":"Open","action":{"type":"open"}},
   {"id":"move","label":"Move","action":{"type":"move"}},
@@ -1214,7 +1216,7 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "dismiss");
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.get(), "summonAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(widget)), Q_ARG(QVariant, 640),
-                                          Q_ARG(QVariant, 799)));
+                                          Q_ARG(QVariant, 640)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
         const QRectF screen(0, 0, 1280, 800);
         const QVariantMap lv = newest(pie);
