@@ -3,6 +3,7 @@
 
 #include "reelcontroller.h"
 
+#include <QLoggingCategory>
 #include <QTimerEvent>
 #include <QVariantMap>
 
@@ -15,6 +16,7 @@ namespace
 {
 constexpr int frameMs = 16;
 }
+Q_LOGGING_CATEGORY(lcReel, "org.ticktock.controls.reel", QtWarningMsg)
 
 ReelController::ReelController(const QList<Entry> &entries, const QString &title, QObject *parent)
     : QObject(parent)
@@ -72,10 +74,15 @@ void ReelController::timerEvent(QTimerEvent *event)
         return;
     }
     const qint64 t = m_clock.elapsed();
+    const bool wasScrubbing = m_model->scrubbing();
     const bool still = !m_model->advance(double(t - m_lastFrame));
+    if (m_model->scrubbing() && !wasScrubbing) {
+        qCDebug(lcReel) << "reel scrub starts at" << aimedLetterText();
+    }
     m_lastFrame = t;
     if (still) {
         m_frames.stop();
+        qCDebug(lcReel) << "reel frames stop: hold" << m_model->holdProgress() << "scrubbing" << m_model->scrubbing();
     }
 }
 

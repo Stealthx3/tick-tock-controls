@@ -35,7 +35,7 @@ waitlog() { # waitlog <pattern> <tenths>
     for i in $(seq 1 "$2"); do grep -q "$1" "$log" 2>/dev/null && return 0; sleep 0.1; done; return 1
 }
 QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_INPUT_MATRIX="$TT_MATRIX" QT_FORCE_STDERR_LOGGING=1 \
-    QT_LOGGING_RULES="org.ticktock.input.debug=true;org.ticktock.controls.debug=true" \
+    QT_LOGGING_RULES="org.ticktock.input.debug=true;org.ticktock.controls.debug=true;org.ticktock.controls.reel.debug=true" \
     "$TT_APP" >"$log" 2>&1 &
 pids="$pids $!"
 waitlog "TT ready" 100 || { echo "ready=no" >>"$r"; exit 0; }
