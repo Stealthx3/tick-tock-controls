@@ -1204,31 +1204,40 @@ private Q_SLOTS:
         if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
             QSKIP("needs tick-tock-pie-engine#104");
         }
+        // As the table's widget pie: Remove, a pull, at 6 o'clock.
+        const char *widget = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"widget","label":"Widget","items":[
+  {"id":"open","label":"Open","action":{"type":"open"}},
+  {"id":"move","label":"Move","action":{"type":"move"}},
+  {"id":"trash","label":"Remove","control":{"type":"pull"},"action":{"type":"remove"}},
+  {"id":"settings","label":"Settings","action":{"type":"settings"}}]}})";
+        const int remove = 2;
         QMetaObject::invokeMethod(pie, "dismiss");
         QVariant ok;
-        QVERIFY(QMetaObject::invokeMethod(root.get(), "summonAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu)), Q_ARG(QVariant, 640),
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summonAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(widget)), Q_ARG(QVariant, 640),
                                           Q_ARG(QVariant, 799)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
         const QRectF screen(0, 0, 1280, 800);
         const QVariantMap lv = newest(pie);
         const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
-        const QVariantMap slice = lv.value(QStringLiteral("slices")).toList().at(5).toMap();
-        QCOMPARE(slice.value(QStringLiteral("label")).toString(), QStringLiteral("Delete"));
+        const QVariantMap slice = lv.value(QStringLiteral("slices")).toList().at(remove).toMap();
+        QCOMPARE(slice.value(QStringLiteral("label")).toString(), QStringLiteral("Remove"));
+        const QString geometry = QStringLiteral("pie at %1,%2, rim %3, Remove at %4 degrees").arg(c.x()).arg(c.y()).arg(rim()).arg(slice.value(QStringLiteral("center")).toDouble());
+        QVERIFY2(std::abs(std::remainder(slice.value(QStringLiteral("center")).toDouble() - 180, 360)) < 1e-6, qPrintable(geometry));
         const double from = slice.value(QStringLiteral("from")).toDouble();
         const double to = slice.value(QStringLiteral("to")).toDouble();
         const auto around = [&](double angle, double d) {
             const double a = (angle - 90) * M_PI / 180;
             return c + QPointF(d * std::cos(a), d * std::sin(a));
         };
-        // Straight out along the slice, the notch lies off the screen.
-        QVERIFY(!screen.contains(alongSlice(pie, 5, rim() + 72)));
+        // Straight down, the notch lies off the screen.
+        QVERIFY2(!screen.contains(alongSlice(pie, remove, rim() + 72)), qPrintable(geometry));
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         const auto move = [&](const QPointF &p) {
             QVERIFY2(screen.contains(p), qPrintable(QStringLiteral("%1,%2 is off screen").arg(p.x()).arg(p.y())));
             call("pointerMoved", p);
         };
         // Press on the slice, then out past the rim near its upper side.
-        const QPointF press = sliceCentre(pie, 5);
+        const QPointF press = sliceCentre(pie, remove);
         call("pointerMoved", press);
         call("pointerPressed", press);
         const double side = std::cos(from * M_PI / 180) > std::cos(to * M_PI / 180) ? from + 3 : to - 3;
