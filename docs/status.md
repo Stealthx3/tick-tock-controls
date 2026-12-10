@@ -19,6 +19,7 @@ The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md
   - names under the aimed letter tinted 60% accent toward white, nothing dimmed, and the names' distance fade, max(0.25, 1 - angle / 95 degrees);
   - a tap spins the reel in 260 ms, and each scrub step is a 90 ms move.
 - Tests: `reel_test` (aim, tap, hold, scrub with skipping, cancel), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `holdingOnTheBandScrubsTheReel`) and the e2e `e2e.reel-scrub` (a finger held on K scrubs to D in a nested KWin).
+  - #66: the e2e's finger rests 1 s on each letter it crosses. In shell#87's Arch run, software GL merged the whole drag into one touch move, so no name reached the marker between K and D. The result now lists the names that passed the marker.
 
 ## Fix pass of the pre-checklist audit (2026-12-07)
 
