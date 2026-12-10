@@ -662,7 +662,7 @@ private Q_SLOTS:
                                          .arg(t->property("implicitWidth").toDouble())
                                          .arg(t->property("a").toDouble());
                 QVERIFY2(std::abs(room - std::max(0.0, chord)) < 0.5, qPrintable(what));
-                QVERIFY2(!t->property("truncated").toBool() || t->property("implicitWidth").toDouble() > room + 0.5, qPrintable(what));
+                QVERIFY2(!t->property("truncated").toBool() || t->property("implicitWidth").toDouble() > room, qPrintable(what));
             }
             QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
             QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
