@@ -1718,6 +1718,40 @@ private Q_SLOTS:
         layer->setProperty("soundMuted", false);
     }
 
+    void theControlsSoundsFollowTheControlsVolume()
+    {
+        // The All sounds master over a volume per category
+        // (tick-tock-themes#116): every control sound asks for the
+        // "controls" category, on a host look's player set to the pies'.
+        QQmlComponent c(&engine);
+        c.setData("import QtQml\nQtObject { property QtObject sounds: QtObject {\n"
+                  "property string category: \"pies\"\n"
+                  "property var asked: []\n"
+                  "function tick(c) { asked = asked.concat([c]) }\n"
+                  "function play(e, c) { asked = asked.concat([c]); return true } } }",
+                  QUrl());
+        const std::unique_ptr<QObject> look(c.create());
+        QVERIFY2(look, qPrintable(c.errorString()));
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        layer->setProperty("look", QVariant::fromValue(look.get()));
+        QObject *player = look->property("sounds").value<QObject *>();
+        // A tick (the dial) and a detent (the timer's detent dial).
+        click(sliceCentre(pie, 0));
+        QVERIFY(dial());
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(host, "back");
+        click(sliceCentre(pie, 4));
+        QTest::qWait(40); // past the 28 ms pace
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(host, "back");
+        const QStringList asked = player->property("asked").toStringList();
+        QVERIFY(asked.size() >= 2);
+        for (const QString &category : asked) {
+            QCOMPARE(category, QStringLiteral("controls"));
+        }
+        layer->setProperty("look", QVariant());
+    }
+
     // The reel's hub (maintainer, 2026-12-04): the marked entry's icon with
     // "Open", else its name; and the hub opens the entry from every input.
     // Icons are files here (a test machine may have no icon theme), except

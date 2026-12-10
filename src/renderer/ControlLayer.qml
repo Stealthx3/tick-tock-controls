@@ -47,6 +47,10 @@ Item {
     // The theme's own events, kept to the tick's pace (FeedbackSounds
     // limits only "tick" to one per TickIntervalMs).
     property var lastPlayed: ({})
+    /// Every control sound follows the Controls volume under the All sounds
+    /// master (tick-tock-themes#116), on the host look's player too, which
+    /// is set to the pies' category.
+    readonly property string soundCategory: "controls"
     function soundStep(control) {
         const s = root.sound
         if (!s)
@@ -56,12 +60,12 @@ Item {
             const now = Date.now()
             if (now - (lastPlayed[event] ?? -1e9) < 28)
                 return
-            if (s.play(event)) {
+            if (s.play(event, root.soundCategory)) {
                 lastPlayed[event] = now
                 return
             }
         }
-        s.tick()
+        s.tick(root.soundCategory)
     }
     // ControlHost reports each notch, reel step, hue, softness and pad step,
     // and the pull locking: never movement between them.
