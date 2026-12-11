@@ -15,6 +15,11 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 
 include(KDEInstallDirs6)
 include(KDECompilerSettings NO_POLICY_SCOPE)
+# No implicit conversions between QString and char strings or QUrl, for every
+# target here, tests included: Debian 13 caught such code that Arch let
+# through (tick-tock-timepiece PR 125, tick-tock-pie-engine PR 100). Directory
+# scope, so a project that includes this one keeps its own settings.
+add_compile_definitions(QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_URL_CAST_FROM_STRING)
 if(PROJECT_IS_TOP_LEVEL)
     # Global settings (uninstall target, output folders) belong to the top level
     # only; tick-tock-shell includes this project with FetchContent.

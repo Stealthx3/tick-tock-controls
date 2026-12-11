@@ -20,6 +20,12 @@
 // coalesced, and only the latest is applied next (turning the wheel fast
 // would otherwise queue a run per tick).
 //
+// It follows changes live: through KConfigWatcher and KGlobalSettings'
+// PaletteChanged when a writer announces them, and through kdeglobals itself
+// when that announcement is lost (`kwriteconfig6 --notify` can exit before
+// its signal leaves; tick-tock-table PR 117), so the wheel never opens on a
+// stale accent.
+//
 // Binding id: "accent-color".
 
 #pragma once
@@ -27,8 +33,10 @@
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
+#include <QFileSystemWatcher>
 #include <QPointer>
 #include <QProcess>
+#include <QTimer>
 #include <qqmlregistration.h>
 
 #include <optional>
@@ -74,10 +82,14 @@ private Q_SLOTS:
 
 private:
     void runNext();
+    void watchFile();
     QString resolvedProgram() const;
 
     KSharedConfigPtr m_config;
     KConfigWatcher::Ptr m_watcher;
+    QFileSystemWatcher m_files; ///< kdeglobals and its folder: a write replaces the file.
+    QTimer m_settle; ///< One reload for a burst of file events.
+    QString m_path;
     QString m_program;
     QStringList m_arguments;
     QPointer<QProcess> m_process;

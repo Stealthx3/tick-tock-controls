@@ -70,7 +70,27 @@ AccentColorBinding::AccentColorBinding(QObject *parent)
     });
     QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/KGlobalSettings"), QStringLiteral("org.kde.KGlobalSettings"),
                                           QStringLiteral("notifyChange"), this, SLOT(onGlobalSettingsChanged(int, int)));
+    // A lost notification: the file itself still brings the change.
+    m_path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/kdeglobals");
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(50);
+    connect(&m_settle, &QTimer::timeout, this, [this] {
+        watchFile();
+        reload();
+    });
+    connect(&m_files, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
+    connect(&m_files, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
+    m_files.addPath(QFileInfo(m_path).absolutePath());
+    watchFile();
     reload();
+}
+
+void AccentColorBinding::watchFile()
+{
+    // A writer replaces the file (a rename), which ends a watch on it.
+    if (QFileInfo::exists(m_path) && !m_files.files().contains(m_path)) {
+        m_files.addPath(m_path);
+    }
 }
 
 AccentColorBinding::~AccentColorBinding()
