@@ -174,6 +174,33 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), before, 3000);
     }
 
+    void followsAllEffectsWithoutNotify()
+    {
+        // The shared key, as the Table's reduced-motion step writes it: a lost
+        // `kwriteconfig6 --notify` (tick-tock-table PR 119) must still turn
+        // the motion off, and back on.
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Controls")).deleteEntry("ControlsSpeed");
+            other.group(QStringLiteral("Animation")).writeEntry("AllEffects", QStringLiteral("standard"));
+            other.sync();
+        }
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 1.0);
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Animation")).writeEntry("AllEffects", QStringLiteral("off")); // no Notify
+            other.sync();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 0.0, 3000);
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Animation")).writeEntry("AllEffects", QStringLiteral("standard"));
+            other.sync();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 1.0, 3000);
+    }
+
     void neverWritesAnimation()
     {
         write("Animation", "AllEffects", QStringLiteral("fast"));
