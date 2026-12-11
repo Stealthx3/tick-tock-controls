@@ -8,6 +8,7 @@
 
 #include "bindings/accentcolor.h"
 
+#include <KConfig>
 #include <KConfigGroup>
 #include <KSharedConfig>
 #include <QCoreApplication>
@@ -181,6 +182,23 @@ private Q_SLOTS:
         m.setArguments({0, 0});
         QDBusConnection::sessionBus().send(m);
         QTRY_COMPARE(b->qcolor().rgb(), QColor(9, 8, 7).rgb());
+    }
+
+    void aChangeWithoutANotificationShowsToo()
+    {
+        // `kwriteconfig6 --notify` can exit before its signal leaves, and a
+        // plain write sends none: the file itself still brings the change.
+        writeGlobals(QStringLiteral("[General]\nAccentColor=1,1,1\n"));
+        auto b = make();
+        QCOMPARE(b->qcolor().rgb(), QColor(1, 1, 1).rgb());
+        {
+            KConfig other(QStringLiteral("kdeglobals"), KConfig::SimpleConfig); // no Notify
+            other.group(QStringLiteral("General")).writeEntry("AccentColor", AccentColorBinding::colorEntry(QColor(12, 34, 56)));
+            other.sync();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(b->qcolor().rgb(), QColor(12, 34, 56).rgb(), 3000);
+        writeGlobals(QStringLiteral("[General]\nAccentColor=7,8,9\n"));
+        QTRY_COMPARE_WITH_TIMEOUT(b->qcolor().rgb(), QColor(7, 8, 9).rgb(), 3000);
     }
 
     void withoutTheToolItIsUnavailable()

@@ -1,5 +1,7 @@
 # Status
 
+Per-PR entries are in docs/status/, newest first by file name.
+
 ## The rotating destructive pull (2026-12-10, in review)
 
 This is the maintainer's refinement of decision 17, with its pull feel and the upright hub (Decisions-answered-2026-12-01.md, 2026-12-10). The engine side merged as tick-tock-pie-engine#104.
