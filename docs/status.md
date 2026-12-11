@@ -17,7 +17,8 @@ This is the maintainer's refinement of decision 17, with its pull feel and the u
 - **Tests:** `controlhost_test`:
   - `thePieTurnsWithThePull` (turned 60° and back; −90° to the notch confirms);
   - `aTriggerPullDoesNotTurnThePie`;
-  - `aPieAtTheBottomEdgePullsUpward`: the table's bug 1. At the bottom edge the notch along the slice is off screen, so the pull is swung round and up, every point on screen, and confirms.
+  - `aPieAtTheBottomEdgePullsUpward`: the table's bug 1. A hollow ring round a widget low on the screen, with Remove at 6 o'clock, is pulled out past the rim and swung round and up to the notch, with every point on screen. The ring turns 180° and the pull confirms.
+  - Open: with engine main, a hollow ring still keeps a pull's whole reach clear on every side; this ring was lifted from the widget to y 553. So the harness can't put the notch straight down off screen. Where the table's case differs is for tick-tock-shell to check.
   - All three skip with an engine before #104.
 - **Open:** the resistance k, the shake's size and the reduced-motion pulse are placeholders for the motion studies.
 
