@@ -16,8 +16,8 @@ The controls follow the pie engine's convention (`tick-tock-pie-engine` docs/acc
 | Hub pad | Grouping of two Sliders | the slice's title | each named by its axis word (first and second value) | |
 | Reel (A–Z, long lists) | List | the menu's title | the marked name | Each name is a ListItem, the marked one selected. |
 | Reel hub | Button | "Open *name*" | | Its press action opens the marked entry (what a click, Enter or A do). New in phase 7. |
-| Reel letter ring, hub text, marker, brace, tick ring | not exposed (`ignored` or drawn only) | | | The letters only help aim; the names carry the content. |
-| Pull past the rim | not exposed here | | | The pull's slice is the pie's own (the engine reads it). |
+| Reel letter ring, hub text, marker, brace, tick ring, the hold ring and the scrub's large letter | not exposed (`ignored` or drawn only) | | | The letters only help aim; the names carry the content. A letter tapped, typed or scrubbed to is announced when the reel lands ("Other" for #), and the list's marked name follows (2026-12-11). |
+| Pull past the rim | ProgressBar | the pulled slice's label | the tension toward the notch (0 to 100, "40%"); "Release to confirm" once locked | Only while the pull is held. The snap is announced as "*name*, release to confirm". The slice itself is the pie's own (the engine reads it). Role and words are placeholders: the engine's convention names none for the pull (2026-12-11). |
 
 A control that is closing says nothing. Value changes are announced politely with `Accessible.announce`; a dodge or fade says nothing.
 
@@ -25,4 +25,5 @@ A control that is closing says nothing. Value changes are announced politely wit
 
 - `renderer.controlhost` `screenReadersSeeTheControls` reads the Qt accessibility tree of the dial, the reel and the reel hub (QAccessible).
 - `e2e.atspi` (`tests/e2e/test-atspi.sh`, `atspi-controls.py`) opens the volume dial and the Apps reel in a headless nested KWin with its own accessibility bus and walks the real AT-SPI tree: Dial "Volume" with Mute and Back; a List with list items, one selected, the "Open *name*" button, Back, and no single-letter labels. It needs the engine and input modules in the build (the integration build), KWin and python-gobject, like `e2e.dial-volume`.
+- `renderer.controlhost` `thePieTurnsWithThePull` reads the pull's progress bar: its name, description and value, and "Release to confirm" once locked.
 - Not checked by a test yet: the color wheel's two sliders and the hub pad (no demo binding opens them; their roles are set in `ControlLayer.qml`). Next to add when a binding for them is in the demo.

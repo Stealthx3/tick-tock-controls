@@ -26,6 +26,10 @@ Item {
     function summonAt(json, x, y) {
         return pie.summonJson(json, x, y, PieController.NodeChain, false, false)
     }
+    // A hollow ring around content, as a small widget's (rules 2.32, 2.39).
+    function summonRing(json, x, y, width, height) {
+        return pie.summonRingJson(json, x, y, width, height, false, PieController.NodeChain, false)
+    }
 
     PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
     ControlHost {
