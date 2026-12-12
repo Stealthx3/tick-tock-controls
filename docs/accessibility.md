@@ -26,3 +26,11 @@ A control that is closing says nothing. Value changes are announced politely wit
 - `renderer.controlhost` `screenReadersSeeTheControls` reads the Qt accessibility tree of the dial, the reel and the reel hub (QAccessible).
 - `e2e.atspi` (`tests/e2e/test-atspi.sh`, `atspi-controls.py`) opens the volume dial and the Apps reel in a headless nested KWin with its own accessibility bus and walks the real AT-SPI tree: Dial "Volume" with Mute and Back; a List with list items, one selected, the "Open *name*" button, Back, and no single-letter labels. It needs the engine and input modules in the build (the integration build), KWin and python-gobject, like `e2e.dial-volume`.
 - Not checked by a test yet: the color wheel's two sliders and the hub pad (no demo binding opens them; their roles are set in `ControlLayer.qml`). Next to add when a binding for them is in the demo.
+
+## Proposed for the engine's convention
+
+The pull past the rim (rule 2.14), decided 2026-12-12 for release 1 (integration). tick-tock-pie-engine's docs/accessibility.md, "For tick-tock-controls", may adopt it:
+- while the pull is held, it is a `ProgressBar` named by the pulled slice's label;
+- its value is the tension toward the notch, from 0 to 100, and its description is the same as a percentage ("40%");
+- once locked, the description is "Release to confirm", and the snap is announced as "*name*, release to confirm";
+- the slice itself stays the engine's own `MenuItem`.
