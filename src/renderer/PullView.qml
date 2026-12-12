@@ -235,4 +235,28 @@ Item {
             }
         }
     }
+
+    // Screen readers (plan 7.1): the pull as a progress bar named by its
+    // slice, its value the tension toward the notch, and the snap announced.
+    // The engine reads the slice itself; its convention names no role for
+    // the pull, so the role and the words are PLACEHOLDERS (English until the
+    // shell has translations).
+    Item {
+        id: pullAccess
+        objectName: "pullAccess"
+        readonly property bool locked: view.held && (view.pull?.locked ?? false)
+        // Read by Qt's value interface for a progress bar.
+        readonly property real value: Math.round(100 * (view.pull?.tension ?? 0))
+        readonly property real minimumValue: 0
+        readonly property real maximumValue: 100
+        x: view.cx - view.grab
+        y: view.cy - view.grab
+        width: view.grab * 2
+        height: width
+        Accessible.role: Accessible.ProgressBar
+        Accessible.name: view.pull?.label ?? ""
+        Accessible.description: locked ? qsTr("Release to confirm") : qsTr("%1%").arg(value)
+        Accessible.ignored: !view.held
+        onLockedChanged: if (locked) Accessible.announce(qsTr("%1, release to confirm").arg(Accessible.name))
+    }
 }

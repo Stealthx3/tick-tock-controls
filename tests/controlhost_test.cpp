@@ -1176,6 +1176,17 @@ private Q_SLOTS:
         };
         QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
         QVERIFY(std::abs(std::remainder(view->property("angle").toDouble() - turnedTo, 360)) < 1e-6);
+        // A screen reader sees the pull as a progress bar named by its slice.
+        QQuickItem *access = named(layer, QStringLiteral("pullAccess"));
+        QVERIFY(access);
+        QAccessibleInterface *pullFace = QAccessible::queryAccessibleInterface(access);
+        QVERIFY(pullFace);
+        QCOMPARE(pullFace->role(), QAccessible::ProgressBar);
+        QCOMPARE(pullFace->text(QAccessible::Name), pull()->property("label").toString());
+        QVERIFY(!pullFace->text(QAccessible::Name).isEmpty());
+        QCOMPARE(pullFace->text(QAccessible::Description), QStringLiteral("%1%").arg(std::lround(100 * pull()->property("tension").toDouble())));
+        QVERIFY(pullFace->valueInterface());
+        QCOMPARE(pullFace->valueInterface()->currentValue().toDouble(), double(std::lround(100 * pull()->property("tension").toDouble())));
         // Let go early: nothing runs, and the pie turns back.
         call("pointerReleased", around(turnedTo, rim() + 30));
         QCOMPARE(activated.count(), 0);
@@ -1190,6 +1201,7 @@ private Q_SLOTS:
         call("pointerMoved", around(unturned - 90, rim() + 80));
         QVERIFY(pull()->property("locked").toBool());
         QVERIFY(std::abs(std::remainder(rotation() + 90, 360)) < 1e-6);
+        QCOMPARE(QAccessible::queryAccessibleInterface(named(layer, QStringLiteral("pullAccess")))->text(QAccessible::Description), QStringLiteral("Release to confirm"));
         call("pointerReleased", around(unturned - 90, rim() + 80));
         QCOMPARE(activated.count(), 1);
         QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
