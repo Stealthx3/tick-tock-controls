@@ -14,6 +14,8 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QKeyEvent>
+#include <QLibraryInfo>
+#include <QVersionNumber>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPointingDevice>
@@ -1185,8 +1187,15 @@ private Q_SLOTS:
         QCOMPARE(pullFace->text(QAccessible::Name), pull()->property("label").toString());
         QVERIFY(!pullFace->text(QAccessible::Name).isEmpty());
         QCOMPARE(pullFace->text(QAccessible::Description), QStringLiteral("%1%").arg(std::lround(100 * pull()->property("tension").toDouble())));
-        QVERIFY(pullFace->valueInterface());
-        QCOMPARE(pullFace->valueInterface()->currentValue().toDouble(), double(std::lround(100 * pull()->property("tension").toDouble())));
+        // Qt Quick gives a ProgressBar item a value interface only from Qt 6.9.3
+        // and 6.10 (and late 6.8 patches); before that the description above
+        // carries the same number. Debian 13 ships Qt 6.8.2.
+        if (QAccessibleValueInterface *pullValue = pullFace->valueInterface())
+            QCOMPARE(pullValue->currentValue().toDouble(), double(std::lround(100 * pull()->property("tension").toDouble())));
+        else if (QLibraryInfo::version() >= QVersionNumber(6, 10))
+            QFAIL("The pull's progress bar has no value interface");
+        else
+            qInfo("Skipped the pull's value interface: Qt %s gives a QML ProgressBar none", qVersion());
         // Let go early: nothing runs, and the pie turns back.
         call("pointerReleased", around(turnedTo, rim() + 30));
         QCOMPARE(activated.count(), 0);

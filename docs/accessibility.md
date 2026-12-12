@@ -17,7 +17,7 @@ The controls follow the pie engine's convention (`tick-tock-pie-engine` docs/acc
 | Reel (A–Z, long lists) | List | the menu's title | the marked name | Each name is a ListItem, the marked one selected. |
 | Reel hub | Button | "Open *name*" | | Its press action opens the marked entry (what a click, Enter or A do). New in phase 7. |
 | Reel letter ring, hub text, marker, brace, tick ring, the hold ring and the scrub's large letter | not exposed (`ignored` or drawn only) | | | The letters only help aim; the names carry the content. A letter tapped, typed or scrubbed to is announced when the reel lands ("Other" for #), and the list's marked name follows (2026-12-11). |
-| Pull past the rim | ProgressBar | the pulled slice's label | the tension toward the notch (0 to 100, "40%"); "Release to confirm" once locked | Only while the pull is held. The snap is announced as "*name*, release to confirm". The slice itself is the pie's own (the engine reads it). Role and words are placeholders: the engine's convention names none for the pull (2026-12-11). |
+| Pull past the rim | ProgressBar | the pulled slice's label | the tension toward the notch (0 to 100, "40%"); "Release to confirm" once locked | Only while the pull is held. The snap is announced as "*name*, release to confirm". The slice itself is the pie's own (the engine reads it). Role and words are placeholders: the engine's convention names none for the pull (2026-12-11). Qt before 6.9.3 gives the progress bar no value interface, so there (Debian 13, Qt 6.8.2) the number reaches a screen reader through the description only. |
 
 A control that is closing says nothing. Value changes are announced politely with `Accessible.announce`; a dodge or fade says nothing.
 
