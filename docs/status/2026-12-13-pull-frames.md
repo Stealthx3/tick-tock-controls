@@ -7,7 +7,7 @@
 - **GUI thread, the first pull:** QML ran 1087 ms of the pull's 1580 ms.
   - 955 ms of it (88%) was Ember's look rebuilding the pie (`ThemedLook` `sync`) on each `PieController.levels` change: 7.2 ms for each of 133 pointer moves. The placeholder look takes 10 to 12 ms. This is the engine's and the themes' to fix: the engine's ring-turn transform keeps the turn out of `levels`.
   - The controls' share was about 100 ms (0.7 ms a move): ControlLayer's lookup of the last level for the pull (53 ms), the unknown-control fallback re-reading `levels` while hidden (39 ms), and PullView's bindings (12 ms). PullView's own geometry work was within 1 ms per frame.
-- **The 270 to 620 ms stalls at each pull's start** in the first runs came from the session having no audio server (each pull plays its sound). With PipeWire running they are gone. They don't occur on the workstation.
+- **No stalls.** The early runs showed 270 to 870 ms gaps between frames at each pull's start. A 5 ms timer in the demo found the GUI thread never blocked over 50 ms during a pull, under either look (only at start-up). The gaps were stretches where nothing on screen changed, so no frame was drawn.
 - **Limits of the Dell test:** the headless output runs at 60 Hz, so per-frame work is the measure, not the frame rate. The client got DPR 1 on a 3440×1440 surface: the right pixel count, but not the fractional scale.
 
 **Done (controls' share).**
