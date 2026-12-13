@@ -544,6 +544,7 @@ void ControlHost::syncFromPie()
                                                      s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt()};
                 }
                 m_reel = new ReelController(entries, m_title, this);
+                m_reel->setHasMore(m_moreEnabled);
                 connect(m_reel, &ReelController::ticked, this, [this](int d) {
                     ++m_ticks;
                     Q_EMIT ticked(QStringLiteral("reel"), d);
@@ -812,6 +813,9 @@ void ControlHost::pointerReleased(qreal x, qreal y)
         case ticktock::controls::ReelModel::Outcome::Back:
             back();
             return;
+        case ticktock::controls::ReelModel::Outcome::More:
+            more();
+            return;
         case ticktock::controls::ReelModel::Outcome::Letter:
         case ticktock::controls::ReelModel::Outcome::None:
             m_reel->animate();
@@ -918,6 +922,30 @@ void ControlHost::back()
     // Back closes the control and restores the previous pie (rule 2.7); on a
     // pie it goes back a level or closes (rule 1.12).
     invokePie("back");
+}
+
+void ControlHost::more()
+{
+    if (!m_reel || !m_moreEnabled) {
+        return;
+    }
+    const int index = m_reel->markerMenuIndex();
+    if (index < 0) {
+        return;
+    }
+    Q_EMIT moreRequested(index, m_reel->moreCenter());
+}
+
+void ControlHost::setMoreEnabled(bool enabled)
+{
+    if (m_moreEnabled == enabled) {
+        return;
+    }
+    m_moreEnabled = enabled;
+    if (m_reel) {
+        m_reel->setHasMore(enabled);
+    }
+    Q_EMIT moreEnabledChanged();
 }
 
 void ControlHost::goHome()
