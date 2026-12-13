@@ -192,6 +192,24 @@ double ReelModel::backRadius() const
     return m_metrics.backRadius * m_zoom;
 }
 
+void ReelModel::setMore(bool shown)
+{
+    if (m_more != shown) {
+        m_more = shown;
+        notify();
+    }
+}
+
+Point ReelModel::moreCenter() const
+{
+    return pointAt(m_center, m_metrics.moreAngle, m_radius + m_metrics.moreOrbit * m_zoom);
+}
+
+double ReelModel::moreRadius() const
+{
+    return m_metrics.moreRadius * m_zoom;
+}
+
 double ReelModel::clampPos(double p) const
 {
     return m_items.empty() ? 0 : std::clamp(p, 0.0, double(m_items.size() - 1));
@@ -392,6 +410,8 @@ void ReelModel::press(Point p, double time)
     m_pressPoint = p;
     if (distance(p, backCenter()) <= backRadius()) {
         m_grip = Grip::Back;
+    } else if (m_more && distance(p, moreCenter()) <= moreRadius()) {
+        m_grip = Grip::More;
     } else if (const auto k = letterAt(p)) {
         m_grip = Grip::Letter;
         m_pressLetter = k;
@@ -443,6 +463,8 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
         return Outcome::None;
     case Grip::Back:
         return distance(p, backCenter()) <= backRadius() ? Outcome::Back : Outcome::None;
+    case Grip::More:
+        return m_more && distance(p, moreCenter()) <= moreRadius() ? Outcome::More : Outcome::None;
     case Grip::Hub:
         if (std::exchange(m_pressStopped, false)) {
             return Outcome::None; // the press stopped a spin: a second tap picks

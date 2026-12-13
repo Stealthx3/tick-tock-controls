@@ -210,6 +210,14 @@ double ReelController::backRadius() const
 {
     return m_model->backRadius();
 }
+QPointF ReelController::moreCenter() const
+{
+    return {m_model->moreCenter().x, m_model->moreCenter().y};
+}
+double ReelController::moreRadius() const
+{
+    return m_model->moreRadius();
+}
 
 int ReelController::aimedLetter() const
 {

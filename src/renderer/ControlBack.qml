@@ -3,6 +3,7 @@
 //
 // Back, orbiting just outside a control's rim (rules 2.7 and 2.15), with the
 // artbook's return arrow (themes' glyph "tt-ret"; "‹" where it is missing).
+// The reel's More orbit is the same button with the "tt-more" glyph.
 // It orbits out from the chosen slice (the control's place without one) in 440 ms (220 ms authored, path a
 // guess). PLACEHOLDER colors; tick-tock-themes owns the look.
 
@@ -22,12 +23,17 @@ Rectangle {
     required property point to
     required property real radiusOfButton
     property real motionScale: 1
-    /// A screen reader pressed Back (a pointer goes through ControlHost).
+    /// The themes' glyph, the character drawn where it is missing, and the
+    /// name a screen reader reads.
+    property string glyph: "tt-ret"
+    property string fallback: "‹"
+    property string label: qsTr("Back")
+    /// A screen reader pressed it (a pointer goes through ControlHost).
     signal pressed
 
     // A button for screen readers (decision 12); its name is marked for translation.
     Accessible.role: Accessible.Button
-    Accessible.name: qsTr("Back")
+    Accessible.name: back.label
     Accessible.onPressAction: back.pressed()
 
     property real progress: 0
@@ -65,8 +71,8 @@ Rectangle {
     ControlGlyph {
         anchors.centerIn: parent
         size: parent.width * 0.6
-        name: "tt-ret"
-        fallback: "‹"
+        name: back.glyph
+        fallback: back.fallback
         color: themePalette.windowText
     }
 }

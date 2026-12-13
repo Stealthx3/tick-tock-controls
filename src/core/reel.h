@@ -55,6 +55,11 @@ struct ReelMetrics {
     double backAngle = 225; ///< As the dial's Back: half past seven (decision log, open).
     double backOrbit = 26; ///< PLACEHOLDER.
     double backRadius = 16; ///< PLACEHOLDER.
+    // More (maintainer, 2026-12-13): a second corner orbit that opens the
+    // context pie of the item at the marker; shown only when the host has one.
+    double moreAngle = 135; ///< PLACEHOLDER: mirrors Back, half past four, until the artbook places it.
+    double moreOrbit = 26; ///< PLACEHOLDER: as Back.
+    double moreRadius = 16; ///< PLACEHOLDER: as Back.
     double letterSpin = 640; ///< GUESS (motion studies "Reel"): a letter spins straight to it in 320 ms, doubled.
     double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
     double twistRest = 100; ///< PLACEHOLDER: a twist settles on the nearest name once the fingers have rested this many ms.
@@ -73,6 +78,7 @@ public:
         None,
         Pick, ///< The hub: pick the item at the marker (rule 2.15).
         Back, ///< The orbiting Back button.
+        More, ///< The orbiting More button: the marker item's context pie.
         Letter, ///< A letter: the reel spins to it.
     };
 
@@ -133,6 +139,11 @@ public:
     std::optional<std::size_t> letterAt(Point p) const;
     Point backCenter() const;
     double backRadius() const;
+    /// The More orbit, off until the host can open an item's context pie.
+    void setMore(bool shown);
+    bool hasMore() const { return m_more; }
+    Point moreCenter() const;
+    double moreRadius() const;
 
     // Inputs (times in milliseconds, from any clock).
     void step(int ticks); ///< +1 clockwise: one name toward A.
@@ -205,7 +216,7 @@ public:
 
 private:
     enum class Motion { Still, Drag, Flick, Glide, Twist };
-    enum class Grip { None, Hub, Rim, Letter, Back };
+    enum class Grip { None, Hub, Rim, Letter, Back, More };
     void setPosition(double p);
     void glideTo(double target, double ms);
     double clampPos(double p) const;
@@ -229,6 +240,7 @@ private:
     double m_twistIdle = 0; ///< ms since the last twist, while twisting.
 
     Grip m_grip = Grip::None;
+    bool m_more = false;
     bool m_pressStopped = false; ///< The hub press stopped a spin: its release picks nothing.
     std::optional<std::size_t> m_hoverLetter;
     bool m_holdPending = false; ///< Pressed on the band, not moved past holdSlop yet.

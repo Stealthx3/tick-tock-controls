@@ -309,6 +309,7 @@ Item {
                 motionScale: root.motionScale
                 backOrigin: root.host.backOrigin
                 onBackRequested: root.host.back()
+                onMoreRequested: root.host.more()
                 onOpenRequested: root.host.select()
                 ControlAccess { // a list; its names are the items (ReelView)
                     control: reelView.modelData

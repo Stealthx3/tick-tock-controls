@@ -71,6 +71,10 @@ class ReelController : public QObject
     Q_PROPERTY(double letterBandOuter READ letterBandOuter NOTIFY changed)
     Q_PROPERTY(QPointF backCenter READ backCenter NOTIFY changed)
     Q_PROPERTY(double backRadius READ backRadius NOTIFY changed)
+    /// The More orbit (ControlHost::moreEnabled): the marker item's context pie.
+    Q_PROPERTY(bool hasMore READ hasMore NOTIFY changed)
+    Q_PROPERTY(QPointF moreCenter READ moreCenter NOTIFY changed)
+    Q_PROPERTY(double moreRadius READ moreRadius NOTIFY changed)
     // The letters' band (maintainer, 2026-12-10, the approved mock-up).
     /// The aimed letter's index in `letters` (hovered, pressed or scrubbed), or -1.
     Q_PROPERTY(int aimedLetter READ aimedLetter NOTIFY changed)
@@ -163,6 +167,16 @@ public:
     }
     QPointF backCenter() const;
     double backRadius() const;
+    bool hasMore() const
+    {
+        return m_model->hasMore();
+    }
+    void setHasMore(bool shown)
+    {
+        m_model->setMore(shown);
+    }
+    QPointF moreCenter() const;
+    double moreRadius() const;
 
 Q_SIGNALS:
     /// The reel landed on a letter: tapped (pulse and sweep), or let go

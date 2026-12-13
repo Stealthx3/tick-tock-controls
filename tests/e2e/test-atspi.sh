@@ -58,7 +58,7 @@ echo "dialwalk=$?" >>"$r"
 "$TT_FAKE" move 554 450 sleep 150 click left sleep 900
 waitlog "TT control reel" 30 && echo "reel=open" >>"$r"
 python3 "$TT_WALK" --app controls --expect "list:*" --expect "list item:*" --selected "list item:*" \
-    --expect "button:Open *" --expect "button:Back" --absent "label:?" \
+    --expect "button:Open *" --expect "button:Back" --expect "button:More" --absent "label:?" \
     >"$h/reel.walk" 2>&1
 echo "reelwalk=$?" >>"$r"
 exit 0

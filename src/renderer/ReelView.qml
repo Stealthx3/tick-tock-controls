@@ -20,6 +20,8 @@ Item {
     property real motionScale: 1
     /// A screen reader pressed Back (a pointer goes through ControlHost).
     signal backRequested
+    /// More: the context pie of the item at the marker (ControlHost::more).
+    signal moreRequested
     /// Where Back's orbit starts (a point), or null: the control's center.
     property var backOrigin: null
     signal openRequested
@@ -584,5 +586,25 @@ Item {
         radiusOfButton: view.reel.backRadius
         motionScale: view.motionScale
         onPressed: view.backRequested()
+    }
+
+    // More, the second corner orbit (maintainer, 2026-12-13): the context pie
+    // of the item at the marker, when the host has one (ControlHost::moreEnabled).
+    Loader {
+        active: view.reel.hasMore
+        sourceComponent: ControlBack {
+            objectName: "reelMore"
+            from: view.reel.center
+            origin: view.backOrigin
+            to: view.reel.moreCenter
+            radiusOfButton: view.reel.moreRadius
+            motionScale: view.motionScale
+            // PLACEHOLDER: Ember has no "more" glyph yet (tt-context is the
+            // context pie's mark); the "⋯" shows until tick-tock-themes adds tt-more.
+            glyph: "tt-more"
+            fallback: "⋯"
+            label: qsTr("More")
+            onPressed: view.moreRequested()
+        }
     }
 }

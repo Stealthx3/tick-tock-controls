@@ -36,6 +36,9 @@ Window {
         ScreenBrightness { id: brightness }
         MemoryBinding { id: demoSwitch; bindingId: "demo-switch"; hasToggle: true }
         onTicked: (control, direction) => console.log("TT tick", control, direction)
+        // The reel's More orbit: a real host opens the item's context pie here.
+        moreEnabled: true
+        onMoreRequested: (menuIndex, at) => console.log("TT more", menuIndex, Math.round(at.x), Math.round(at.y))
     }
 
     PieView { anchors.fill: parent; controller: pie }
