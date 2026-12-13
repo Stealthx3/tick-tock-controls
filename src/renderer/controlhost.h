@@ -105,6 +105,11 @@ class ControlHost : public QObject
     /// more() emits moreRequested() (maintainer, 2026-12-13). Off by default:
     /// a host that sets it handles moreRequested().
     Q_PROPERTY(bool moreEnabled READ moreEnabled WRITE setMoreEnabled NOTIFY moreEnabledChanged)
+    /// The open dial's, colour wheel's or hub pad's Back under the pointer
+    /// (aimed), and held pressed on it (pressed): its highlight, as the
+    /// reel's orbits (maintainer, 2026-12-13). The reel reports its own.
+    Q_PROPERTY(bool backAimed READ backAimed NOTIFY backHighlightChanged)
+    Q_PROPERTY(bool backPressed READ backPressed NOTIFY backHighlightChanged)
 
 public:
     explicit ControlHost(QObject *parent = nullptr);
@@ -163,6 +168,14 @@ public:
         return m_moreEnabled;
     }
     void setMoreEnabled(bool enabled);
+    bool backAimed() const
+    {
+        return m_backAimed;
+    }
+    bool backPressed() const
+    {
+        return m_backPressed;
+    }
     Q_INVOKABLE void goHome();
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
     /// A letter typed while a reel is open (LW-53): the reel spins to the
@@ -220,6 +233,7 @@ Q_SIGNALS:
     /// More orbit, in the intents' coordinates). The reel stays open.
     void moreRequested(int menuIndex, const QPointF &at);
     void moreEnabledChanged();
+    void backHighlightChanged();
 
 private Q_SLOTS:
     void syncFromPie();
@@ -288,5 +302,11 @@ private:
     bool m_syncing = false;
     bool m_pointerDown = false;
     bool m_moreEnabled = false;
+    bool m_backAimed = false;
+    bool m_backPressed = false;
+    bool m_pressedOnBack = false;
+    /// Back's highlight from the pointer at (x, y): `press` a press there,
+    /// `release` the press let go.
+    void trackBack(qreal x, qreal y, bool press, bool release);
     int m_ticks = 0;
 };

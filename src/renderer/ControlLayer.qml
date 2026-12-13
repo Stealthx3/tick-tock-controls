@@ -105,6 +105,8 @@ Item {
                 dial: modelData
                 motionScale: root.motionScale
                 backOrigin: root.host.backOrigin
+                backAimed: root.host.backAimed
+                backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 onMuteRequested: dialView.modelData.toggleMute()
                 ControlAccess {
@@ -146,6 +148,8 @@ Item {
                 dial: modelData
                 motionScale: root.motionScale
                 backOrigin: root.host.backOrigin
+                backAimed: root.host.backAimed
+                backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 ControlAccess {
                     control: detentView.modelData
@@ -186,6 +190,8 @@ Item {
                 wheel: modelData
                 motionScale: root.motionScale
                 backOrigin: root.host.backOrigin
+                backAimed: root.host.backAimed
+                backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 ControlAccess { // two values: hue and softness (rule 2.13)
                     control: wheelView.modelData
@@ -247,6 +253,8 @@ Item {
                 pad: modelData
                 motionScale: root.motionScale
                 backOrigin: root.host.backOrigin
+                backAimed: root.host.backAimed
+                backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 ControlAccess { // two values (rule 2.16)
                     control: padView.modelData
