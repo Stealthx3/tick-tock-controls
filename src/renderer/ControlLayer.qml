@@ -344,7 +344,7 @@ Item {
                 // The engine's PieController, untyped here: this module does not link the engine.
                 readonly property var pie: root.host.pie
                 // The last level and its index, from one read of the levels.
-                readonly property var top: {
+                readonly property var lastLevel: {
                     const levels = pie ? pie.levels : []
                     return levels.length > 0 ? { level: levels[levels.length - 1], index: levels.length - 1 } : null
                 }
@@ -355,8 +355,8 @@ Item {
                 // An engine that turns the ring by a transform keeps the turn
                 // out of the levels, in ringTurn (ringTurnTransform, for the
                 // level ringTurnLevel); an older engine has neither property.
-                turn: (top?.level.rotation ?? 0)
-                      + (pie && pie.ringTurnTransform === true && top && pie.ringTurnLevel === top.index ? (pie.ringTurn ?? 0) : 0)
+                turn: (lastLevel?.level.rotation ?? 0)
+                      + (pie && pie.ringTurnTransform === true && lastLevel && pie.ringTurnLevel === lastLevel.index ? (pie.ringTurn ?? 0) : 0)
                 motionScale: root.motionScale
             }
         }
