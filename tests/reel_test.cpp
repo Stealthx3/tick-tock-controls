@@ -450,6 +450,24 @@ private Q_SLOTS:
         QCOMPARE(r.model.release(r.model.backCenter(), 50), ReelModel::Outcome::Back);
     }
 
+    void moreButtonOnlyWhenShown()
+    {
+        Reel r;
+        // Off by default: a press there is a press on the rim.
+        QVERIFY(!r.model.hasMore());
+        r.model.press(r.model.moreCenter(), 0);
+        QVERIFY(r.model.release(r.model.moreCenter(), 50) != ReelModel::Outcome::More);
+        r.model.setMore(true);
+        r.model.press(r.model.moreCenter(), 100);
+        QCOMPARE(r.model.release(r.model.moreCenter(), 150), ReelModel::Outcome::More);
+        // Slid off before the release: nothing.
+        r.model.press(r.model.moreCenter(), 200);
+        QCOMPARE(r.model.release(r.model.backCenter(), 250), ReelModel::Outcome::None);
+        // Clear of Back and of the rim.
+        QVERIFY(distance(r.model.moreCenter(), r.model.backCenter()) > r.model.moreRadius() + r.model.backRadius());
+        QVERIFY(distance(r.model.moreCenter(), r.model.center()) > r.model.radius() + r.model.moreRadius());
+    }
+
     void namesAlongTheRim()
     {
         Reel r;

@@ -100,6 +100,11 @@ class ControlHost : public QObject
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
     Q_PROPERTY(int tickCount READ tickCount NOTIFY ticked)
+    /// The host can open an item's context pie (for an app, the app-icon pie
+    /// of tick-tock-context-pies): the reel then shows its More orbit, and
+    /// more() emits moreRequested() (maintainer, 2026-12-13). Off by default:
+    /// a host that sets it handles moreRequested().
+    Q_PROPERTY(bool moreEnabled READ moreEnabled WRITE setMoreEnabled NOTIFY moreEnabledChanged)
 
 public:
     explicit ControlHost(QObject *parent = nullptr);
@@ -149,6 +154,15 @@ public:
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void select();
     Q_INVOKABLE void back();
+    /// More on the open reel (its orbit, or a screen reader's press): asks the
+    /// host for the context pie of the item at the marker. Does nothing with
+    /// no reel up or moreEnabled off.
+    Q_INVOKABLE void more();
+    bool moreEnabled() const
+    {
+        return m_moreEnabled;
+    }
+    void setMoreEnabled(bool enabled);
     Q_INVOKABLE void goHome();
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
     /// A letter typed while a reel is open (LW-53): the reel spins to the
@@ -201,6 +215,11 @@ Q_SIGNALS:
     /// A flip slice flipped whose binding no ControlHost binding has: the
     /// host acts on it (for example by its action).
     void unboundToggled(const QStringList &path, bool checked, const QString &actionType, const QVariantMap &actionArgs);
+    /// More was chosen on the reel: open the context pie of the open menu's
+    /// item `menuIndex` (its slice index in the engine's level), at `at` (the
+    /// More orbit, in the intents' coordinates). The reel stays open.
+    void moreRequested(int menuIndex, const QPointF &at);
+    void moreEnabledChanged();
 
 private Q_SLOTS:
     void syncFromPie();
@@ -265,5 +284,6 @@ private:
     QPointF m_origin;
     bool m_syncing = false;
     bool m_pointerDown = false;
+    bool m_moreEnabled = false;
     int m_ticks = 0;
 };

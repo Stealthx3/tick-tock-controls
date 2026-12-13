@@ -161,6 +161,7 @@ private Q_SLOTS:
     {
         root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 0);
         QMetaObject::invokeMethod(pie, "dismiss");
+        host->setProperty("moreEnabled", false);
         volume->setProperty("current", 0.5);
         volume->setProperty("on", false);
         wifi->setProperty("on", true);
@@ -575,6 +576,74 @@ private Q_SLOTS:
         QCOMPARE(activated.size(), 1);
         QCOMPARE(activated.first().at(0).toStringList(), (QStringList{QStringLiteral("long"), QStringLiteral("c6")}));
         QVERIFY(!pie->property("open").toBool());
+    }
+
+    void theReelsMoreAsksForTheMarkersItem()
+    {
+        // Maintainer, 2026-12-13: right-click goes back on the reel (the
+        // input matrix); a second corner orbit, More, asks the host for the
+        // context pie of the item at the marker.
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QVERIFY(layer);
+        const std::function<QQuickItem *(QQuickItem *)> moreButton = [&moreButton](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == QLatin1String("reelMore")) {
+                return item;
+            }
+            for (QQuickItem *c : item->childItems()) {
+                if (QQuickItem *found = moreButton(c)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QSignalSpy more(host, SIGNAL(moreRequested(int, QPointF)));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        // Off by default: no orbit, and More does nothing.
+        QVERIFY(!reel()->property("hasMore").toBool());
+        QVERIFY(!moreButton(layer));
+        QMetaObject::invokeMethod(host, "more");
+        QCOMPARE(more.size(), 0);
+        // A host that opens context pies turns it on: the orbit comes.
+        host->setProperty("moreEnabled", true);
+        QVERIFY(reel()->property("hasMore").toBool());
+        QQuickItem *button = moreButton(layer);
+        QVERIFY(button);
+        QVERIFY(button->isVisible());
+        QAccessibleInterface *face = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(face);
+        QCOMPARE(face->role(), QAccessible::Button);
+        QCOMPARE(face->text(QAccessible::Name), QStringLiteral("More"));
+        // Clear of Back.
+        const QPointF at = reel()->property("moreCenter").toPointF();
+        const QPointF backAt = reel()->property("backCenter").toPointF();
+        QVERIFY(QLineF(at, backAt).length() > reel()->property("moreRadius").toDouble() + reel()->property("backRadius").toDouble());
+        // Step to Bea, then tap More: the host is asked for Bea's pie.
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Bea"));
+        const int bea = reel()->property("markerMenuIndex").toInt();
+        QVERIFY(bea >= 0);
+        call("pointerPressed", at);
+        call("pointerReleased", at);
+        QCOMPARE(more.size(), 1);
+        QCOMPARE(more.first().at(0).toInt(), bea);
+        QCOMPARE(more.first().at(1).toPointF(), at);
+        // Nothing ran, and the reel stays open under the context pie.
+        QCOMPARE(activated.size(), 0);
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("reel"));
+        QVERIFY(pie->property("open").toBool());
+        // A screen reader's press is the same.
+        face->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+        QCOMPARE(more.size(), 2);
+        QCOMPARE(more.last().at(0).toInt(), bea);
+        // Back still goes back.
+        call("pointerPressed", backAt);
+        call("pointerReleased", backAt);
+        QVERIFY(host->property("activeType").toString() != QStringLiteral("reel"));
+        QCOMPARE(more.size(), 2);
+        host->setProperty("moreEnabled", false);
     }
 
     /// The reel's name Texts (list items) that show.
