@@ -57,17 +57,17 @@ Item {
     // Two rings that never meet (core reel.h): the letters' band by the hub,
     // the names' ring from it out to the rim, where the tick ring starts.
     // In the zoomed item's terms: the reel's geometry at zoom 1, about its
-    // centre (`c`), which the Scale below takes to the pie's zoom (`z`).
-    readonly property real z: Math.max(0.01, view.reel?.zoom ?? 1)
+    // centre (`c`), which the Scale below takes to the pie's zoom (`zf`).
+    readonly property real zf: Math.max(0.01, view.reel?.zoom ?? 1)
     readonly property point c: view.reel?.center ?? Qt.point(0, 0)
-    readonly property real rr: view.rr / z
-    readonly property real hubR: (view.reel?.hubRadius ?? 0) / z
-    readonly property real bandInner: (view.reel?.letterBandInner ?? 0) / z
-    readonly property real bandOuter: (view.reel?.letterBandOuter ?? 0) / z
+    readonly property real rr: (view.reel?.radius ?? 0) / zf
+    readonly property real hubR: (view.reel?.hubRadius ?? 0) / zf
+    readonly property real bandInner: (view.reel?.letterBandInner ?? 0) / zf
+    readonly property real bandOuter: (view.reel?.letterBandOuter ?? 0) / zf
     readonly property real nameRadius: (bandOuter + rr) / 2
     /// A point on the screen, in the zoomed item's terms.
     function local(p) {
-        return Qt.point(c.x + (p.x - c.x) / z, c.y + (p.y - c.y) / z)
+        return Qt.point(c.x + (p.x - c.x) / zf, c.y + (p.y - c.y) / zf)
     }
 
     // The orbits sit a gap outside the theme's tick ring (maintainer,
@@ -75,7 +75,7 @@ Item {
     // far the ring reaches. An older theme module has no such method: then
     // the reel places them as before.
     readonly property real ringOuter: view.reel && typeof ActiveTheme.theme.controlRingOuter === "function"
-        ? ActiveTheme.theme.controlRingOuter(view.rr, view.reel.zoom) : -1
+        ? ActiveTheme.theme.controlRingOuter(view.reel.radius, view.reel.zoom) : -1
     onRingOuterChanged: view.reel?.setRingOuter(ringOuter)
     Component.onCompleted: view.reel?.setRingOuter(ringOuter)
 
@@ -83,7 +83,7 @@ Item {
         id: zoomed
         objectName: "reelZoomed"
         anchors.fill: parent
-        transform: Scale { origin.x: view.c.x; origin.y: view.c.y; xScale: view.z; yScale: view.z }
+        transform: Scale { origin.x: view.c.x; origin.y: view.c.y; xScale: view.zf; yScale: view.zf }
 
         Rectangle { // the disc
             antialiasing: true
@@ -285,7 +285,7 @@ Item {
                 width: Math.min(implicitWidth, room)
                 x: view.c.x + Math.max(innerX + width / 2, Math.min(cx, outerX - width / 2)) - width / 2
                 y: view.c.y + cy - height / 2
-                font.pixelSize: Math.max(6, view.rr * 0.08)
+                font.pixelSize: Math.max(6 / view.zf, view.rr * 0.08)
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 text: item >= 0 ? (view.reel?.sortedLabels[item] ?? "") : ""
@@ -569,7 +569,7 @@ Item {
                     elide: Text.ElideRight
                     text: hub.hasIcon ? qsTr("Open") : view.reel.markerLabel
                     font.bold: true
-                    font.pixelSize: Math.max(10, view.hubR * 0.27) // scales with zoom (audit CT-22)
+                    font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.27) // scales with zoom (audit CT-22)
                     color: themePalette.windowText
                 }
                 Text {
@@ -578,7 +578,7 @@ Item {
                     Accessible.ignored: true
                     horizontalAlignment: Text.AlignHCenter
                     text: view.reel.count
-                    font.pixelSize: Math.max(8, view.hubR * 0.21) // scales with zoom (audit CT-22)
+                    font.pixelSize: Math.max(8 / view.zf, view.hubR * 0.21) // scales with zoom (audit CT-22)
                     color: themePalette.placeholderText
                 }
             }
@@ -590,7 +590,7 @@ Item {
                 visible: view.reel.scrubbing
                 text: view.reel.aimedLetterText
                 font.bold: true
-                font.pixelSize: Math.max(12, view.hubR * 0.85)
+                font.pixelSize: Math.max(12 / view.zf, view.hubR * 0.85)
                 color: themePalette.highlight
                 Accessible.ignored: true // announced on landing
             }
@@ -602,7 +602,7 @@ Item {
             from: view.c
             origin: view.backOrigin ? view.local(view.backOrigin) : null
             to: view.local(view.reel?.backCenter ?? view.c)
-            radiusOfButton: (view.reel?.backRadius ?? 0) / view.z
+            radiusOfButton: (view.reel?.backRadius ?? 0) / view.zf
             motionScale: view.motionScale
             aimed: view.reel?.backAimed ?? false
             pressed: view.reel?.backPressed ?? false
@@ -619,7 +619,7 @@ Item {
                 from: view.c
                 origin: view.backOrigin ? view.local(view.backOrigin) : null
                 to: view.local(view.reel?.moreCenter ?? view.c)
-                radiusOfButton: (view.reel?.moreRadius ?? 0) / view.z
+                radiusOfButton: (view.reel?.moreRadius ?? 0) / view.zf
                 motionScale: view.motionScale
                 aimed: view.reel?.moreAimed ?? false
                 pressed: view.reel?.morePressed ?? false
