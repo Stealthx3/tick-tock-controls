@@ -10,8 +10,13 @@
 // Motion studies, "Pull past the rim" (decided 29 Nov, rates and distances
 // guessed): pulses come faster and stronger as the slice nears the notch,
 // from one every 120 ms at the rim to one every 24 ms near it; past the notch
-// it locks with one strong click and holds still; dragged back out past the
-// notch by 25 px of give, it unlocks and the pulses resume.
+// it locks with one strong click.
+//
+// The snap (maintainer, 2026-12-13): once snapped, the resistance and the
+// vibration stop and the pull follows the pointer freely, armed. Only a
+// release while snapped runs the action. Brought back out of the snap range
+// while held, it unsnaps and the resistance and vibration resume; let go
+// there, nothing happens.
 //
 // The rotating pull (maintainer, 2026-12-10, refining decision 17): the pull
 // is measured radially from the pie's center, in any direction, and the pie
@@ -35,8 +40,11 @@ struct PullSettings {
     /// be pulled past the rim). Logical pixels at zoom 1; scaled with the pie
     /// (case study p. 28: "scale the notch distance with pie zoom").
     double notchDistance = 72;
-    /// GUESS (motion studies): dragged back this far inside the notch, it unlocks.
-    double give = 25;
+    /// PLACEHOLDER: back out of the snap range by this much inside the notch,
+    /// it unsnaps (a hysteresis, so a pointer resting on the notch does not
+    /// flicker). Was 25 px of give (motion studies GUESS), which let a release
+    /// short of the notch still run the action (maintainer, 2026-12-13).
+    double give = 4;
     /// GUESS (motion studies): pulse interval at the rim and at the notch, ms.
     /// Haptic rates, not animation: not doubled for the half-speed look
     /// (interpretation).
@@ -45,12 +53,12 @@ struct PullSettings {
     /// PLACEHOLDER: a notch that would lie past the screen edge moves inward
     /// so it stays reachable, but never closer than this to the grab (px at zoom 1).
     double minNotchDistance = 32;
-    /// PLACEHOLDER (motion studies, the pull's resistance): drawn =
-    /// notch * (1 - e^(-resistance * pulled / notch)). At 1 the drawn pull
-    /// keeps up with the pointer at first and lags it more and more after,
-    /// reaching 63% of the way at the notch, and snaps the rest. Above 1 it
-    /// would run ahead of the pointer at first.
-    double resistance = 1;
+    /// PLACEHOLDER (motion studies, the pull's resistance): with s the
+    /// pointer's share of the way to the notch, drawn = notch * s / (1 +
+    /// resistance * s). It keeps up with the pointer at first and lags it
+    /// more and more after; at 1.5 it is 40% of the way at the notch, and
+    /// snaps the rest. 0 is no resistance.
+    double resistance = 1.5;
 };
 
 class PullModel
@@ -100,10 +108,11 @@ public:
         return m_stretch;
     }
     /// How far the slice is drawn pulled: the stretch through the resistance
-    /// curve, and the whole notch once locked.
+    /// curve; once snapped, the pointer's own stretch, freely (at least the
+    /// notch).
     double drawn() const;
-    /// `drawn` as a share of the notch: 0 at the grab, 1 once locked. The
-    /// shake and the haptic hook follow it.
+    /// `drawn` as a share of the notch, at most 1: 0 at the grab, 1 once
+    /// snapped. The haptic hook follows it.
     double tension() const;
     /// Where the slice points: the pointer's direction from the center once
     /// pulled, and the slice's own angle until then.

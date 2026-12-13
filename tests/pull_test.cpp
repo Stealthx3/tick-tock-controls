@@ -3,9 +3,10 @@
 //
 // Pull past the rim (rule 2.14): measured from the centre past its grab, in
 // any direction (the rotating pull, 2026-12-10), it lags the pointer more and
-// more toward the notch, locks at the notch with one click, holds still, unlocks when dragged back
-// past the give, confirms only when let go locked, and pulses faster and
-// stronger toward the notch.
+// more toward the notch, snaps at the notch with one click, then follows
+// the pointer freely with no pulses, unsnaps as soon as it is brought back out
+// of the snap range, confirms only when let go snapped, and pulses faster and
+// stronger toward the notch (maintainer, 2026-12-13).
 
 #include "pull.h"
 
@@ -96,15 +97,14 @@ private Q_SLOTS:
             last = drawn;
         }
         // At the pointer's last pixel short of the notch, the drawn pull is
-        // still well short of it: the rest is the snap.
-        QVERIFY(p.model.tension() < 0.64 && p.model.tension() > 0.62);
+        // still well short of it (40% of the way at resistance 1.5): the rest
+        // is the snap.
+        QVERIFY2(p.model.tension() < 0.41 && p.model.tension() > 0.39, qPrintable(QString::number(p.model.tension())));
         QVERIFY(!p.model.locked());
         p.model.move(down(222));
         QVERIFY(p.model.locked());
         QCOMPARE(p.model.drawn(), 72.0);
         QCOMPARE(p.model.tension(), 1.0);
-        p.model.move(down(210)); // inside the notch, within the give: still the whole notch
-        QCOMPARE(p.model.drawn(), 72.0);
         QCOMPARE(p.model.release(), PullModel::Outcome::Confirm);
         QCOMPARE(p.model.drawn(), 0.0);
     }
@@ -186,16 +186,48 @@ private Q_SLOTS:
         QCOMPARE(p.pulses.size(), std::size_t(1));
     }
 
-    void giveThenUnlocks()
+    void snappedItFollowsFreelyWithNoPulses()
     {
         Pull p;
-        p.model.move(down(230));
+        p.model.move(down(222));
         QVERIFY(p.model.locked());
-        p.model.move(down(198)); // 24 px inside the notch: within the give
+        // Past the notch the pull follows the pointer, with no resistance.
+        for (double d = 223; d <= 260; d += 1) {
+            p.model.move(down(d));
+            QCOMPARE(p.model.drawn(), d - 150);
+            QCOMPARE(p.model.tension(), 1.0);
+        }
+        // No vibration while snapped.
+        QCOMPARE(p.model.pulseInterval(), 0.0);
+        QCOMPARE(p.model.advance(1000), 0);
+        QVERIFY(p.pulses.empty());
+        QCOMPARE(p.model.release(), PullModel::Outcome::Confirm);
+    }
+
+    void outOfTheSnapItUnsnapsAndReleasingCancels()
+    {
+        Pull p;
+        p.model.move(down(240));
         QVERIFY(p.model.locked());
-        p.model.move(down(196)); // 26 px: out of the notch
+        p.model.move(down(219)); // 3 px inside the notch: the hysteresis
+        QVERIFY(p.model.locked());
+        p.model.move(down(217)); // 5 px: out of the snap range
         QVERIFY(!p.model.locked());
         QCOMPARE(p.locks, (std::vector<bool>{true, false}));
+        // The resistance and the pulses are back.
+        QVERIFY(p.model.drawn() < p.model.stretch() - 20);
+        QVERIFY(p.model.pulseInterval() > 0);
+        QVERIFY(p.model.advance(200) > 0);
+        // Let go there: nothing happens.
+        QCOMPARE(p.model.release(), PullModel::Outcome::Cancel);
+    }
+
+    void releasedJustShortOfTheNotchAfterASnapCancels()
+    {
+        // Under the old 25 px of give this ran the action.
+        Pull p;
+        p.model.move(down(230));
+        p.model.move(down(205)); // 17 px short of the notch
         QCOMPARE(p.model.release(), PullModel::Outcome::Cancel);
     }
 
@@ -233,8 +265,10 @@ private Q_SLOTS:
         QCOMPARE(p.model.notch(), 144.0);
         p.model.move(down(150 + 144));
         QVERIFY(p.model.locked());
-        p.model.move(down(150 + 144 - 49)); // give is 50 at zoom 2
+        p.model.move(down(150 + 144 - 7)); // the hysteresis is 8 at zoom 2
         QVERIFY(p.model.locked());
+        p.model.move(down(150 + 144 - 9));
+        QVERIFY(!p.model.locked());
     }
 
     void notchStaysOnScreen()

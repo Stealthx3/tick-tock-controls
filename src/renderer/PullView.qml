@@ -14,8 +14,15 @@
 // pie's turn toward the pointer, which the engine owns; the words stay
 // upright. The drawn pull lags the pointer along the resistance curve, and
 // the red highlight shakes sideways with each pulse, harder as it nears the
-// notch (PLACEHOLDER: up to 3 px). Under reduced motion it pulses in colour
-// instead (PLACEHOLDER: 70 ms brighter).
+// notch. Under reduced motion it pulses in colour instead (PLACEHOLDER:
+// 70 ms brighter).
+//
+// The snap (maintainer, 2026-12-13): snapped, the shake stops and the pull
+// follows the pointer, armed; brought back out, the shake resumes. Each
+// pulse jumps the highlight to its offset at once and lets it settle back over
+// `shakeSettle` ms, so every pulse is on screen for several frames at 120 Hz
+// (a 12 + 12 ms jog reached the screen in one frame of fourteen, at under
+// half its size: the Dell probe, 2026-12-13).
 //
 // Per frame (pull performance, 2026-12-13): the shapes are drawn unturned, in
 // items at the pie's centre that turn with it, so a turn moves a transform and
@@ -52,10 +59,26 @@ Item {
     readonly property real ownFrom: pull?.from ?? 0
     readonly property real ownTo: pull?.to ?? 0
     /// The stretch drawn: the pointer's through the resistance curve, the
-    /// notch while locked, 0 once let go.
+    /// pointer's own once snapped, 0 once let go.
     property real shown: !held ? 0 : (pull?.drawn ?? 0)
+    /// The snap (or the unsnap) is under way: `shown` eases to the new curve.
+    property bool snapping: false
+    readonly property bool locked: pull?.locked ?? false
+    onLockedChanged: {
+        snapping = true
+        snapDone.restart()
+        if (locked) {
+            // Snapped: the vibration stops.
+            shakeSettleAnim.stop()
+            shake = 0
+            glow = 0
+        }
+    }
+    Timer { id: snapDone; interval: 300 * Math.max(view.motionScale, 0.01); onTriggered: view.snapping = false }
     Behavior on shown {
-        enabled: view.motionScale > 0 && (!view.held || (view.pull?.locked ?? false))
+        // Only for the snap, the unsnap and the spring back: snapped, the
+        // pull follows the pointer as it moves.
+        enabled: view.motionScale > 0 && (!view.held || view.snapping)
         NumberAnimation {
             duration: (view.held ? 280 : 360) * view.motionScale
             easing.type: view.held ? Easing.OutBack : Easing.OutCubic
@@ -64,6 +87,12 @@ Item {
     /// The shake, sideways (px), and the reduced-motion colour pulse (0 to 1).
     property real shake: 0
     property real glow: 0
+    property int lastShakeSign: -1
+    /// PLACEHOLDER (motion studies): the shake at the notch, px, and how long
+    /// each pulse's offset takes to settle. Haptic-like: not scaled by the
+    /// animation speed.
+    readonly property real shakeMax: 4
+    readonly property real shakeSettle: 60
     readonly property real outer: grab + shown
     /// The base covers the whole slice, out to the rim at least.
     readonly property real baseOuter: Math.max(outer, pull?.rim ?? 0)
@@ -216,11 +245,11 @@ Item {
         Behavior on opacity { NumberAnimation { duration: 360 * view.motionScale } }
     }
 
-    SequentialAnimation {
-        id: shakeAnim
-        property real amount: 0
-        NumberAnimation { target: view; property: "shake"; to: shakeAnim.amount; duration: 12 }
-        NumberAnimation { target: view; property: "shake"; to: 0; duration: 12 }
+    NumberAnimation {
+        id: shakeSettleAnim
+        target: view; property: "shake"; to: 0
+        duration: view.shakeSettle
+        easing.type: Easing.OutQuad
     }
     Timer {
         id: glowOff
@@ -231,13 +260,19 @@ Item {
     Connections {
         target: view.pull
         function onPulsed(strength) {
-            const tension = view.pull?.tension ?? strength
+            // `strength`: the pointer's way to the notch, 0 to 1. None come
+            // while snapped.
+            if (view.locked) {
+                return
+            }
             if (view.motionScale > 0) {
-                // Each pulse the other way, harder toward the notch.
-                shakeAnim.amount = (shakeAnim.amount > 0 ? -3 : 3) * tension
-                shakeAnim.restart()
+                // Each pulse the other way, harder toward the notch: at once,
+                // then settling back.
+                view.shake = (view.lastShakeSign > 0 ? -1 : 1) * view.shakeMax * strength
+                view.lastShakeSign = view.shake >= 0 ? 1 : -1
+                shakeSettleAnim.restart()
             } else {
-                view.glow = tension
+                view.glow = strength
                 glowOff.restart()
             }
         }

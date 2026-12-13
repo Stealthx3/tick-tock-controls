@@ -1,0 +1,121 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The destructive pull's feel, end to end under the active look (Ember), in
+# a headless nested KWin (kwin_wayland --virtual) at 3440x1440 (maintainer,
+# 2026-12-10 and 2026-12-13): before the notch the drawn pull lags the
+# pointer more and more (resistance) and the red highlight shakes harder;
+# at the notch it snaps, and snapped it follows the pointer with no shake;
+# brought back out it unsnaps, and let go there nothing happens; let go
+# snapped, the action runs. The demo logs every frame of the pull
+# (TICKTOCK_PULL_LOG): the pointer's stretch, the drawn stretch, snapped,
+# and the highlight's sideways offset as shown.
+#
+# Usage: test-pull-feel.sh <tick-tock-controls-demo> <qml import path>
+#                          <input matrix> <ticktock-fake-input> <menu.json>
+# TICKTOCK_TEST_KEEP=<dir> keeps the logs there.
+set -u
+APP="$1"; QMLPATH="$2"; MATRIX="$3"; FAKE="$4"; MENU="$5"
+
+if [ -n "${TICKTOCK_TEST_KEEP:-}" ]; then
+    home="$TICKTOCK_TEST_KEEP"; rm -rf "$home"; mkdir -p "$home"
+else
+    home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
+fi
+mkdir -p "$home/config" "$home/runtime" "$home/data"
+chmod 700 "$home/runtime"
+
+cat >"$home/session.sh" <<'SESSION'
+#!/bin/sh
+# Every process started here is recorded and killed on exit (dash keeps no
+# job list).
+pids=""
+trap 'for p in $pids; do kill "$p" 2>/dev/null; done' EXIT
+export QT_QPA_PLATFORM=wayland
+h="$TT_HOME"; r="$h/result"; log="$h/app.log"
+waitlog() { # waitlog <pattern> <tenths>
+    for i in $(seq 1 "$2"); do grep -q "$1" "$log" 2>/dev/null && return 0; sleep 0.1; done; return 1
+}
+TICKTOCK_PULL_LOG=1 QML_IMPORT_PATH="$TT_QMLPATH" TICKTOCK_INPUT_MATRIX="$TT_MATRIX" QT_FORCE_STDERR_LOGGING=1 \
+    QT_LOGGING_RULES="org.ticktock.controls.debug=true" \
+    "$TT_APP" "$TT_MENU" >"$log" 2>&1 &
+pids="$pids $!"
+waitlog "TT ready" 150 || { echo "ready=no" >>"$r"; exit 0; }
+sleep 0.5
+# The pie's centre and radius; Delete is the second of six slices, at 2 o'clock.
+set -- $(grep "TT ready" "$log" | tail -n 1 | sed 's/^.*TT ready //')
+cx=${3%,*}; cy=${3#*,}; R=$(printf '%.0f' "$4")
+# path <from> <to> <step px> <ms a step>: along the slice, 60 degrees.
+path() {
+    awk -v cx="$cx" -v cy="$cy" -v a=60 -v from="$1" -v to="$2" -v step="$3" -v ms="$4" 'BEGIN {
+        t = a * 3.14159265 / 180; s = (to >= from) ? step : -step
+        for (d = from; (s > 0 ? d <= to : d >= to); d += s)
+            printf " move %.1f %.1f sleep %d", cx + d * sin(t), cy - d * cos(t), ms
+    }'
+}
+at() { path "$1" "$1" 1 0; }
+# One: out past the notch slowly (60 px a second), held snapped, further out
+# and back, then brought back out of the snap to the rim and let go: nothing.
+"$TT_FAKE" $(at $((R * 6 / 10))) sleep 200 down left sleep 150 \
+    $(path $((R * 6 / 10)) $((R + 110)) 1 16) sleep 400 $(path $((R + 110)) $((R + 130)) 1 16) \
+    $(path $((R + 130)) $((R + 20)) 2 16) sleep 300 up left sleep 1200
+grep -c "TT activated" "$log" | sed 's/^/activated_after_backing_out=/' >>"$r"
+# Two: out past the notch and let go snapped: the action runs.
+"$TT_FAKE" $(at $((R * 6 / 10))) sleep 200 down left sleep 150 \
+    $(path $((R * 6 / 10)) $((R + 100)) 3 16) sleep 200 up left sleep 800
+grep -c "TT activated" "$log" | sed 's/^/activated_after_snapped_release=/' >>"$r"
+exit 0
+SESSION
+chmod +x "$home/session.sh"
+
+# The nested session runs in a process group of its own, killed whole when
+# it ends: nothing it started may outlive the test.
+TT_HOME="$home" TT_APP="$APP" TT_QMLPATH="$QMLPATH" TT_MATRIX="$MATRIX" TT_FAKE="$FAKE" TT_MENU="$MENU" \
+XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_RUNTIME_DIR="$home/runtime" KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 LIBGL_ALWAYS_SOFTWARE=1 \
+    setsid timeout 150 dbus-run-session -- kwin_wayland --virtual --width 2752 --height 1152 --scale 1.25 --no-lockscreen \
+    --exit-with-session "$home/session.sh" >"$home/kwin.log" 2>&1 &
+session=$!
+trap 'kill -TERM -- -"$session" 2>/dev/null' INT TERM
+wait "$session"
+kill -TERM -- -"$session" 2>/dev/null
+
+echo "--- result"; cat "$home/result" 2>/dev/null
+# The frames of the first pull (up to its release).
+awk '/TT pullframe/ { sub(/^.*TT pullframe /, ""); print } /TT activated|TT pull off/ { exit }' "$home/app.log" >"$home/frames"
+awk '
+    # d: the stretch the view draws (its `shown`).
+    { t = $1; s = $2; n = $4; k = $5; o = $6; d = $7 }
+    NR == 1 { n0 = n }
+    # Before the first snap: the resistance and the shake.
+    !snapped && k == 0 && s >= 0.5 * n && s < n { lagged += (d < 0.75 * s); half++ }
+    !snapped && k == 0 && s >= 0.6 * n && s < n && o > 1.5 { nearShake++; if (o > nearMax) nearMax = o }
+    !snapped && k == 0 && s > 0 && s < 0.3 * n { if (o > farMax) farMax = o }
+    k == 1 && !snapped { snapped = 1; snapAt = t }
+    # Snapped: no shake (once the last pulse has settled), and past the
+    # notch it follows the pointer (once the 280 ms snap has played).
+    snapped && k == 1 && t - snapAt > 120 { held++; still += (o < 0.05) }
+    snapped && k == 1 && t - snapAt > 350 && s >= n { past++; follows += (d - s < 1 && s - d < 1) }
+    snapped && k == 0 && s > 0 { after++; lagAgain += (d < s - 1) }
+    END {
+        printf "notch=%s frames=%d\n", n0, NR
+        printf "lagged=%d/%d\n", lagged, half
+        printf "shake: near frames over 1.5 px=%d, near max=%.2f, far max=%.2f\n", nearShake, nearMax, farMax
+        printf "snapped frames=%d still=%d; past the notch=%d following=%d\n", held, still, past, follows
+        printf "unsnapped frames=%d lagging again=%d\n", after, lagAgain
+        ok = half > 5 && lagged == half && nearShake >= 5 && nearMax > farMax && held > 5 && still == held && past > 5 && follows == past && after > 3 && lagAgain > 3
+        print (ok ? "feel=ok" : "feel=bad")
+    }' "$home/frames" | tee "$home/feel"
+
+ok=1
+check() { grep -q "$1" "$2" 2>/dev/null || { echo "FAIL: $3"; ok=0; }; }
+check '^feel=ok' "$home/feel" "the pull's resistance, shake or snap is not as designed (see above)"
+check '^activated_after_backing_out=0' "$home/result" "let go after coming back out of the snap, the action ran"
+check '^activated_after_snapped_release=1' "$home/result" "let go snapped, the action did not run"
+if [ "$ok" = 1 ]; then
+    echo "ok: under the active look the pull lags the pointer, shakes harder toward the notch, snaps and follows without shaking, unsnaps when brought back, and runs only when let go snapped"
+    exit 0
+fi
+echo "--- app"; grep -v "TT pullframe\|QSoundEffect" "$home/app.log" 2>/dev/null | tail -n 30
+echo "--- kwin"; grep -v '^dbus-daemon' "$home/kwin.log" | tail -n 10
+exit 1
