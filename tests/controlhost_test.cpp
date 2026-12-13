@@ -62,6 +62,22 @@ QVariantMap newest(QObject *pie)
     return levels.isEmpty() ? QVariantMap() : levels.last().toMap();
 }
 
+/// The newest level's turn as drawn: levels[].rotation, plus the engine's
+/// ringTurn when it turns the ring by a transform (pie-engine#117; an older
+/// engine has no such properties).
+double newestTurn(QObject *pie)
+{
+    const QVariantList levels = pie->property("levels").toList();
+    if (levels.isEmpty()) {
+        return 0;
+    }
+    double turn = levels.last().toMap().value(QStringLiteral("rotation")).toDouble();
+    if (pie->property("ringTurnTransform").toBool() && pie->property("ringTurnLevel").toInt() == levels.size() - 1) {
+        turn += pie->property("ringTurn").toDouble();
+    }
+    return turn;
+}
+
 QPointF sliceCentre(QObject *pie, int index)
 {
     const QVariantMap lv = newest(pie);
@@ -638,7 +654,9 @@ private Q_SLOTS:
         face->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         QCOMPARE(more.size(), 2);
         QCOMPARE(more.last().at(0).toInt(), bea);
-        // Back still goes back.
+        // Back still goes back, and the orbits let go of the reel quietly
+        // as it is torn down (home-search saw "of null" warnings).
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("of null")));
         call("pointerPressed", backAt);
         call("pointerReleased", backAt);
         QVERIFY(host->property("activeType").toString() != QStringLiteral("reel"));
@@ -1211,7 +1229,7 @@ private Q_SLOTS:
         }
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         const auto rotation = [&] {
-            return newest(pie).value(QStringLiteral("rotation")).toDouble();
+            return newestTurn(pie);
         };
         const double unturned = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble();
         const QPointF c(newest(pie).value(QStringLiteral("x")).toDouble(), newest(pie).value(QStringLiteral("y")).toDouble());
@@ -1229,7 +1247,10 @@ private Q_SLOTS:
         QVERIFY(std::abs(pull()->property("direction").toDouble() - std::fmod(turnedTo, 360)) < 1e-6);
         QVERIFY(std::abs(pull()->property("stretch").toDouble() - 30) < 1e-6);
         QVERIFY(std::abs(std::remainder(rotation() - 60, 360)) < 1e-6);
-        const double drawnAt = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble();
+        // Where the slice is drawn: its centre in the levels, plus the part of
+        // the turn the engine applies as a transform (ringTurn, #117).
+        const double drawnAt = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble()
+            + newestTurn(pie) - newest(pie).value(QStringLiteral("rotation")).toDouble();
         QVERIFY(std::abs(std::remainder(drawnAt - turnedTo, 360)) < 1e-6);
         // The drawn pull lags the pointer (resistance).
         QVERIFY(pull()->property("drawn").toDouble() < 30);
@@ -1247,6 +1268,20 @@ private Q_SLOTS:
         };
         QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
         QVERIFY(std::abs(std::remainder(view->property("angle").toDouble() - turnedTo, 360)) < 1e-6);
+        {
+            // The shapes are drawn unturned in a frame that turns with the
+            // pie (pull performance): a point along the pull's own direction
+            // lands where the turned drawing had it.
+            QQuickItem *frame = named(layer, QStringLiteral("pullHighlight"))->parentItem();
+            QVERIFY(frame);
+            QCOMPARE(frame->rotation(), view->property("turn").toDouble());
+            const double r = view->property("outer").toDouble();
+            const double own = view->property("ownAngle").toDouble() * M_PI / 180;
+            const double drawn = view->property("angle").toDouble() * M_PI / 180;
+            const QPointF there = frame->mapToItem(view, QPointF(r * std::sin(own), -r * std::cos(own)));
+            const QPointF expected(view->property("cx").toDouble() + r * std::sin(drawn), view->property("cy").toDouble() - r * std::cos(drawn));
+            QVERIFY2(QLineF(there, expected).length() < 0.01, qPrintable(QStringLiteral("(%1, %2) vs (%3, %4)").arg(there.x()).arg(there.y()).arg(expected.x()).arg(expected.y())));
+        }
         // A screen reader sees the pull as a progress bar named by its slice.
         QQuickItem *access = named(layer, QStringLiteral("pullAccess"));
         QVERIFY(access);
@@ -1377,7 +1412,7 @@ private Q_SLOTS:
         QVERIFY(pull()->property("locked").toBool());
         QVERIFY(std::abs(std::remainder(pull()->property("direction").toDouble(), 360)) < 1e-6);
         // The ring has turned Remove from straight down to straight up.
-        const double turned = newest(pie).value(QStringLiteral("rotation")).toDouble();
+        const double turned = newestTurn(pie);
         QVERIFY2(std::abs(std::remainder(turned - 180, 360)) < 1e-6, qPrintable(QString::number(turned)));
         call("pointerReleased", around(0, rim() + 84));
         QCOMPARE(activated.count(), 1);
@@ -1393,7 +1428,7 @@ private Q_SLOTS:
         click(sliceCentre(pie, 5));
         QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.6));
         QVERIFY(pull());
-        QCOMPARE(newest(pie).value(QStringLiteral("rotation")).toDouble(), 0.0);
+        QCOMPARE(newestTurn(pie), 0.0);
         QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
         QTRY_VERIFY(!pull());
     }
