@@ -16,6 +16,10 @@
 // the red highlight shakes sideways with each pulse, harder as it nears the
 // notch (PLACEHOLDER: up to 3 px). Under reduced motion it pulses in colour
 // instead (PLACEHOLDER: 70 ms brighter).
+//
+// Per frame (pull performance, 2026-12-13): the shapes are drawn unturned, in
+// items at the pie's centre that turn with it, so a turn moves a transform and
+// rebuilds no geometry; only a change of stretch does.
 
 pragma ComponentBehavior: Bound
 
@@ -28,7 +32,8 @@ Item {
 
     required property PullController pull
     property real motionScale: 1
-    /// The pie's turn, degrees clockwise: the engine's levels[].rotation.
+    /// The pie's turn, degrees clockwise: the engine's levels[].rotation, plus
+    /// its ringTurn when the engine turns the ring by a transform.
     property real turn: 0
 
     // The pull may go (the pie closing) a moment before this view does, so
@@ -42,6 +47,10 @@ Item {
     readonly property real from: (pull?.from ?? 0) + turn
     readonly property real to: (pull?.to ?? 0) + turn
     readonly property real innerRadius: pull?.innerRadius ?? 0
+    // The same, unturned: the shapes' own frame (turnedBack, turnedFront).
+    readonly property real ownAngle: pull?.angle ?? 0
+    readonly property real ownFrom: pull?.from ?? 0
+    readonly property real ownTo: pull?.to ?? 0
     /// The stretch drawn: the pointer's through the resistance curve, the
     /// notch while locked, 0 once let go.
     property real shown: !held ? 0 : (pull?.drawn ?? 0)
@@ -77,54 +86,54 @@ Item {
 
     // The stretched slice: an opaque base over the pie's own slice, then the
     // danger fill, deepening toward the notch and shaking.
-    Shape {
-        anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-            fillColor: themePalette.button
-            strokeColor: "transparent"
-            PathAngleArc {
-                centerX: view.cx; centerY: view.cy
-                radiusX: view.baseOuter; radiusY: view.baseOuter
-                startAngle: view.from - 90
-                sweepAngle: view.to - view.from
-            }
-            PathAngleArc {
-                moveToStart: false
-                centerX: view.cx; centerY: view.cy
-                radiusX: view.innerRadius; radiusY: view.innerRadius
-                startAngle: view.to - 90
-                sweepAngle: view.from - view.to
+    Item {
+        id: turnedBack
+        x: view.cx
+        y: view.cy
+        rotation: view.turn
+        Shape {
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: themePalette.button
+                strokeColor: "transparent"
+                PathAngleArc {
+                    radiusX: view.baseOuter; radiusY: view.baseOuter
+                    startAngle: view.ownFrom - 90
+                    sweepAngle: view.ownTo - view.ownFrom
+                }
+                PathAngleArc {
+                    moveToStart: false
+                    radiusX: view.innerRadius; radiusY: view.innerRadius
+                    startAngle: view.ownTo - 90
+                    sweepAngle: view.ownFrom - view.ownTo
+                }
             }
         }
-    }
-    Shape {
-        objectName: "pullHighlight"
-        anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
-        // Across the pull's direction.
-        transform: Translate {
-            x: view.shake * Math.cos(view.angle * Math.PI / 180)
-            y: view.shake * Math.sin(view.angle * Math.PI / 180)
-        }
-        ShapePath {
-            fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, Math.min(1, 0.35 + 0.5 * (view.pull?.tension ?? 0) + 0.3 * view.glow))
-            strokeColor: view.danger
-            strokeWidth: 2
-            strokeStyle: ShapePath.DashLine
-            dashPattern: [3, 2.5]
-            PathAngleArc {
-                centerX: view.cx; centerY: view.cy
-                radiusX: view.outer; radiusY: view.outer
-                startAngle: view.from - 90
-                sweepAngle: view.to - view.from
+        Shape {
+            objectName: "pullHighlight"
+            preferredRendererType: Shape.CurveRenderer
+            // Across the pull's direction.
+            transform: Translate {
+                x: view.shake * Math.cos(view.ownAngle * Math.PI / 180)
+                y: view.shake * Math.sin(view.ownAngle * Math.PI / 180)
             }
-            PathAngleArc {
-                moveToStart: false
-                centerX: view.cx; centerY: view.cy
-                radiusX: view.innerRadius; radiusY: view.innerRadius
-                startAngle: view.to - 90
-                sweepAngle: view.from - view.to
+            ShapePath {
+                fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, Math.min(1, 0.35 + 0.5 * (view.pull?.tension ?? 0) + 0.3 * view.glow))
+                strokeColor: view.danger
+                strokeWidth: 2
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [3, 2.5]
+                PathAngleArc {
+                    radiusX: view.outer; radiusY: view.outer
+                    startAngle: view.ownFrom - 90
+                    sweepAngle: view.ownTo - view.ownFrom
+                }
+                PathAngleArc {
+                    moveToStart: false
+                    radiusX: view.innerRadius; radiusY: view.innerRadius
+                    startAngle: view.ownTo - 90
+                    sweepAngle: view.ownFrom - view.ownTo
+                }
             }
         }
     }
@@ -144,47 +153,50 @@ Item {
     }
 
     // The pointer line, along the slice to as far as it is pulled (plate "Delete
-    // by pulling past the rim").
-    Shape {
-        anchors.fill: parent
+    // by pulling past the rim"), and the notch.
+    Item {
+        id: turnedFront
+        x: view.cx
+        y: view.cy
+        rotation: view.turn
         visible: view.held
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: themePalette.highlight
-            strokeWidth: 2
-            strokeStyle: ShapePath.DashLine
-            dashPattern: [2, 2]
-            startX: view.px(view.angle, view.innerRadius)
-            startY: view.py(view.angle, view.innerRadius)
-            PathLine { x: view.px(view.angle, view.outer); y: view.py(view.angle, view.outer) }
-        }
-    }
-
-    // The notch.
-    Shape {
-        id: notch
-        anchors.fill: parent
-        visible: view.held
-        preferredRendererType: Shape.CurveRenderer
-        property real flash: 0
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: view.danger
-            strokeWidth: 3 + 4 * notch.flash
-            capStyle: ShapePath.RoundCap
-            PathAngleArc {
-                readonly property real r: view.grab + view.notchAt
-                centerX: view.cx; centerY: view.cy
-                radiusX: r; radiusY: r
-                startAngle: view.from - 90
-                sweepAngle: view.to - view.from
+        Shape {
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: themePalette.highlight
+                strokeWidth: 2
+                strokeStyle: ShapePath.DashLine
+                dashPattern: [2, 2]
+                startX: view.innerRadius * Math.sin(view.ownAngle * Math.PI / 180)
+                startY: -view.innerRadius * Math.cos(view.ownAngle * Math.PI / 180)
+                PathLine {
+                    x: view.outer * Math.sin(view.ownAngle * Math.PI / 180)
+                    y: -view.outer * Math.cos(view.ownAngle * Math.PI / 180)
+                }
             }
         }
-        SequentialAnimation {
-            id: flashAnim
-            NumberAnimation { target: notch; property: "flash"; to: 1; duration: 80 * view.motionScale }
-            NumberAnimation { target: notch; property: "flash"; to: 0; duration: 200 * view.motionScale }
+        Shape {
+            id: notch
+            preferredRendererType: Shape.CurveRenderer
+            property real flash: 0
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: view.danger
+                strokeWidth: 3 + 4 * notch.flash
+                capStyle: ShapePath.RoundCap
+                PathAngleArc {
+                    readonly property real r: view.grab + view.notchAt
+                    radiusX: r; radiusY: r
+                    startAngle: view.ownFrom - 90
+                    sweepAngle: view.ownTo - view.ownFrom
+                }
+            }
+            SequentialAnimation {
+                id: flashAnim
+                NumberAnimation { target: notch; property: "flash"; to: 1; duration: 80 * view.motionScale }
+                NumberAnimation { target: notch; property: "flash"; to: 0; duration: 200 * view.motionScale }
+            }
         }
     }
 

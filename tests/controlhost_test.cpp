@@ -1178,6 +1178,20 @@ private Q_SLOTS:
         };
         QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
         QVERIFY(std::abs(std::remainder(view->property("angle").toDouble() - turnedTo, 360)) < 1e-6);
+        {
+            // The shapes are drawn unturned in a frame that turns with the
+            // pie (pull performance): a point along the pull's own direction
+            // lands where the turned drawing had it.
+            QQuickItem *frame = named(layer, QStringLiteral("pullHighlight"))->parentItem();
+            QVERIFY(frame);
+            QCOMPARE(frame->rotation(), view->property("turn").toDouble());
+            const double r = view->property("outer").toDouble();
+            const double own = view->property("ownAngle").toDouble() * M_PI / 180;
+            const double drawn = view->property("angle").toDouble() * M_PI / 180;
+            const QPointF there = frame->mapToItem(view, QPointF(r * std::sin(own), -r * std::cos(own)));
+            const QPointF expected(view->property("cx").toDouble() + r * std::sin(drawn), view->property("cy").toDouble() - r * std::cos(drawn));
+            QVERIFY2(QLineF(there, expected).length() < 0.01, qPrintable(QStringLiteral("(%1, %2) vs (%3, %4)").arg(there.x()).arg(there.y()).arg(expected.x()).arg(expected.y())));
+        }
         // A screen reader sees the pull as a progress bar named by its slice.
         QQuickItem *access = named(layer, QStringLiteral("pullAccess"));
         QVERIFY(access);

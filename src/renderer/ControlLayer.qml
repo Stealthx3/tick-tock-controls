@@ -343,12 +343,20 @@ Item {
                 required property var modelData
                 // The engine's PieController, untyped here: this module does not link the engine.
                 readonly property var pie: root.host.pie
-                readonly property var level: pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
+                // The last level and its index, from one read of the levels.
+                readonly property var top: {
+                    const levels = pie ? pie.levels : []
+                    return levels.length > 0 ? { level: levels[levels.length - 1], index: levels.length - 1 } : null
+                }
                 width: root.width
                 height: root.height
                 pull: modelData
                 // The pie's turn toward the pointer, easing back after (pie-engine#104).
-                turn: level?.rotation ?? 0
+                // An engine that turns the ring by a transform keeps the turn
+                // out of the levels, in ringTurn (ringTurnTransform, for the
+                // level ringTurnLevel); an older engine has neither property.
+                turn: (top?.level.rotation ?? 0)
+                      + (pie && pie.ringTurnTransform === true && top && pie.ringTurnLevel === top.index ? (pie.ringTurn ?? 0) : 0)
                 motionScale: root.motionScale
             }
         }
@@ -357,8 +365,11 @@ Item {
             antialiasing: true
             // The engine's PieController, untyped here: this module does not link the engine.
             readonly property var pie: root.host.pie
-            readonly property var lv: pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
-            visible: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null && lv !== null
+            // The levels are read only while an unknown control is up: they
+            // change on every move of a turning pie.
+            readonly property bool unknown: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null
+            readonly property var lv: unknown && pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
+            visible: unknown && lv !== null
             x: lv ? lv.x + root.host.origin.x - width / 2 : 0
             y: lv ? lv.y + root.host.origin.y - height / 2 : 0
             width: lv ? lv.radius * 2 : 0
