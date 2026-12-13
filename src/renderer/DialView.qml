@@ -26,6 +26,9 @@ Item {
     signal backRequested
     /// Where Back's orbit starts (a point), or null: the control's center.
     property var backOrigin: null
+    /// Back under the pointer, and held pressed on it (ControlHost).
+    property bool backAimed: false
+    property bool backPressed: false
     /// A screen reader pressed Mute.
     signal muteRequested
 
@@ -204,6 +207,8 @@ Item {
         to: view.dial.backCenter
         radiusOfButton: view.dial.backRadius
         motionScale: view.motionScale
+        aimed: view.backAimed
+        pressed: view.backPressed
         onActivated: view.backRequested()
     }
 }

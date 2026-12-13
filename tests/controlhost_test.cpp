@@ -764,6 +764,65 @@ private Q_SLOTS:
         }
     }
 
+    void backLightsUpOnEveryControl_data()
+    {
+        QTest::addColumn<int>("slice");
+        QTest::addColumn<QString>("controller");
+        QTest::newRow("dial") << 0 << QStringLiteral("dial");
+        QTest::newRow("color wheel") << 6 << QStringLiteral("colorWheel");
+        QTest::newRow("hub pad") << 7 << QStringLiteral("hubPad");
+    }
+    void backLightsUpOnEveryControl()
+    {
+        // The reel's orbits light up when aimed and pressed (2026-12-13);
+        // so does Back on the dial, the colour wheel and the hub pad.
+        QFETCH(int, slice);
+        QFETCH(QString, controller);
+        click(sliceCentre(pie, slice));
+        QObject *control = host->property(controller.toLatin1().constData()).value<QObject *>();
+        QVERIFY(control);
+        const QPointF back = control->property("backCenter").toPointF();
+        const QPointF centre = control->property("center").toPointF();
+        QVERIFY(!host->property("backAimed").toBool());
+        call("pointerMoved", back);
+        QVERIFY(host->property("backAimed").toBool());
+        QVERIFY(!host->property("backPressed").toBool());
+        // The view's Back follows.
+        const auto aimedBack = [&]() -> QQuickItem * {
+            auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+            const std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+                if (item->property("aimed").toBool() && item->property("radiusOfButton").isValid()) {
+                    return item;
+                }
+                for (QQuickItem *c : item->childItems()) {
+                    if (QQuickItem *found = find(c)) {
+                        return found;
+                    }
+                }
+                return nullptr;
+            };
+            return find(layer);
+        };
+        QTRY_VERIFY(aimedBack());
+        // Pressed while held on it; slid off, neither.
+        call("pointerPressed", back);
+        QVERIFY(host->property("backPressed").toBool());
+        QTRY_VERIFY(aimedBack() && aimedBack()->property("pressed").toBool());
+        call("pointerMoved", centre);
+        QVERIFY(!host->property("backAimed").toBool());
+        QVERIFY(!host->property("backPressed").toBool());
+        call("pointerReleased", centre);
+        QVERIFY(host->property("controlActive").toBool()); // let go off Back: still open
+        // Hovered again and clicked: Back goes back, and the highlight clears.
+        call("pointerMoved", back);
+        QVERIFY(host->property("backAimed").toBool());
+        call("pointerPressed", back);
+        call("pointerReleased", back);
+        QVERIFY(!host->property("controlActive").toBool());
+        QVERIFY(!host->property("backAimed").toBool());
+        QVERIFY(!host->property("backPressed").toBool());
+    }
+
     /// The reel's name Texts (list items) that show.
     QList<QQuickItem *> reelNames(QQuickItem *item)
     {

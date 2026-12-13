@@ -436,6 +436,11 @@ void ControlHost::moveTriggerPull(double amount)
 
 void ControlHost::clearControl(bool fold)
 {
+    m_pressedOnBack = false;
+    if (m_backAimed || m_backPressed) {
+        m_backAimed = m_backPressed = false;
+        Q_EMIT backHighlightChanged();
+    }
     QObject *open = m_dial ? static_cast<QObject *>(m_dial.data())
         : m_reel           ? static_cast<QObject *>(m_reel.data())
         : m_color          ? static_cast<QObject *>(m_color.data())
@@ -699,8 +704,39 @@ void ControlHost::activationHeld(bool held)
     }
 }
 
+void ControlHost::trackBack(qreal x, qreal y, bool press, bool release)
+{
+    std::optional<ticktock::controls::Point> at;
+    double radius = 0;
+    if (m_dial) {
+        at = m_dial->model().backCenter();
+        radius = m_dial->model().backRadius();
+    } else if (m_color) {
+        at = m_color->model().backCenter();
+        radius = m_color->model().backRadius();
+    } else if (m_pad) {
+        at = m_pad->model().backCenter();
+        radius = m_pad->model().backRadius();
+    }
+    const bool over = at && std::hypot(x - at->x, y - at->y) <= radius;
+    if (press) {
+        m_pressedOnBack = over;
+    }
+    const bool aimed = over && (!m_pointerDown || m_pressedOnBack || press);
+    const bool pressed = over && m_pressedOnBack && !release;
+    if (release || !at) {
+        m_pressedOnBack = false;
+    }
+    if (aimed != m_backAimed || pressed != m_backPressed) {
+        m_backAimed = aimed;
+        m_backPressed = pressed;
+        Q_EMIT backHighlightChanged();
+    }
+}
+
 void ControlHost::pointerMoved(qreal x, qreal y)
 {
+    trackBack(x, y, false, false);
     if (m_pad && m_pointerDown) {
         m_pad->model().move(pt(x, y));
     } else if (m_color && m_pointerDown) {
@@ -753,6 +789,7 @@ void ControlHost::pointerMoved(qreal x, qreal y)
 
 void ControlHost::pointerPressed(qreal x, qreal y)
 {
+    trackBack(x, y, true, false);
     if (m_pad) {
         m_pointerDown = true;
         m_pad->model().press(pt(x, y));
@@ -775,6 +812,7 @@ void ControlHost::pointerPressed(qreal x, qreal y)
 
 void ControlHost::pointerReleased(qreal x, qreal y)
 {
+    trackBack(x, y, false, true);
     if (m_pad) {
         const bool wasDown = m_pointerDown;
         m_pointerDown = false;
@@ -856,6 +894,7 @@ void ControlHost::pointerReleased(qreal x, qreal y)
 
 void ControlHost::pointerCancelled()
 {
+    trackBack(-1e9, -1e9, false, true);
     const bool wasDown = m_pointerDown;
     m_pointerDown = false;
     if (m_pad) {

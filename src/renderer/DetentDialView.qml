@@ -28,6 +28,9 @@ Item {
     signal backRequested
     /// Where Back's orbit starts (a point), or null: the control's center.
     property var backOrigin: null
+    /// Back under the pointer, and held pressed on it (ControlHost).
+    property bool backAimed: false
+    property bool backPressed: false
 
     readonly property real cx: dial.center.x
     readonly property real cy: dial.center.y
@@ -189,6 +192,8 @@ Item {
         to: view.dial.backCenter
         radiusOfButton: view.dial.backRadius
         motionScale: view.motionScale
+        aimed: view.backAimed
+        pressed: view.backPressed
         onActivated: view.backRequested()
     }
 }
