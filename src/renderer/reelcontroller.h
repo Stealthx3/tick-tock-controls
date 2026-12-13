@@ -61,6 +61,9 @@ class ReelController : public QObject
     Q_PROPERTY(double degreesPerItem READ degreesPerItem CONSTANT)
     /// The inner ring: letter, present, x, y.
     Q_PROPERTY(QVariantList letters READ letters NOTIFY changed)
+    /// The same letters' letter, present and angle, which never change while
+    /// the reel is up: a view reads them once, not on every spin or zoom.
+    Q_PROPERTY(QVariantList letterFaces READ letterFaces CONSTANT)
     /// How many letters the band has (# and A to Z): a model that never
     /// rebuilds its delegates, which read `letters` by index.
     Q_PROPERTY(int letterCount READ letterCount CONSTANT)
@@ -75,6 +78,13 @@ class ReelController : public QObject
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY changed)
     Q_PROPERTY(QPointF moreCenter READ moreCenter NOTIFY changed)
     Q_PROPERTY(double moreRadius READ moreRadius NOTIFY changed)
+    /// The pie's zoom: the view draws at zoom 1 and scales by it.
+    Q_PROPERTY(double zoom READ zoom NOTIFY changed)
+    /// The orbits' highlight: aimed (hovered, or held pressed on it), pressed.
+    Q_PROPERTY(bool backAimed READ backAimed NOTIFY changed)
+    Q_PROPERTY(bool backPressed READ backPressed NOTIFY changed)
+    Q_PROPERTY(bool moreAimed READ moreAimed NOTIFY changed)
+    Q_PROPERTY(bool morePressed READ morePressed NOTIFY changed)
     // The letters' band (maintainer, 2026-12-10, the approved mock-up).
     /// The aimed letter's index in `letters` (hovered, pressed or scrubbed), or -1.
     Q_PROPERTY(int aimedLetter READ aimedLetter NOTIFY changed)
@@ -165,6 +175,10 @@ public:
     {
         return m_model->letterBandOuter();
     }
+    QVariantList letterFaces() const
+    {
+        return m_letterFaces;
+    }
     QPointF backCenter() const;
     double backRadius() const;
     bool hasMore() const
@@ -177,6 +191,32 @@ public:
     }
     QPointF moreCenter() const;
     double moreRadius() const;
+    double zoom() const
+    {
+        return m_model->zoom();
+    }
+    bool backAimed() const
+    {
+        return m_model->aimedOrbit() == ticktock::controls::ReelModel::Orbit::Back;
+    }
+    bool backPressed() const
+    {
+        return m_model->pressedOrbit() == ticktock::controls::ReelModel::Orbit::Back;
+    }
+    bool moreAimed() const
+    {
+        return m_model->aimedOrbit() == ticktock::controls::ReelModel::Orbit::More;
+    }
+    bool morePressed() const
+    {
+        return m_model->pressedOrbit() == ticktock::controls::ReelModel::Orbit::More;
+    }
+    /// The theme's tick ring reach from the centre (controlRingOuter), or a
+    /// negative value: the orbits sit a gap outside it (ReelMetrics::orbitGap).
+    Q_INVOKABLE void setRingOuter(double ringOuter)
+    {
+        m_model->setRingOuter(ringOuter);
+    }
 
 Q_SIGNALS:
     /// The reel landed on a letter: tapped (pulse and sweep), or let go
@@ -211,4 +251,5 @@ private:
             Q_EMIT hubLitChanged();
         }
     }
+    QVariantList m_letterFaces;
 };

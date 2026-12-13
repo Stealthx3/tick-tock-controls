@@ -665,6 +665,105 @@ private Q_SLOTS:
         host->setProperty("moreEnabled", false);
     }
 
+    /// A named item in the control layer's visual tree.
+    QQuickItem *inLayer(const QString &name)
+    {
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        const std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == name) {
+                return item;
+            }
+            for (QQuickItem *c : item->childItems()) {
+                if (QQuickItem *found = find(c)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        return layer ? find(layer) : nullptr;
+    }
+
+    void aReelZoomsByOneTransform()
+    {
+        // "zoom is incredibly laggy" (maintainer, 2026-12-13): the reel is
+        // drawn at zoom 1 and a zoom only scales it, so nothing inside is laid
+        // out again: the letters' band and the hub keep their size and the
+        // names their font, while what shows grows with the pie.
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        QQuickItem *zoomed = inLayer(QStringLiteral("reelZoomed"));
+        QVERIFY(zoomed);
+        QQuickItem *band = inLayer(QStringLiteral("reelLetterBand"));
+        QQuickItem *hubItem = inLayer(QStringLiteral("reelHub"));
+        QVERIFY(band && hubItem);
+        const double zoomBefore = reel()->property("zoom").toDouble();
+        const double radiusBefore = reel()->property("radius").toDouble();
+        const double bandWidth = band->width();
+        const double hubWidth = hubItem->width();
+        const QRectF shownBefore = band->mapRectToScene(QRectF(0, 0, band->width(), band->height()));
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 2));
+        QTRY_VERIFY(reel()->property("zoom").toDouble() > zoomBefore * 1.05);
+        const double zoom = reel()->property("zoom").toDouble();
+        QTRY_VERIFY(std::abs(reel()->property("radius").toDouble() - radiusBefore * zoom / zoomBefore) < 0.5);
+        QCOMPARE(band->width(), bandWidth);
+        QCOMPARE(hubItem->width(), hubWidth);
+        const QRectF shown = band->mapRectToScene(QRectF(0, 0, band->width(), band->height()));
+        QVERIFY2(std::abs(shown.width() / shownBefore.width() - zoom / zoomBefore) < 0.01,
+                 qPrintable(QStringLiteral("%1 vs %2").arg(shown.width() / shownBefore.width()).arg(zoom / zoomBefore)));
+        // The orbits are where the model hit-tests them.
+        QQuickItem *back = inLayer(QStringLiteral("reelBack"));
+        QVERIFY(back);
+        const QPointF backShown = back->mapToScene(QPointF(back->width() / 2, back->height() / 2));
+        const QPointF backAt = reel()->property("backCenter").toPointF();
+        // The model works in the intents' coordinates; the layer draws them
+        // shifted by the pie's origin.
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        const QPointF origin = host->property("origin").toPointF();
+        const QPointF backExpected = layer->mapToScene(backAt - origin);
+        QVERIFY2(QLineF(backExpected, backShown).length() < 1,
+                 qPrintable(QStringLiteral("%1,%2 vs %3,%4").arg(backShown.x()).arg(backShown.y()).arg(backExpected.x()).arg(backExpected.y())));
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, -2));
+    }
+
+    void reelOrbitsHighlightAndClearTheRing()
+    {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        QQuickItem *back = inLayer(QStringLiteral("reelBack"));
+        QVERIFY(back);
+        const QPointF at = reel()->property("backCenter").toPointF();
+        QCOMPARE(back->property("aimed").toBool(), false);
+        // Hovered: aimed, its edge thicker (motion off in these tests).
+        call("pointerMoved", at);
+        QVERIFY(reel()->property("backAimed").toBool());
+        QTRY_COMPARE(back->property("aimed").toBool(), true);
+        QTRY_COMPARE(back->property("border").value<QObject *>()->property("width").toDouble(), 2.0);
+        // Pressed while held on it; slid off and let go, nothing happens.
+        call("pointerPressed", at);
+        QVERIFY(reel()->property("backPressed").toBool());
+        QTRY_COMPARE(back->property("pressed").toBool(), true);
+        call("pointerMoved", reel()->property("center").toPointF());
+        QVERIFY(!reel()->property("backPressed").toBool());
+        call("pointerReleased", reel()->property("center").toPointF());
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("reel"));
+        // Clear of the theme's ring, when the theme says where it ends.
+        QObject *theme = nullptr;
+        if (QObject *active = engine.singletonInstance<QObject *>("org.ticktock.themes", "ActiveTheme")) {
+            theme = active->property("theme").value<QObject *>();
+        }
+        if (theme && theme->metaObject()->indexOfMethod("controlRingOuter(double,double)") >= 0) {
+            double ring = 0;
+            QMetaObject::invokeMethod(theme, "controlRingOuter", Q_RETURN_ARG(qreal, ring), Q_ARG(qreal, reel()->property("radius").toDouble()), Q_ARG(qreal, reel()->property("zoom").toDouble()));
+            // Handed to the reel after the binding settles.
+            QTRY_VERIFY(QLineF(reel()->property("center").toPointF(), reel()->property("backCenter").toPointF()).length() - reel()->property("backRadius").toDouble() > ring + 1);
+            const double edge = QLineF(reel()->property("center").toPointF(), reel()->property("backCenter").toPointF()).length() - reel()->property("backRadius").toDouble();
+            QVERIFY2(edge > ring + 1, qPrintable(QStringLiteral("%1 %2").arg(edge).arg(ring)));
+        } else {
+            qInfo("The theme module has no controlRingOuter yet: the orbits keep their old place");
+        }
+    }
+
     /// The reel's name Texts (list items) that show.
     QList<QQuickItem *> reelNames(QQuickItem *item)
     {

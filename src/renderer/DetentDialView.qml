@@ -189,6 +189,6 @@ Item {
         to: view.dial.backCenter
         radiusOfButton: view.dial.backRadius
         motionScale: view.motionScale
-        onPressed: view.backRequested()
+        onActivated: view.backRequested()
     }
 }
