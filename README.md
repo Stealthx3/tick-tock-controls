@@ -2,6 +2,21 @@
 
 Controls inside the pie for Tick-Tock, the pie-driven shell for KDE Plasma. Release 1, component 4.
 
+Part of the Tick-Tock release 1 candidate: install the [.deb from tick-tock-shell](https://github.com/Stealthx3/tick-tock-shell/releases/tag/v0.1.0-rc.20261212).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/readme/shot-dial.png" alt="The dial open in the pie's place, bound to output volume: 56% on Speakers in the hub, with a mute button at the bottom and a back button outside the rim."></td>
+<td width="50%"><img src="docs/readme/shot-reel.png" alt="The A to Z reel open for a long Apps menu: the letters round the hub, Ark at the marker, and the names after it along the rim."></td>
+</tr>
+<tr>
+<td><sub><b>The dial,</b> turning output volume with a wheel, keys, a finger on the rim or a two-finger twist.</sub></td>
+<td><sub><b>The reel,</b> which replaces the list for long menus: letters round the hub, names along the rim.</sub></td>
+</tr>
+</table>
+
+<sub>Screenshots of the controls demo built from main, in a headless nested KWin with the Ember theme (1280 × 800, cropped).</sub>
+
 The seven control types (dial, detent dial, flip slices, color wheel, pull past the rim, reel, hub pad), the binding model, and the built-in bindings for output volume, screen brightness, the accent color and night light. Media bindings follow the video and music pies after release 1; the app-facing API is a later cycle.
 
 | | |
@@ -29,6 +44,21 @@ PieView { controller: pie }
 ControlLayer { host: controls }
 PieInputArea { controller: controls }
 ```
+
+## Roadmap
+
+Tick-Tock grows one form factor at a time, on the same pie engine. Every release keeps the earlier ones working.
+
+| Release | What it adds | First hardware |
+|---|---|---|
+| **Release 1** (release candidate now) | The desktop and laptop shell on KDE Plasma 6 (Wayland): the home pie and search, controls inside the pie, context pies, the Timepiece, notifications, the window overview, the Table and widgets, and themes. Mouse, touchpad, keyboard, pen and touch screen. Shipped as a `.deb` for Ubuntu 26.04. | A Linux desktop and a 2016 laptop as the low-end floor |
+| **Release 1.5** | Gestures and game controllers on the desktop: shared hold timings, a gesture vocabulary in the input layer, and SDL3 controllers working alongside KWin. | The same machines, plus a desktop controller |
+| **Release 2** | PC handhelds: a 10-foot-friendly layout driven by the controls and the touch screen. | Steam Deck |
+| **Release 3** | The living room: TV and remote, with a game mode. | A home theater PC |
+| **Release 4** | Tablets. | A Linux tablet |
+| **Later** | Phones, watches and XR, on thin hosts around the same portable core. | |
+
+Alongside the releases, **Tick-Tock OS** is planned: an Ubuntu 26.04 LTS based distribution with Tick-Tock as its default session, starting after the first package release.
 
 License: GPL-2.0-or-later.
 
