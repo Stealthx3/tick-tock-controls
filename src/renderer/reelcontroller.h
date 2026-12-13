@@ -61,6 +61,9 @@ class ReelController : public QObject
     Q_PROPERTY(double degreesPerItem READ degreesPerItem CONSTANT)
     /// The inner ring: letter, present, x, y.
     Q_PROPERTY(QVariantList letters READ letters NOTIFY changed)
+    /// The same letters' letter, present and angle, which never change while
+    /// the reel is up: a view reads them once, not on every spin or zoom.
+    Q_PROPERTY(QVariantList letterFaces READ letterFaces CONSTANT)
     /// How many letters the band has (# and A to Z): a model that never
     /// rebuilds its delegates, which read `letters` by index.
     Q_PROPERTY(int letterCount READ letterCount CONSTANT)
@@ -172,6 +175,10 @@ public:
     {
         return m_model->letterBandOuter();
     }
+    QVariantList letterFaces() const
+    {
+        return m_letterFaces;
+    }
     QPointF backCenter() const;
     double backRadius() const;
     bool hasMore() const
@@ -244,4 +251,5 @@ private:
             Q_EMIT hubLitChanged();
         }
     }
+    QVariantList m_letterFaces;
 };

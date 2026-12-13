@@ -35,6 +35,11 @@ ReelController::ReelController(const QList<Entry> &entries, const QString &title
         m_sortedLabels << QString::fromStdString(m_model->item(i).label);
         m_sortedEnabled << m_model->item(i).enabled;
     }
+    for (const ReelLetter &l : m_model->letters()) {
+        m_letterFaces << QVariantMap{{QStringLiteral("letter"), QString::fromStdString(l.letter)},
+                                     {QStringLiteral("present"), l.present},
+                                     {QStringLiteral("angle"), l.angle}};
+    }
     m_model->changed = [this] {
         Q_EMIT changed();
     };

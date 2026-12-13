@@ -65,6 +65,19 @@ Item {
     readonly property real bandInner: (view.reel?.letterBandInner ?? 0) / zf
     readonly property real bandOuter: (view.reel?.letterBandOuter ?? 0) / zf
     readonly property real nameRadius: (bandOuter + rr) / 2
+    readonly property var letterFaces: view.reel?.letterFaces ?? []
+    function slotItem(slot) {
+        const r = view.reel
+        if (!r || r.count === 0)
+            return -1
+        const n = r.nameSlots
+        const half = r.namesSpan / 2 / r.degreesPerItem
+        const first = Math.max(0, Math.ceil(r.position - half))
+        const last = Math.min(r.count - 1, Math.floor(r.position + half))
+        const i = first + (((slot - first) % n) + n) % n
+        return i <= last ? i : -1
+    }
+
     /// A point on the screen, in the zoomed item's terms.
     function local(p) {
         return Qt.point(c.x + (p.x - c.x) / zf, c.y + (p.y - c.y) / zf)
@@ -245,17 +258,6 @@ Item {
         // count, so a name keeps its Text while it is in view and only the
         // angles move as the reel spins (audit CT-07: a list model of the names
         // rebuilt every delegate every frame).
-        function slotItem(slot) {
-            const r = view.reel
-            if (!r || r.count === 0)
-                return -1
-            const n = r.nameSlots
-            const half = r.namesSpan / 2 / r.degreesPerItem
-            const first = Math.max(0, Math.ceil(r.position - half))
-            const last = Math.min(r.count - 1, Math.floor(r.position + half))
-            const i = first + (((slot - first) % n) + n) % n
-            return i <= last ? i : -1
-        }
         // The delegates below may outlive the control by a moment as it closes,
         // so they read it null-safe.
         Repeater {
@@ -316,10 +318,13 @@ Item {
             delegate: Item {
                 id: letterItem
                 required property int index
-                readonly property var info: view.reel?.letters[index] ?? ({})
+                // The faces are constant for the reel's life: read once, not
+                // on every spin or zoom (each read converted the whole list).
+                readonly property var info: view.letterFaces[index] ?? ({})
                 readonly property bool current: info.letter === view.letterOf(view.reel?.markerLabel ?? "")
                 readonly property bool aimed: index === (view.reel?.aimedLetter ?? -1)
-                readonly property point at: view.local(Qt.point(info.x ?? 0, info.y ?? 0))
+                readonly property real mid: (view.bandInner + view.bandOuter) / 2
+                readonly property point at: Qt.point(view.c.x + mid * Math.cos(view.rad(info.angle ?? 0)), view.c.y + mid * Math.sin(view.rad(info.angle ?? 0)))
                 x: at.x
                 y: at.y
                 property real grow: aimed ? view.aimScale : 1
@@ -413,7 +418,7 @@ Item {
                     if (!tapped || view.motionScale <= 0) {
                         return
                     }
-                    const a = view.reel.letters[letter]?.angle ?? 0
+                    const a = view.letterFaces[letter]?.angle ?? 0
                     sweep.from = a
                     sweep.span = ((view.reel.markerAngle - a) % 360 + 360) % 360
                     sweepAnim.restart()
