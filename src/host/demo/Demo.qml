@@ -24,9 +24,10 @@ Window {
 
     required property string menu
     /// TICKTOCK_PULL_LOG=1: every frame of a held pull is logged as "TT
-    /// pullframe <ms> <stretch> <drawn> <notch> <snapped> <shake> <shown>"
-    /// (shown: the stretch the view draws), what the end-to-end test of the
-    /// pull's feel reads (test-pull-feel.sh).
+    /// pullframe <ms> <stretch> <drawn> <notch> <snapped> <shake> <shown>
+    /// <peak>" (shown: the stretch the view draws; peak: the last pulse's
+    /// offset as set), what the end-to-end test of the pull's feel reads
+    /// (test-pull-feel.sh).
     property bool pullLog: false
     function summon(x, y, mode, held) {
         if (!pie.summonJson(menu, x, y, mode, false, held)) {
@@ -171,7 +172,8 @@ Window {
             const shift = h && h.transform.length > 0 ? h.transform[0] : null
             const view = h && h.parent ? h.parent.parent : null // PullView
             console.log("TT pullframe", Date.now(), p.stretch.toFixed(2), p.drawn.toFixed(2), p.notch.toFixed(2), p.locked ? 1 : 0,
-                        shift ? Math.hypot(shift.x, shift.y).toFixed(2) : "0", view ? view.shown.toFixed(2) : "-1")
+                        shift ? Math.hypot(shift.x, shift.y).toFixed(2) : "0", view ? view.shown.toFixed(2) : "-1",
+                        view ? view.shakePeak.toFixed(2) : "0")
         }
     }
 }

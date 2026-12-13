@@ -88,6 +88,9 @@ Item {
     property real shake: 0
     property real glow: 0
     property int lastShakeSign: -1
+    /// The last pulse's offset as set, before it settles (px): what a test
+    /// reads when its frames miss the peak (a slow software renderer).
+    property real shakePeak: 0
     /// PLACEHOLDER (motion studies): the shake at the notch, px, and how long
     /// each pulse's offset takes to settle. Haptic-like: not scaled by the
     /// animation speed.
@@ -269,6 +272,7 @@ Item {
                 // Each pulse the other way, harder toward the notch: at once,
                 // then settling back.
                 view.shake = (view.lastShakeSign > 0 ? -1 : 1) * view.shakeMax * strength
+                view.shakePeak = Math.abs(view.shake)
                 view.lastShakeSign = view.shake >= 0 ? 1 : -1
                 shakeSettleAnim.restart()
             } else {

@@ -85,15 +85,19 @@ echo "--- result"; cat "$home/result" 2>/dev/null
 awk '/TT pullframe/ { sub(/^.*TT pullframe /, ""); print } /TT activated|TT pull off/ { exit }' "$home/app.log" >"$home/frames"
 awk '
     # d: the stretch the view draws (its `shown`).
-    { t = $1; s = $2; n = $4; k = $5; o = $6; d = $7 }
+    # p: the offset the last pulse set (its peak), which a frame may miss.
+    { t = $1; s = $2; n = $4; k = $5; o = $6; d = $7; p = $8 }
     NR == 1 { n0 = n }
     # Before the first snap: the resistance and the shake.
     !snapped && k == 0 && s >= 0.5 * n && s < n { lagged += (d < 0.75 * s); half++ }
-    # Near the notch and far from it: the largest offset shown, and the mean
-    # (a slow software-rendered session shows a pulse in one or two frames,
-    # so not every peak is on screen; at 120 Hz each shows for about seven).
-    !snapped && k == 0 && s >= 0.6 * n && s < n { nearN++; nearSum += o; if (o > nearMax) nearMax = o }
-    !snapped && k == 0 && s > 0 && s < 0.3 * n { farN++; farSum += o; if (o > farMax) farMax = o }
+    # Near the notch and far from it: the peak each pulse set (at least
+    # 4 px x 0.6 near the notch), the largest offset shown and the mean. A
+    # slow software-rendered session draws a pulse in one or two frames and
+    # often misses its peak (CI showed 2.00 px); at 120 Hz each shows for
+    # about seven frames. The shown offsets must still shake clearly harder
+    # near the notch than far from it.
+    !snapped && k == 0 && s >= 0.6 * n && s < n { nearN++; nearSum += o; if (o > nearMax) nearMax = o; if (p > nearPeak) nearPeak = p }
+    !snapped && k == 0 && s > 0 && s < 0.3 * n { farN++; farSum += o; if (o > farMax) farMax = o; if (p > farPeak) farPeak = p }
     k == 1 && !snapped { snapped = 1; snapAt = t }
     # Snapped: no shake (once the last pulse has settled), and past the
     # notch it follows the pointer (once the 280 ms snap has played).
@@ -104,10 +108,10 @@ awk '
         printf "notch=%s frames=%d\n", n0, NR
         printf "lagged=%d/%d\n", lagged, half
         nearMean = nearN ? nearSum / nearN : 0; farMean = farN ? farSum / farN : 0
-        printf "shake: near max=%.2f mean=%.2f (%d frames), far max=%.2f mean=%.2f (%d frames)\n", nearMax, nearMean, nearN, farMax, farMean, farN
+        printf "shake: near max=%.2f mean=%.2f peak=%.2f (%d frames), far max=%.2f mean=%.2f peak=%.2f (%d frames)\n", nearMax, nearMean, nearPeak, nearN, farMax, farMean, farPeak, farN
         printf "snapped frames=%d still=%d; past the notch=%d following=%d\n", held, still, past, follows
         printf "unsnapped frames=%d lagging again=%d\n", after, lagAgain
-        ok = half > 5 && lagged == half && nearMax > 2.0 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && follows == past && after > 3 && lagAgain > 3
+        ok = half > 5 && lagged == half && nearPeak >= 2.2 && nearPeak > farPeak && nearMax > 0.5 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && follows == past && after > 3 && lagAgain > 3
         print (ok ? "feel=ok" : "feel=bad")
     }' "$home/frames" | tee "$home/feel"
 
