@@ -59,9 +59,16 @@ Window {
         function onClosed(reason) { console.log("TT closed", reason) }
         function onToggled(path, checked, binding) { console.log("TT flip", path.join("/"), checked) }
     }
+    property bool lastPull: false
     Connections {
         target: controls
         function onChanged() {
+            // A slice pulled past the rim, for profiling (TICKTOCK_FRAME_LOG).
+            const pulling = controls.pullSlice !== null && controls.pullSlice.held
+            if (pulling !== window.lastPull) {
+                window.lastPull = pulling
+                console.log("TT pull", pulling ? "on" : "off")
+            }
             const type = controls.activeType
             if (type !== window.lastType) {
                 window.lastType = type
@@ -120,7 +127,8 @@ Window {
             }
             running = false
             window.summon(window.width / 2, window.height / 2, PieController.NodeChain, false)
-            console.log("TT ready", window.width, window.height, pie.levels.length > 0 ? pie.levels[0].x + "," + pie.levels[0].y : "")
+            console.log("TT ready", window.width, window.height, pie.levels.length > 0 ? pie.levels[0].x + "," + pie.levels[0].y : "",
+                        pie.levels.length > 0 ? pie.levels[0].radius : "")
         }
     }
 }
