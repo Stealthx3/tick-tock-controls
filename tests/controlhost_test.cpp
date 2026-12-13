@@ -654,7 +654,9 @@ private Q_SLOTS:
         face->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
         QCOMPARE(more.size(), 2);
         QCOMPARE(more.last().at(0).toInt(), bea);
-        // Back still goes back.
+        // Back still goes back, and the orbits let go of the reel quietly
+        // as it is torn down (home-search saw "of null" warnings).
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("of null")));
         call("pointerPressed", backAt);
         call("pointerReleased", backAt);
         QVERIFY(host->property("activeType").toString() != QStringLiteral("reel"));
