@@ -104,6 +104,12 @@ public:
     }
 
     void setGeometry(Point center, double hubRadius, double radius, double zoom);
+    /// The input dragging it: a mouse or touchpad needs a faster release to
+    /// fling than a finger or pen (Momentum::setPointer).
+    void setPointerInput(bool pointer)
+    {
+        m_momentum.setPointer(pointer);
+    }
     Point center() const
     {
         return m_center;

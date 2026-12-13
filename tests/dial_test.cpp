@@ -384,6 +384,9 @@ private Q_SLOTS:
         QCOMPARE(dial.timeConstant, reel.timeConstant);
         QCOMPARE(dial.minFling, reel.minFling);
         QCOMPARE(dial.window, reel.window);
+        QCOMPARE(dial.minFlingPointer, reel.minFlingPointer);
+        QCOMPARE(dial.pause, reel.pause);
+        QCOMPARE(dial.still, reel.still);
     }
 
     void detentDialFlingRestsOnAStop()

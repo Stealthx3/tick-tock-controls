@@ -228,6 +228,9 @@ private Q_SLOTS:
 private:
     bool overReelHub(qreal x, qreal y) const;
     void forwardInput();
+    /// Tells the open reel or dial whether a pointer (mouse, touchpad) or a
+    /// finger or pen drags it: their fling thresholds differ.
+    void applyFlingInput();
 
     ObjectBinding *find(const QString &id) const;
     ObjectBinding *toggleBinding(const QString &id, bool *viaToggle) const;
