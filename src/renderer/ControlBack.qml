@@ -3,7 +3,7 @@
 //
 // Back, orbiting just outside a control's rim (rules 2.7 and 2.15), with the
 // artbook's return arrow (themes' glyph "tt-ret"; "‹" where it is missing).
-// The reel's More orbit is the same button with the "tt-context" glyph.
+// The reel's More orbit is the same button with the "tt-more" glyph.
 // It orbits out from the chosen slice (the control's place without one) in 440 ms (220 ms authored, path a
 // guess). PLACEHOLDER colors; tick-tock-themes owns the look.
 

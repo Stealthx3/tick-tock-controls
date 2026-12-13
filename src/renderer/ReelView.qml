@@ -599,7 +599,9 @@ Item {
             to: view.reel.moreCenter
             radiusOfButton: view.reel.moreRadius
             motionScale: view.motionScale
-            glyph: "tt-context"
+            // PLACEHOLDER: Ember has no "more" glyph yet (tt-context is the
+            // context pie's mark); the "⋯" shows until tick-tock-themes adds tt-more.
+            glyph: "tt-more"
             fallback: "⋯"
             label: qsTr("More")
             onPressed: view.moreRequested()
