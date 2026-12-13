@@ -110,7 +110,21 @@ void ControlHost::setInput(const QString &input)
     }
     m_input = input;
     forwardInput();
+    applyFlingInput();
     Q_EMIT inputChanged();
+}
+
+void ControlHost::applyFlingInput()
+{
+    // A finger or pen flings at a lower speed than a mouse or touchpad drag;
+    // an unknown input counts as a pointer (the higher bar).
+    const bool pointer = m_input != QLatin1String("touch") && m_input != QLatin1String("pen");
+    if (m_reel) {
+        m_reel->model().setPointerInput(pointer);
+    }
+    if (m_dial) {
+        m_dial->model().setPointerInput(pointer);
+    }
 }
 
 void ControlHost::forwardInput()
@@ -544,6 +558,7 @@ void ControlHost::syncFromPie()
                                                      s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt()};
                 }
                 m_reel = new ReelController(entries, m_title, this);
+                applyFlingInput();
                 m_reel->setHasMore(m_moreEnabled);
                 connect(m_reel, &ReelController::ticked, this, [this](int d) {
                     ++m_ticks;
@@ -563,6 +578,7 @@ void ControlHost::syncFromPie()
                     const QString id = control.value(QStringLiteral("binding")).toString();
                     const QString type = m_type;
                     m_dial = new DialController(find(id), id, m_title, m_type == QLatin1String("detent-dial"), this);
+                    applyFlingInput();
                     connect(m_dial, &DialController::ticked, this, [this, type](int d) {
                         ++m_ticks;
                         Q_EMIT ticked(type, d);

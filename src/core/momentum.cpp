@@ -23,24 +23,54 @@ void Momentum::press(double time, double position)
 void Momentum::move(double time, double position)
 {
     m_samples.push_back({time, position});
-    while (m_samples.size() > 2 && time - m_samples.front().time > m_metrics.window) {
+    // Keep what the pause and the window look at, and one sample before them.
+    const double keep = std::max(m_metrics.window, m_metrics.pause);
+    while (m_samples.size() > 2 && m_samples[1].time <= time - keep) {
         m_samples.erase(m_samples.begin());
     }
 }
 
 double Momentum::velocity() const
 {
-    if (m_samples.size() < 2 || m_samples.back().time <= m_samples.front().time) {
+    if (m_samples.size() < 2) {
         return 0;
     }
-    return (m_samples.back().position - m_samples.front().position) / (m_samples.back().time - m_samples.front().time);
+    const Sample &end = m_samples.back();
+    // Held still before the release (a jitter within `still` counts as still):
+    // no speed, however fast the drag was before.
+    double lastMoved = -std::numeric_limits<double>::infinity();
+    for (auto it = m_samples.rbegin(); it != m_samples.rend(); ++it) {
+        if (std::abs(it->position - end.position) > m_metrics.still) {
+            lastMoved = it->time;
+            break;
+        }
+    }
+    if (end.time - lastMoved >= m_metrics.pause) {
+        return 0;
+    }
+    // The speed over the window up to the release, the position at its start
+    // interpolated between samples: the same for any event rate.
+    double from = std::max(end.time - m_metrics.window, m_samples.front().time);
+    double at = m_samples.front().position;
+    for (std::size_t i = 1; i < m_samples.size(); ++i) {
+        const Sample &a = m_samples[i - 1];
+        const Sample &b = m_samples[i];
+        if (b.time >= from) {
+            at = b.time > a.time ? a.position + (b.position - a.position) * (from - a.time) / (b.time - a.time) : b.position;
+            break;
+        }
+    }
+    if (end.time <= from) {
+        return 0;
+    }
+    return (end.position - at) / (end.time - from);
 }
 
 bool Momentum::release(double position, double lo, double hi)
 {
     const double v = velocity();
     m_samples.clear();
-    if (!(std::abs(v) * 1000 >= m_metrics.minFling) || !std::isfinite(v)) {
+    if (!(std::abs(v) * 1000 >= flingThreshold()) || !std::isfinite(v)) {
         m_active = false;
         return false;
     }

@@ -192,6 +192,94 @@ private Q_SLOTS:
         QCOMPARE(r.model.pick(), std::nullopt);
     }
 
+    // The speed deadzone (maintainer, 2026-12-13). A drag along the rim at
+    // `itemsPerSecond`, sampled every `stepMs` for `ms`, then `stillMs` held
+    // where it is, then released with `jitterItems` of last-moment wobble.
+    // Returns whether the release flung.
+    static bool drag(bool pointer, double itemsPerSecond, double ms, double stepMs, double stillMs = 0, double jitterItems = 0)
+    {
+        Reel r;
+        r.model.setPointerInput(pointer);
+        const double degreesPerMs = itemsPerSecond * r.model.metrics().degreesPerItem / 1000;
+        double t = 0, a = 100;
+        r.model.press(pointAt(r.centre, a, 140), t);
+        while (t < ms) {
+            t += stepMs;
+            a -= degreesPerMs * stepMs; // counterclockwise: toward Z
+            r.model.move(pointAt(r.centre, a, 140), t);
+        }
+        for (double s = 0; s < stillMs; s += stepMs) {
+            t += stepMs;
+            r.model.move(pointAt(r.centre, a, 140), t);
+        }
+        if (jitterItems != 0) {
+            t += 4;
+            r.model.move(pointAt(r.centre, a - jitterItems * r.model.metrics().degreesPerItem, 140), t);
+        }
+        r.model.release(pointAt(r.centre, a - jitterItems * r.model.metrics().degreesPerItem, 140), t + 2);
+        const double atRelease = r.model.position();
+        r.settle();
+        // A release that does not fling settles on the nearest name; a fling
+        // carries on (at 8 items a second or more, over 6 names).
+        return std::abs(r.model.position() - std::round(atRelease)) >= 1;
+    }
+
+    void aSlowDragDoesNotFling()
+    {
+        // 5 items a second (90°/s) for 600 ms, let go while still moving.
+        QVERIFY(!drag(true, 5, 600, 8));
+        QVERIFY(!drag(false, 5, 600, 8));
+    }
+
+    void aPauseBeforeTheReleaseDoesNotFling()
+    {
+        // A fast drag, held still 70 ms, let go: no speed left.
+        QVERIFY(drag(true, 30, 200, 8)); // the same drag let go at once flings
+        QVERIFY(!drag(true, 30, 200, 8, 70));
+        QVERIFY(!drag(false, 30, 200, 8, 70));
+    }
+
+    void aFastFlickFlings()
+    {
+        QVERIFY(drag(true, 30, 120, 8));
+        QVERIFY(drag(false, 30, 120, 8));
+    }
+
+    void aJitterAtTheReleaseDoesNotFling()
+    {
+        // A short slow drag (past a tap's slack), held still, then a 0.04-item
+        // wobble in the last 4 ms: 10 items a second on that event alone.
+        QVERIFY(!drag(true, 5, 100, 8, 200, 0.04));
+        QVERIFY(!drag(false, 5, 100, 8, 200, 0.04));
+        // After a fast drag and a pause, too.
+        QVERIFY(!drag(false, 30, 200, 8, 100, 0.04));
+    }
+
+    void aMouseNeedsAFasterFlingThanAFinger()
+    {
+        // 11 items a second: over a finger's bar, under a mouse's.
+        const MomentumMetrics m = ReelMetrics{}.momentum;
+        QVERIFY(m.minFling < 11 && 11 < m.minFlingPointer);
+        QVERIFY(drag(false, 11, 300, 8));
+        QVERIFY(!drag(true, 11, 300, 8));
+    }
+
+    void theSpeedIsTheSameAtAnyEventRate()
+    {
+        // The same drag sampled at 1000, 120 and 60 events a second measures
+        // the same speed, in items a second (no frames, no pixels).
+        for (const double step : {1.0, 1000.0 / 120, 1000.0 / 60}) {
+            Momentum m;
+            m.press(0, 0);
+            double t = 0;
+            while (t + step <= 300) {
+                t += step;
+                m.move(t, t * 12 / 1000.0); // 12 items a second
+            }
+            QVERIFY2(std::abs(m.velocity() * 1000 - 12) < 0.01, qPrintable(QString::number(m.velocity() * 1000)));
+        }
+    }
+
     void flickSpinsAndSettlesOnAName()
     {
         Reel r;
