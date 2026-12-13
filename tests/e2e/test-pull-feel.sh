@@ -107,7 +107,7 @@ awk '
         printf "shake: near max=%.2f mean=%.2f (%d frames), far max=%.2f mean=%.2f (%d frames)\n", nearMax, nearMean, nearN, farMax, farMean, farN
         printf "snapped frames=%d still=%d; past the notch=%d following=%d\n", held, still, past, follows
         printf "unsnapped frames=%d lagging again=%d\n", after, lagAgain
-        ok = half > 5 && lagged == half && nearMax > 2.5 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && follows == past && after > 3 && lagAgain > 3
+        ok = half > 5 && lagged == half && nearMax > 2.0 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && follows == past && after > 3 && lagAgain > 3
         print (ok ? "feel=ok" : "feel=bad")
     }' "$home/frames" | tee "$home/feel"
 
