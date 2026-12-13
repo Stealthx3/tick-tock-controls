@@ -31,6 +31,8 @@ wireplumber >"$home/wireplumber.log" 2>&1 &
 pids="$pids $!"
 sleep 1
 pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=tt-test-sink node.description="Test speakers" media.class=Audio/Sink audio.position=[ FL FR ] object.linger=true monitor.channel-volumes=true }' >"$home/pwcli.log" 2>&1
+# A microphone too, for the input volume (timepiece#155).
+pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=tt-test-source node.description="Test microphone" media.class=Audio/Source audio.position=[ FL FR ] object.linger=true }' >>"$home/pwcli.log" 2>&1
 for i in $(seq 1 50); do wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -q Volume && break; sleep 0.2; done
 wpctl get-volume @DEFAULT_AUDIO_SINK@ >/dev/null 2>&1 || { echo "SKIP: no default sink"; tail -5 "$home/wireplumber.log"; exit 77; }
 "$TEST"

@@ -3,6 +3,9 @@
 
 #include "outputvolume.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
+
 #include <QLoggingCategory>
 #include <QTimerEvent>
 
@@ -104,12 +107,41 @@ struct OutputVolumeBinding::Private {
 };
 
 OutputVolumeBinding::OutputVolumeBinding(QObject *parent)
+    : OutputVolumeBinding(Device::Output, parent)
+{
+}
+
+InputVolumeBinding::InputVolumeBinding(QObject *parent)
+    : OutputVolumeBinding(Device::Input, parent)
+{
+}
+
+const char *OutputVolumeBinding::mediaClass() const
+{
+    return m_device == Device::Output ? "Audio/Sink" : "Audio/Source";
+}
+
+void OutputVolumeBinding::readCeiling()
+{
+    // Plasma's "Raise maximum volume" (plasma-pa's sliders go to 150%).
+    KSharedConfig::Ptr pa = KSharedConfig::openConfig(QStringLiteral("plasmaparc"), KConfig::NoGlobals);
+    pa->reparseConfiguration();
+    const double ceiling = pa->group(QStringLiteral("General")).readEntry("RaiseMaximumVolume", false) ? 1.5 : 1.0;
+    if (ceiling != m_ceiling) {
+        m_ceiling = ceiling;
+        qCDebug(lcVolume) << "maximum volume" << ceiling;
+        refresh();
+    }
+}
+
+OutputVolumeBinding::OutputVolumeBinding(Device device, QObject *parent)
     : ValueBinding(parent)
+    , m_device(device)
 {
     ticktock::controls::BindingDescription desc;
-    desc.id = "output-volume";
+    desc.id = device == Device::Output ? "output-volume" : "input-volume";
     desc.minimum = 0;
-    desc.maximum = 1; // PLACEHOLDER: Plasma's "raise maximum volume" (150%) is not offered; refresh() raises it to a volume set above 100% elsewhere.
+    desc.maximum = 1; // Plasma's "raise maximum volume" makes it 1.5 (readCeiling); refresh() also raises it to a volume set higher elsewhere.
     desc.fullScale = 1;
     desc.step = 0.02; // rule 2.10: "2% or 10 seconds"
     desc.page = 0.1; // GUESS: Page Up and Page Down jump 10%, the bumpers' old jump (decision log, "Volume dial")
@@ -117,7 +149,15 @@ OutputVolumeBinding::OutputVolumeBinding(QObject *parent)
     desc.hasToggle = true;
     desc.toggleLabel = "Mute"; // PLACEHOLDER wording
     setDescription(desc);
-    setToggleBindingId(QStringLiteral("output-mute"));
+    setToggleBindingId(device == Device::Output ? QStringLiteral("output-mute") : QStringLiteral("input-mute"));
+    {
+        KSharedConfig::Ptr pa = KSharedConfig::openConfig(QStringLiteral("plasmaparc"), KConfig::NoGlobals);
+        m_ceiling = pa->group(QStringLiteral("General")).readEntry("RaiseMaximumVolume", false) ? 1.5 : 1.0;
+        m_paWatcher = KConfigWatcher::create(pa);
+        connect(m_paWatcher.data(), &KConfigWatcher::configChanged, this, [this] {
+            readCeiling();
+        });
+    }
     static const bool initialised = [] {
         // Not WP_INIT_SET_GLIB_LOG: GLib aborts when its log writer is set
         // twice, as when another WirePlumber user in the same process (the
@@ -141,7 +181,9 @@ void OutputVolumeBinding::connectToPipeWire()
     // GLib's default main context is the one Qt's event loop runs on Linux.
     d->core = wp_core_new(nullptr, nullptr, nullptr);
     d->om = wp_object_manager_new();
-    wp_object_manager_add_interest(d->om, WP_TYPE_NODE, WP_CONSTRAINT_TYPE_PW_PROPERTY, "media.class", "=s", "Audio/Sink", nullptr);
+    // The device's nodes (a virtual source, as a null one, too).
+    wp_object_manager_add_interest(d->om, WP_TYPE_NODE, WP_CONSTRAINT_TYPE_PW_PROPERTY, "media.class", "#s",
+                                   m_device == Device::Output ? "Audio/Sink" : "Audio/Source*", nullptr);
     wp_object_manager_request_object_features(d->om, WP_TYPE_GLOBAL_PROXY, WP_PIPEWIRE_OBJECT_FEATURES_MINIMAL);
     g_signal_connect(d->om, "installed", G_CALLBACK(Private::onInstalled), d.get());
     g_signal_connect(d->om, "objects-changed", G_CALLBACK(Private::onObjectsChanged), d.get());
@@ -230,7 +272,7 @@ void OutputVolumeBinding::refresh()
         return;
     }
     guint32 id = noNode;
-    g_signal_emit_by_name(d->defaults, "get-default-node", "Audio/Sink", &id);
+    g_signal_emit_by_name(d->defaults, "get-default-node", mediaClass(), &id);
     d->node = id;
     GVariant *v = nullptr;
     if (id != noNode) {
@@ -263,11 +305,11 @@ void OutputVolumeBinding::refresh()
         g_object_unref(node);
     }
     qCDebug(lcVolume) << "output" << id << label << volume << (mute ? "muted" : "");
-    // A volume raised above 100% elsewhere (Plasma's "raise maximum volume"):
-    // the dial's range reaches it, so a turn down steps down from it, not
-    // from 100% (audit CT-05). It never turns higher than that.
+    // Up to 150% with Plasma's "raise maximum volume" on (readCeiling). A
+    // volume raised higher elsewhere: the dial's range reaches it, so a turn
+    // down steps down from it (audit CT-05). It never turns higher than that.
     ticktock::controls::BindingDescription desc = description();
-    const double top = std::max(1.0, volume);
+    const double top = std::max(m_ceiling, volume);
     if (desc.maximum != top) {
         desc.maximum = top;
         setDescription(desc);
