@@ -726,6 +726,7 @@ private Q_SLOTS:
 
     void reelOrbitsHighlightAndClearTheRing()
     {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
         click(sliceCentre(pie, 3));
         QVERIFY(reel());
         QQuickItem *back = inLayer(QStringLiteral("reelBack"));
@@ -753,7 +754,9 @@ private Q_SLOTS:
         if (theme && theme->metaObject()->indexOfMethod("controlRingOuter(double,double)") >= 0) {
             double ring = 0;
             QMetaObject::invokeMethod(theme, "controlRingOuter", Q_RETURN_ARG(qreal, ring), Q_ARG(qreal, reel()->property("radius").toDouble()), Q_ARG(qreal, reel()->property("zoom").toDouble()));
-            const double edge = QLineF(reel()->property("center").toPointF(), at).length() - reel()->property("backRadius").toDouble();
+            // Handed to the reel after the binding settles.
+            QTRY_VERIFY(QLineF(reel()->property("center").toPointF(), reel()->property("backCenter").toPointF()).length() - reel()->property("backRadius").toDouble() > ring + 1);
+            const double edge = QLineF(reel()->property("center").toPointF(), reel()->property("backCenter").toPointF()).length() - reel()->property("backRadius").toDouble();
             QVERIFY2(edge > ring + 1, qPrintable(QStringLiteral("%1 %2").arg(edge).arg(ring)));
         } else {
             qInfo("The theme module has no controlRingOuter yet: the orbits keep their old place");

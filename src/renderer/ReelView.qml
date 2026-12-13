@@ -89,8 +89,13 @@ Item {
     // the reel places them as before.
     readonly property real ringOuter: view.reel && typeof ActiveTheme.theme.controlRingOuter === "function"
         ? ActiveTheme.theme.controlRingOuter(view.reel.radius, view.reel.zoom) : -1
-    onRingOuterChanged: view.reel?.setRingOuter(ringOuter)
-    Component.onCompleted: view.reel?.setRingOuter(ringOuter)
+    // Handed on after the binding settles: the reel's change notification
+    // would otherwise re-enter it (a binding loop).
+    function passRingOuter() {
+        view.reel?.setRingOuter(view.ringOuter)
+    }
+    onRingOuterChanged: Qt.callLater(passRingOuter)
+    Component.onCompleted: passRingOuter()
 
     Item {
         id: zoomed
