@@ -75,17 +75,21 @@ double PullModel::progress() const
 double PullModel::drawn() const
 {
     if (m_locked) {
-        return m_notch;
+        return std::max(m_notch, m_stretch); // snapped: no resistance
     }
     if (m_notch <= 0) {
         return 0;
     }
-    return m_notch * (1 - std::exp(-m_settings.resistance * m_stretch / m_notch));
+    const double s = m_stretch / m_notch;
+    return m_notch * s / (1 + std::max(0.0, m_settings.resistance) * s);
 }
 
 double PullModel::tension() const
 {
-    return m_notch > 0 ? drawn() / m_notch : 0;
+    if (m_locked) {
+        return 1;
+    }
+    return m_notch > 0 ? std::min(1.0, drawn() / m_notch) : 0;
 }
 
 double PullModel::pulseInterval() const

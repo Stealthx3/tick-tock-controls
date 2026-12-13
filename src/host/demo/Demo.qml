@@ -11,6 +11,7 @@ import org.ticktock.pieengine
 import org.ticktock.input
 import org.ticktock.controls
 import org.ticktock.controls.desktop
+import org.ticktock.themes
 
 Window {
     id: window
@@ -22,6 +23,11 @@ Window {
     SystemPalette { id: palette }
 
     required property string menu
+    /// TICKTOCK_PULL_LOG=1: every frame of a held pull is logged as "TT
+    /// pullframe <ms> <stretch> <drawn> <notch> <snapped> <shake> <shown>"
+    /// (shown: the stretch the view draws), what the end-to-end test of the
+    /// pull's feel reads (test-pull-feel.sh).
+    property bool pullLog: false
     function summon(x, y, mode, held) {
         if (!pie.summonJson(menu, x, y, mode, false, held)) {
             console.log("TT error", pie.lastError)
@@ -41,7 +47,9 @@ Window {
         onMoreRequested: (menuIndex, at) => console.log("TT more", menuIndex, Math.round(at.x), Math.round(at.y))
     }
 
-    PieView { anchors.fill: parent; controller: pie }
+    // The active theme's look, Ember by default, as every shipped host draws
+    // the pie (home-search, context-pies, the Table, notifications).
+    PieView { anchors.fill: parent; controller: pie; look: ActiveTheme.look }
     ControlLayer { anchors.fill: parent; host: controls; motionScale: AnimationSpeed.motionScale }
     PieInputArea {
         id: input
@@ -132,6 +140,38 @@ Window {
             window.summon(window.width / 2, window.height / 2, PieController.NodeChain, false)
             console.log("TT ready", window.width, window.height, pie.levels.length > 0 ? pie.levels[0].x + "," + pie.levels[0].y : "",
                         pie.levels.length > 0 ? pie.levels[0].radius : "")
+        }
+    }
+
+    // The pull, frame by frame (pullLog): the stretch the pointer makes, the
+    // stretch drawn (the resistance), and the red highlight's sideways offset
+    // (the shake), as shown.
+    function findNamed(item, name) {
+        if (item.objectName === name)
+            return item
+        for (let i = 0; i < item.children.length; ++i) {
+            const found = findNamed(item.children[i], name)
+            if (found)
+                return found
+        }
+        return null
+    }
+    property var pullHighlight: null
+    Connections {
+        target: window.pullLog ? window : null
+        function onFrameSwapped() {
+            const p = controls.pullSlice
+            if (!p || !p.held) {
+                window.pullHighlight = null
+                return
+            }
+            if (!window.pullHighlight)
+                window.pullHighlight = window.findNamed(window.contentItem, "pullHighlight")
+            const h = window.pullHighlight
+            const shift = h && h.transform.length > 0 ? h.transform[0] : null
+            const view = h && h.parent ? h.parent.parent : null // PullView
+            console.log("TT pullframe", Date.now(), p.stretch.toFixed(2), p.drawn.toFixed(2), p.notch.toFixed(2), p.locked ? 1 : 0,
+                        shift ? Math.hypot(shift.x, shift.y).toFixed(2) : "0", view ? view.shown.toFixed(2) : "-1")
         }
     }
 }

@@ -1,0 +1,17 @@
+{
+  "format": "org.ticktock.menu",
+  "version": 2,
+  "menu": {
+    "id": "pull",
+    "label": "Pull feel",
+    "description": "tick-tock-controls: test-pull-feel.sh",
+    "items": [
+      { "id": "copy", "label": "Copy", "icon": "edit-copy", "action": { "type": "demo.run" } },
+      { "id": "trash", "label": "Delete", "icon": "edit-delete", "control": { "type": "pull" }, "action": { "type": "demo.delete" } },
+      { "id": "rename", "label": "Rename", "icon": "edit-rename", "action": { "type": "demo.run" } },
+      { "id": "share", "label": "Share", "icon": "document-share", "action": { "type": "demo.run" } },
+      { "id": "open", "label": "Open", "icon": "document-open", "action": { "type": "demo.run" } },
+      { "id": "info", "label": "Properties", "icon": "document-properties", "action": { "type": "demo.run" } }
+    ]
+  }
+}

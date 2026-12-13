@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QAccessible>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QPointer>
 #include <QRegularExpression>
@@ -1167,6 +1168,84 @@ private Q_SLOTS:
         call("pointerReleased", alongSlice(pie, 5, rim() + 72 - 30));
         QCOMPARE(activated.count(), 0);
         QVERIFY(pie->property("open").toBool());
+    }
+
+    void aPullSnappedThenBroughtBackShortOfTheNotchCancels()
+    {
+        // The maintainer, 2026-12-13: only a release while snapped runs the
+        // action. Brought back out of the snap, even a little short of the
+        // notch (inside the old 25 px of give), nothing happens.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QSignalSpy pulsed(host, SIGNAL(pulsed(QString, double)));
+        pullTo(90);
+        QVERIFY(pull()->property("locked").toBool());
+        // Snapped: the drawn pull follows the pointer, and no pulses come.
+        call("pointerMoved", alongSlice(pie, 5, rim() + 100));
+        QVERIFY(std::abs(pull()->property("drawn").toDouble() - 100) < 1e-6);
+        pulsed.clear();
+        QTest::qWait(300);
+        QCOMPARE(pulsed.count(), 0);
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&named](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name) {
+                return item;
+            }
+            for (QQuickItem *c : item->childItems()) {
+                if (QQuickItem *found = named(c, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
+        QCOMPARE(view->property("shake").toDouble(), 0.0);
+        // Back out of the snap: it unsnaps, the resistance and pulses resume.
+        call("pointerMoved", alongSlice(pie, 5, rim() + 72 - 10));
+        QVERIFY(!pull()->property("locked").toBool());
+        QVERIFY(pull()->property("drawn").toDouble() < 72 - 10 - 20);
+        QTRY_VERIFY(pulsed.count() > 0);
+        call("pointerReleased", alongSlice(pie, 5, rim() + 72 - 10));
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+    }
+
+    void aPullShakesHarderTowardTheNotch()
+    {
+        // Each pulse moves the red highlight at once, by more nearer the
+        // notch, and it settles back over several frames (the Dell probe saw
+        // the old 12 + 12 ms jog in one frame of fourteen).
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        layer->setProperty("motionScale", 1);
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&named](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name) {
+                return item;
+            }
+            for (QQuickItem *c : item->childItems()) {
+                if (QQuickItem *found = named(c, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        const auto peakShake = [&](double d) {
+            call("pointerMoved", alongSlice(pie, 5, rim() + d));
+            QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
+            double peak = 0;
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < 400) {
+                QTest::qWait(5);
+                peak = std::max(peak, std::abs(view->property("shake").toDouble()));
+            }
+            return peak;
+        };
+        pullTo(10);
+        const double far = peakShake(15);
+        const double near = peakShake(65);
+        QVERIFY2(far > 0, qPrintable(QString::number(far)));
+        QVERIFY2(near > 2.5 && near <= 4.0, qPrintable(QString::number(near)));
+        QVERIFY2(far < near, qPrintable(QStringLiteral("%1 %2").arg(far).arg(near)));
+        call("pointerReleased", alongSlice(pie, 5, rim() + 65));
     }
 
     void aPullClosingWithThePieSaysNothing()

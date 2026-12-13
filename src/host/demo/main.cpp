@@ -8,7 +8,8 @@
 //
 // Usage: tick-tock-controls-demo [menu.json]: another menu in place of the
 // built-in one (profiling a pull slice, for example). TICKTOCK_FRAME_LOG=1
-// prints "TT frame <ms>" for every frame shown, the time since the last one.
+// prints "TT frame <ms>" for every frame shown, the time since the last one;
+// TICKTOCK_PULL_LOG=1 prints each frame of a held pull (Demo.qml).
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -29,7 +30,8 @@ int main(int argc, char **argv)
     if (!menu.open(QIODevice::ReadOnly)) {
         return 1;
     }
-    engine.setInitialProperties({{QStringLiteral("menu"), QString::fromUtf8(menu.readAll())}});
+    engine.setInitialProperties({{QStringLiteral("menu"), QString::fromUtf8(menu.readAll())},
+                                 {QStringLiteral("pullLog"), qEnvironmentVariableIntValue("TICKTOCK_PULL_LOG") == 1}});
     engine.load(QUrl(QStringLiteral("qrc:/demo/Demo.qml")));
     if (engine.rootObjects().isEmpty()) {
         return 1;
