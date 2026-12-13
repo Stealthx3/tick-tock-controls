@@ -62,6 +62,22 @@ QVariantMap newest(QObject *pie)
     return levels.isEmpty() ? QVariantMap() : levels.last().toMap();
 }
 
+/// The newest level's turn as drawn: levels[].rotation, plus the engine's
+/// ringTurn when it turns the ring by a transform (pie-engine#117; an older
+/// engine has no such properties).
+double newestTurn(QObject *pie)
+{
+    const QVariantList levels = pie->property("levels").toList();
+    if (levels.isEmpty()) {
+        return 0;
+    }
+    double turn = levels.last().toMap().value(QStringLiteral("rotation")).toDouble();
+    if (pie->property("ringTurnTransform").toBool() && pie->property("ringTurnLevel").toInt() == levels.size() - 1) {
+        turn += pie->property("ringTurn").toDouble();
+    }
+    return turn;
+}
+
 QPointF sliceCentre(QObject *pie, int index)
 {
     const QVariantMap lv = newest(pie);
@@ -1142,7 +1158,7 @@ private Q_SLOTS:
         }
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         const auto rotation = [&] {
-            return newest(pie).value(QStringLiteral("rotation")).toDouble();
+            return newestTurn(pie);
         };
         const double unturned = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble();
         const QPointF c(newest(pie).value(QStringLiteral("x")).toDouble(), newest(pie).value(QStringLiteral("y")).toDouble());
@@ -1322,7 +1338,7 @@ private Q_SLOTS:
         QVERIFY(pull()->property("locked").toBool());
         QVERIFY(std::abs(std::remainder(pull()->property("direction").toDouble(), 360)) < 1e-6);
         // The ring has turned Remove from straight down to straight up.
-        const double turned = newest(pie).value(QStringLiteral("rotation")).toDouble();
+        const double turned = newestTurn(pie);
         QVERIFY2(std::abs(std::remainder(turned - 180, 360)) < 1e-6, qPrintable(QString::number(turned)));
         call("pointerReleased", around(0, rim() + 84));
         QCOMPARE(activated.count(), 1);
@@ -1338,7 +1354,7 @@ private Q_SLOTS:
         click(sliceCentre(pie, 5));
         QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.6));
         QVERIFY(pull());
-        QCOMPARE(newest(pie).value(QStringLiteral("rotation")).toDouble(), 0.0);
+        QCOMPARE(newestTurn(pie), 0.0);
         QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
         QTRY_VERIFY(!pull());
     }
