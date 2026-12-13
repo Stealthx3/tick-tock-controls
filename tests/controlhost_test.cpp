@@ -1247,7 +1247,10 @@ private Q_SLOTS:
         QVERIFY(std::abs(pull()->property("direction").toDouble() - std::fmod(turnedTo, 360)) < 1e-6);
         QVERIFY(std::abs(pull()->property("stretch").toDouble() - 30) < 1e-6);
         QVERIFY(std::abs(std::remainder(rotation() - 60, 360)) < 1e-6);
-        const double drawnAt = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble();
+        // Where the slice is drawn: its centre in the levels, plus the part of
+        // the turn the engine applies as a transform (ringTurn, #117).
+        const double drawnAt = newest(pie).value(QStringLiteral("slices")).toList().at(5).toMap().value(QStringLiteral("center")).toDouble()
+            + newestTurn(pie) - newest(pie).value(QStringLiteral("rotation")).toDouble();
         QVERIFY(std::abs(std::remainder(drawnAt - turnedTo, 360)) < 1e-6);
         // The drawn pull lags the pointer (resistance).
         QVERIFY(pull()->property("drawn").toDouble() < 30);
