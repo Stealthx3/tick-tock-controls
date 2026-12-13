@@ -580,24 +580,25 @@ Item {
 
     // Back, orbiting just outside the rim (rule 2.7).
     ControlBack {
-        from: view.reel.center
+        from: view.reel?.center ?? Qt.point(0, 0)
         origin: view.backOrigin
-        to: view.reel.backCenter
-        radiusOfButton: view.reel.backRadius
+        to: view.reel?.backCenter ?? Qt.point(0, 0)
+        radiusOfButton: view.reel?.backRadius ?? 0
         motionScale: view.motionScale
         onPressed: view.backRequested()
     }
 
     // More, the second corner orbit (maintainer, 2026-12-13): the context pie
     // of the item at the marker, when the host has one (ControlHost::moreEnabled).
+    // The reel can go a moment before this view does: read it null-safe.
     Loader {
-        active: view.reel.hasMore
+        active: view.reel?.hasMore ?? false
         sourceComponent: ControlBack {
             objectName: "reelMore"
-            from: view.reel.center
+            from: view.reel?.center ?? Qt.point(0, 0)
             origin: view.backOrigin
-            to: view.reel.moreCenter
-            radiusOfButton: view.reel.moreRadius
+            to: view.reel?.moreCenter ?? Qt.point(0, 0)
+            radiusOfButton: view.reel?.moreRadius ?? 0
             motionScale: view.motionScale
             // PLACEHOLDER: Ember has no "more" glyph yet (tt-context is the
             // context pie's mark); the "⋯" shows until tick-tock-themes adds tt-more.

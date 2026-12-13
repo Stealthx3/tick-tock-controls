@@ -14,6 +14,7 @@
 - PullView draws its shapes unturned, in items at the pie's centre that rotate with it. A turn at a constant stretch now moves a transform and rebuilds no geometry. The words stay upright and are positioned as before.
 - The pull's turn adds the engine's `ringTurn` when it turns the ring by a transform (`ringTurnTransform`, `ringTurnLevel`). With an older engine those properties are missing, and the turn is `levels[].rotation` as before.
 - ControlLayer reads `levels` once per change for the pull. The unknown-control fallback reads them only while such a control is up.
+- The reel's Back and More orbits read the reel null-safe: More's Loader logged "Cannot read property … of null" as the reel was torn down (home-search's report).
 - The demo takes an optional menu file and logs frame times with `TICKTOCK_FRAME_LOG=1`, for profiling.
 - `thePieTurnsWithThePull` checks that the rotating frame draws where the turned drawing did.
 
