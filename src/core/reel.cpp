@@ -184,6 +184,9 @@ std::optional<std::size_t> ReelModel::nameAt(Point p) const
 
 Point ReelModel::backCenter() const
 {
+    if (m_ringOuter >= 0) {
+        return pointAt(m_center, m_metrics.backAngle, m_ringOuter + m_metrics.orbitGap * m_zoom + backRadius());
+    }
     return pointAt(m_center, m_metrics.backAngle, m_radius + m_metrics.backOrbit * m_zoom);
 }
 
@@ -202,7 +205,46 @@ void ReelModel::setMore(bool shown)
 
 Point ReelModel::moreCenter() const
 {
+    if (m_ringOuter >= 0) {
+        return pointAt(m_center, m_metrics.moreAngle, m_ringOuter + m_metrics.orbitGap * m_zoom + moreRadius());
+    }
     return pointAt(m_center, m_metrics.moreAngle, m_radius + m_metrics.moreOrbit * m_zoom);
+}
+
+void ReelModel::setRingOuter(double ringOuter)
+{
+    const double r = ringOuter >= 0 ? ringOuter : -1;
+    if (std::abs(r - m_ringOuter) > 1e-9) {
+        m_ringOuter = r;
+        notify();
+    }
+}
+
+ReelModel::Orbit ReelModel::orbitAt(Point p) const
+{
+    if (distance(p, backCenter()) <= backRadius()) {
+        return Orbit::Back;
+    }
+    if (m_more && distance(p, moreCenter()) <= moreRadius()) {
+        return Orbit::More;
+    }
+    return Orbit::None;
+}
+
+ReelModel::Orbit ReelModel::pressedOrbit() const
+{
+    if (!m_pressInside) {
+        return Orbit::None;
+    }
+    return m_grip == Grip::Back ? Orbit::Back : m_grip == Grip::More ? Orbit::More : Orbit::None;
+}
+
+ReelModel::Orbit ReelModel::aimedOrbit() const
+{
+    if (m_grip == Grip::Back || m_grip == Grip::More) {
+        return pressedOrbit();
+    }
+    return m_hoverOrbit;
 }
 
 double ReelModel::moreRadius() const
@@ -314,6 +356,10 @@ void ReelModel::jump(int direction)
 
 void ReelModel::hover(Point p)
 {
+    if (const Orbit o = orbitAt(p); o != m_hoverOrbit) {
+        m_hoverOrbit = o;
+        notify();
+    }
     std::optional<std::size_t> k = letterAt(p);
     if (k && !m_letters[*k].present) {
         k.reset();
@@ -410,8 +456,14 @@ void ReelModel::press(Point p, double time)
     m_pressPoint = p;
     if (distance(p, backCenter()) <= backRadius()) {
         m_grip = Grip::Back;
+        m_pressInside = true;
+        m_hoverOrbit = Orbit::Back;
+        notify();
     } else if (m_more && distance(p, moreCenter()) <= moreRadius()) {
         m_grip = Grip::More;
+        m_pressInside = true;
+        m_hoverOrbit = Orbit::More;
+        notify();
     } else if (const auto k = letterAt(p)) {
         m_grip = Grip::Letter;
         m_pressLetter = k;
@@ -444,6 +496,15 @@ void ReelModel::move(Point p, double time)
         }
         return;
     }
+    if (m_grip == Grip::Back || m_grip == Grip::More) {
+        // Held on an orbit: it shows pressed while the pointer stays on it.
+        const bool inside = orbitAt(p) == (m_grip == Grip::Back ? Orbit::Back : Orbit::More);
+        if (inside != m_pressInside) {
+            m_pressInside = inside;
+            notify();
+        }
+        return;
+    }
     if (m_grip != Grip::Rim) {
         return;
     }
@@ -458,6 +519,10 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
 {
     const Grip grip = m_grip;
     m_grip = Grip::None;
+    if (std::exchange(m_pressInside, false)) {
+        m_hoverOrbit = orbitAt(p);
+        notify(); // the press highlight lets go
+    }
     switch (grip) {
     case Grip::None:
         return Outcome::None;

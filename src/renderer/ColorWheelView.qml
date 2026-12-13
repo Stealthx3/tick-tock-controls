@@ -182,6 +182,6 @@ Item {
         to: view.wheel.backCenter
         radiusOfButton: view.wheel.backRadius
         motionScale: view.motionScale
-        onPressed: view.backRequested()
+        onActivated: view.backRequested()
     }
 }

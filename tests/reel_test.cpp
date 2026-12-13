@@ -556,6 +556,53 @@ private Q_SLOTS:
         QVERIFY(distance(r.model.moreCenter(), r.model.center()) > r.model.radius() + r.model.moreRadius());
     }
 
+    void orbitsAreAimedAndPressed()
+    {
+        // The orbits' highlight (maintainer, 2026-12-13).
+        Reel r;
+        r.model.setMore(true);
+        QCOMPARE(r.model.aimedOrbit(), ReelModel::Orbit::None);
+        r.model.hover(r.model.backCenter());
+        QCOMPARE(r.model.aimedOrbit(), ReelModel::Orbit::Back);
+        r.model.hover(r.model.moreCenter());
+        QCOMPARE(r.model.aimedOrbit(), ReelModel::Orbit::More);
+        r.model.hover(r.centre);
+        QCOMPARE(r.model.aimedOrbit(), ReelModel::Orbit::None);
+        // Pressed while held on it; slid off, it lets go of the press.
+        r.model.press(r.model.backCenter(), 0);
+        QCOMPARE(r.model.pressedOrbit(), ReelModel::Orbit::Back);
+        QCOMPARE(r.model.aimedOrbit(), ReelModel::Orbit::Back);
+        r.model.move(r.centre, 20);
+        QCOMPARE(r.model.pressedOrbit(), ReelModel::Orbit::None);
+        QCOMPARE(r.model.release(r.centre, 40), ReelModel::Outcome::None);
+        QCOMPARE(r.model.pressedOrbit(), ReelModel::Orbit::None);
+    }
+
+    void orbitsKeepAGapOutsideTheRing()
+    {
+        // "The orbits need some space between them and the tick-ring": with
+        // the theme's ring reach known, each orbit's edge is orbitGap (zoomed)
+        // outside it; without, the old placement.
+        for (const double zoom : {1.0, 1.6}) {
+            Reel r;
+            r.model.setGeometry(r.centre, 48 * zoom, 150 * zoom, zoom);
+            r.model.setMore(true);
+            const double before = distance(r.model.backCenter(), r.centre);
+            QCOMPARE(before, 150 * zoom + r.model.metrics().backOrbit * zoom);
+            const double ring = 150 * zoom * 1.129 + 0.75 * zoom; // Ember's controlRingOuter
+            r.model.setRingOuter(ring);
+            for (const auto &[at, radius] : {std::pair{r.model.backCenter(), r.model.backRadius()}, std::pair{r.model.moreCenter(), r.model.moreRadius()}}) {
+                const double edge = distance(at, r.centre) - radius;
+                QVERIFY2(std::abs(edge - ring - r.model.metrics().orbitGap * zoom) < 1e-9, qPrintable(QString::number(edge - ring)));
+            }
+            // A press there still lands on the orbit.
+            r.model.press(r.model.backCenter(), 0);
+            QCOMPARE(r.model.release(r.model.backCenter(), 30), ReelModel::Outcome::Back);
+            r.model.setRingOuter(-1);
+            QCOMPARE(distance(r.model.backCenter(), r.centre), before);
+        }
+    }
+
     void namesAlongTheRim()
     {
         Reel r;

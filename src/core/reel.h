@@ -60,6 +60,10 @@ struct ReelMetrics {
     double moreAngle = 135; ///< PLACEHOLDER: mirrors Back, half past four, until the artbook places it.
     double moreOrbit = 26; ///< PLACEHOLDER: as Back.
     double moreRadius = 16; ///< PLACEHOLDER: as Back.
+    /// PLACEHOLDER (maintainer, 2026-12-13: "the orbits need some space
+    /// between them and the tick-ring"): with the theme's ring reach known
+    /// (setRingOuter), the orbits' edges sit this far outside it (px at zoom 1).
+    double orbitGap = 6;
     double letterSpin = 640; ///< GUESS (motion studies "Reel"): a letter spins straight to it in 320 ms, doubled.
     double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
     double twistRest = 100; ///< PLACEHOLDER: a twist settles on the nearest name once the fingers have rested this many ms.
@@ -145,6 +149,18 @@ public:
     std::optional<std::size_t> letterAt(Point p) const;
     Point backCenter() const;
     double backRadius() const;
+    double zoom() const
+    {
+        return m_zoom;
+    }
+    /// How far the theme's tick ring reaches from the centre (tick-tock-
+    /// themes' controlRingOuter), or a negative value when the theme does not
+    /// say: the orbits then sit at backOrbit / moreOrbit past the radius.
+    void setRingOuter(double ringOuter);
+    /// The orbit a pointer aims (hovers) or holds pressed, for their highlight.
+    enum class Orbit { None, Back, More };
+    Orbit aimedOrbit() const;
+    Orbit pressedOrbit() const;
     /// The More orbit, off until the host can open an item's context pie.
     void setMore(bool shown);
     bool hasMore() const { return m_more; }
@@ -247,6 +263,10 @@ private:
 
     Grip m_grip = Grip::None;
     bool m_more = false;
+    double m_ringOuter = -1;
+    Orbit m_hoverOrbit = Orbit::None;
+    bool m_pressInside = false; ///< A press on an orbit is still over it.
+    Orbit orbitAt(Point p) const;
     bool m_pressStopped = false; ///< The hub press stopped a spin: its release picks nothing.
     std::optional<std::size_t> m_hoverLetter;
     bool m_holdPending = false; ///< Pressed on the band, not moved past holdSlop yet.
