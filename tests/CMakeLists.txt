@@ -99,7 +99,7 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
             add_executable(controls_outputvolume_test host/outputvolume_test.cpp
                 ${PROJECT_SOURCE_DIR}/src/host/bindings/outputvolume.cpp)
             target_include_directories(controls_outputvolume_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
-            target_link_libraries(controls_outputvolume_test PRIVATE Qt6::Qml Qt6::Test PkgConfig::WIREPLUMBER tick_tock_controls_valuebinding)
+            target_link_libraries(controls_outputvolume_test PRIVATE Qt6::Qml Qt6::Test KF6::ConfigCore PkgConfig::WIREPLUMBER tick_tock_controls_valuebinding)
             add_test(NAME tick-tock-controls.host.output-volume
                 COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- sh ${CMAKE_CURRENT_SOURCE_DIR}/host/outputvolume-real.sh $<TARGET_FILE:controls_outputvolume_test>)
             set_tests_properties(tick-tock-controls.host.output-volume PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)

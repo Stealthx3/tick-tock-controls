@@ -145,6 +145,11 @@ public:
     {
         requestValue(value);
     }
+    /// The value as asked, kept to the range but not to the step grid: for a
+    /// host's own steps (the Timepiece's scroll over its volume glyph takes
+    /// Plasma's 5% step, which the 2% grid made 6%). A control's own input
+    /// still goes through request() and the grid (rule 2.10).
+    Q_INVOKABLE void requestExact(double value);
     Q_INVOKABLE void requestSwitch(bool on)
     {
         requestToggled(on);

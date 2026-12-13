@@ -43,6 +43,20 @@ void ValueBinding::requestValue(double v)
     }
 }
 
+void ValueBinding::requestExact(double v)
+{
+    if (!m_available) {
+        return;
+    }
+    if (!m_description.detents.empty()) {
+        doRequestValue(clamped(v)); // stops are the only values there are
+        return;
+    }
+    const double lo = std::min(m_description.minimum, m_description.maximum);
+    const double hi = std::max(m_description.minimum, m_description.maximum);
+    doRequestValue(std::clamp(v, lo, hi));
+}
+
 void ValueBinding::requestToggled(bool on)
 {
     if (m_available) {

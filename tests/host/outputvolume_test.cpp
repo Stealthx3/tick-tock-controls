@@ -6,6 +6,8 @@
 // null sink (tt-test-sink) as the default output.
 #include "bindings/outputvolume.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -99,6 +101,77 @@ private Q_SLOTS:
         const QList<double> even = channels();
         QCOMPARE(even.size(), 2);
         QVERIFY(std::abs(even.at(0) - even.at(1)) < 1e-4);
+    }
+
+    void anExactRequestKeepsItsValue()
+    {
+        // The Timepiece scrolls in Plasma's 5% steps (timepiece#155): an
+        // exact request is kept, where the 2% grid made 55% into 56%. A
+        // control's own request still takes the grid (rule 2.10).
+        OutputVolumeBinding volume;
+        QTRY_VERIFY_WITH_TIMEOUT(volume.available(), 10000);
+        volume.requestValue(0.5);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 0.5) < 0.001, 5000);
+        volume.requestExact(0.55);
+        QTRY_VERIFY2_WITH_TIMEOUT(std::abs(volume.value() - 0.55) < 0.001, qPrintable(QString::number(volume.value())), 5000);
+        volume.requestValue(0.55);
+        QTRY_VERIFY2_WITH_TIMEOUT(std::abs(volume.value() - 0.56) < 0.001, qPrintable(QString::number(volume.value())), 5000);
+        // Still kept to the range.
+        volume.requestExact(1.3);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 1.0) < 0.001, 5000);
+        volume.requestExact(0.5);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 0.5) < 0.001, 5000);
+    }
+
+    void plasmasRaisedMaximumReaches150()
+    {
+        // Plasma's "Raise maximum volume" (plasmaparc [General]
+        // RaiseMaximumVolume): up to 150%, as plasma-pa's sliders; off, 100%.
+        OutputVolumeBinding volume;
+        QTRY_VERIFY_WITH_TIMEOUT(volume.available(), 10000);
+        volume.requestExact(0.5);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 0.5) < 0.001, 5000);
+        QCOMPARE(volume.maximum(), 1.0);
+        KSharedConfig::Ptr pa = KSharedConfig::openConfig(QStringLiteral("plasmaparc"), KConfig::NoGlobals);
+        pa->group(QStringLiteral("General")).writeEntry("RaiseMaximumVolume", true, KConfig::Notify);
+        pa->sync();
+        QTRY_COMPARE_WITH_TIMEOUT(volume.maximum(), 1.5, 5000);
+        QCOMPARE(volume.ceiling(), 1.5);
+        volume.requestExact(1.4);
+        QTRY_VERIFY2_WITH_TIMEOUT(std::abs(volume.value() - 1.4) < 0.001, qPrintable(QString::number(volume.value())), 5000);
+        volume.requestExact(2.0);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 1.5) < 0.001, 5000);
+        // Off again, at 50%: back to 100%.
+        volume.requestExact(0.5);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(volume.value() - 0.5) < 0.001, 5000);
+        pa->group(QStringLiteral("General")).writeEntry("RaiseMaximumVolume", false, KConfig::Notify);
+        pa->sync();
+        QTRY_COMPARE_WITH_TIMEOUT(volume.maximum(), 1.0, 5000);
+    }
+
+    void theInputVolumeIsTheDefaultSource()
+    {
+        // The microphone glyph scrolls too: "input-volume", the default
+        // source's volume, and "input-mute".
+        InputVolumeBinding mic;
+        QCOMPARE(QString::fromStdString(mic.description().id), QStringLiteral("input-volume"));
+        QCOMPARE(mic.toggleBindingId(), QStringLiteral("input-mute"));
+        QTRY_VERIFY_WITH_TIMEOUT(mic.available(), 10000);
+        QCOMPARE(mic.labelText(), QStringLiteral("Test microphone"));
+        mic.requestExact(0.35);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(mic.value() - 0.35) < 0.001, 5000);
+        QProcess wpctl;
+        wpctl.start(QStringLiteral("wpctl"), {QStringLiteral("get-volume"), QStringLiteral("@DEFAULT_AUDIO_SOURCE@")});
+        QVERIFY(wpctl.waitForFinished(5000));
+        QVERIFY2(QString::fromUtf8(wpctl.readAllStandardOutput()).contains(QLatin1String("0.35")), "wpctl does not read 0.35 on the default source");
+        mic.requestToggled(true);
+        QTRY_VERIFY_WITH_TIMEOUT(mic.toggled(), 5000);
+        mic.requestToggled(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!mic.toggled(), 5000);
+        // The output is untouched.
+        OutputVolumeBinding out;
+        QTRY_VERIFY_WITH_TIMEOUT(out.available(), 10000);
+        QVERIFY(out.labelText() != mic.labelText());
     }
 };
 
