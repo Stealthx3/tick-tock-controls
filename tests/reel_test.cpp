@@ -247,10 +247,10 @@ private Q_SLOTS:
 
     void aJitterAtTheReleaseDoesNotFling()
     {
-        // Held still, then a 0.04-item wobble in the last 4 ms: 10 items a
-        // second, measured on that event alone.
-        QVERIFY(!drag(true, 0, 100, 8, 200, 0.04));
-        QVERIFY(!drag(false, 0, 100, 8, 200, 0.04));
+        // A short slow drag (past a tap's slack), held still, then a 0.04-item
+        // wobble in the last 4 ms: 10 items a second on that event alone.
+        QVERIFY(!drag(true, 5, 100, 8, 200, 0.04));
+        QVERIFY(!drag(false, 5, 100, 8, 200, 0.04));
         // After a fast drag and a pause, too.
         QVERIFY(!drag(false, 30, 200, 8, 100, 0.04));
     }
