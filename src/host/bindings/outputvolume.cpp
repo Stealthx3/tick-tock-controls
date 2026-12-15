@@ -273,6 +273,19 @@ void OutputVolumeBinding::refresh()
     }
     guint32 id = noNode;
     g_signal_emit_by_name(d->defaults, "get-default-node", mediaClass(), &id);
+    if (id != noNode && m_device == Device::Input) {
+        // With no microphone, WirePlumber's default source is the output's
+        // own monitor: the same node as the default output, so its volume is
+        // the speakers'. Only a real source (the manager holds those alone)
+        // is an input; else there is none.
+        auto *source = static_cast<GObject *>(
+            wp_object_manager_lookup(d->om, WP_TYPE_NODE, WP_CONSTRAINT_TYPE_G_PROPERTY, "bound-id", "=u", id, nullptr));
+        if (source) {
+            g_object_unref(source);
+        } else {
+            id = noNode;
+        }
+    }
     d->node = id;
     GVariant *v = nullptr;
     if (id != noNode) {
