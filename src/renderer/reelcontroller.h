@@ -76,6 +76,9 @@ class ReelController : public QObject
     Q_PROPERTY(double backRadius READ backRadius NOTIFY changed)
     /// The More orbit (ControlHost::moreEnabled): the marker item's context pie.
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY changed)
+    /// Picking a name chooses it rather than opens it (the players behind the
+    /// music control's More): the hub then says "Choose".
+    Q_PROPERTY(bool chooses READ chooses CONSTANT)
     Q_PROPERTY(QPointF moreCenter READ moreCenter NOTIFY changed)
     Q_PROPERTY(double moreRadius READ moreRadius NOTIFY changed)
     /// The pie's zoom: the view draws at zoom 1 and scales by it.
@@ -181,6 +184,15 @@ public:
     }
     QPointF backCenter() const;
     double backRadius() const;
+    bool chooses() const
+    {
+        return m_chooses;
+    }
+    /// Before its view is made.
+    void setChooses(bool chooses)
+    {
+        m_chooses = chooses;
+    }
     bool hasMore() const
     {
         return m_model->hasMore();
@@ -230,6 +242,7 @@ protected:
     void timerEvent(QTimerEvent *event) override;
 
 private:
+    bool m_chooses = false;
     QList<Entry> m_entries; ///< By menu index.
     QHash<int, QString> m_icons; ///< Icon by menu index (audit CT-07: no search per name per frame).
     QStringList m_sortedLabels;

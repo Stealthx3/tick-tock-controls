@@ -235,6 +235,7 @@ private Q_SLOTS:
         QVERIFY(reel && !music());
         QCOMPARE(m_host->property("activeType").toString(), u"reel"_s);
         QCOMPARE(reel->property("markerLabel").toString(), u"Cloud"_s); // Automatic and six have pills
+        QCOMPARE(layerItem(u"reelHubText"_s)->property("text").toString(), qEnvironmentVariableIsSet("TICKTOCK_TEST_ICONS") ? u"Choose"_s : u"Cloud"_s); // its name without its icon
         shoot(u"hosted-more"_s);
         call("step", -1);
         QTRY_VERIFY(reel->property("markerLabel").toString().startsWith(u"Extra"_s)); // it glides there

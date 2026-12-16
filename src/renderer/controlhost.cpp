@@ -825,6 +825,7 @@ void ControlHost::openMorePlayers()
     m_morePlayers = ids;
     m_title = tr("More players");
     openReel(entries, m_title);
+    m_reel->setChooses(true);
     if (chosen >= 0) {
         m_reel->model().showMenuIndex(std::size_t(chosen));
     }

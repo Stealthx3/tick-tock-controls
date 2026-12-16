@@ -5,3 +5,5 @@
 **Fixed:** the music controller now outlives its view by 200 ms. The other controls are as they were, since their views read a missing controller safely.
 
 **Test:** `renderer.musichost`, `itFoldsAwayWithoutAWord`, with the motions on: the dial, the reel, another reel, back, and opened again while it folds. It fails without the fix.
+
+**Also:** the hub of More's reel says "Choose" instead of "Open" (decided through integration, 2026-12-16): `ReelController.chooses`. The app reel still says "Open".
