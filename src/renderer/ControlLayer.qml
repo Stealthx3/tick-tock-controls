@@ -76,6 +76,42 @@ Item {
         }
     }
 
+    /// The look that draws the pie under these controls, and with it the tick
+    /// ring round the reel: the host's `look`, else that of the PieView beside
+    /// this layer for the same pie.
+    readonly property var pieLook: {
+        if (root.look) {
+            return root.look
+        }
+        const siblings = root.parent ? root.parent.children : []
+        for (let i = 0; i < siblings.length; ++i) {
+            const view = siblings[i]
+            if (view.lookItem && root.host && view.controller === root.host.pie) {
+                return view.lookItem
+            }
+        }
+        return null
+    }
+    // The ring is drawn with the control: at its eased zoom and place, frame
+    // by frame (tick-tock-themes' controlRingZoom and controlRingCenter, the
+    // latter in the pie's coordinates; 0 leaves the ring to the pie). A look
+    // without them is left alone.
+    readonly property bool ringFollows: pieLook !== null && pieLook.controlRingZoom !== undefined && pieLook.controlRingCenter !== undefined
+    Binding {
+        target: root.ringFollows ? root.pieLook : null
+        property: "controlRingZoom"
+        value: root.host && root.host.controlActive ? root.host.shownZoom : 0
+        when: root.ringFollows
+        restoreMode: Binding.RestoreNone
+    }
+    Binding {
+        target: root.ringFollows ? root.pieLook : null
+        property: "controlRingCenter"
+        value: root.host ? Qt.point(root.host.shownCenter.x - root.host.origin.x, root.host.shownCenter.y - root.host.origin.y) : Qt.point(0, 0)
+        when: root.ringFollows
+        restoreMode: Binding.RestoreNone
+    }
+
     // A control zooms as the pie does: the theme's zoom motion at the
     // effects' speed, run by the host, which holds the eased value.
     readonly property var zoomMotion: ActiveTheme.theme.animation.zoom ?? null

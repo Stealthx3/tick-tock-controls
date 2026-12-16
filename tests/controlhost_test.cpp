@@ -837,6 +837,61 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, -4));
     }
 
+    void theThemesRingFollowsTheControl()
+    {
+        // The tick ring round the reel is the look's, in the PieView beside
+        // the layer: it gets the control's eased zoom and place, and 0 once no
+        // control is open. An older look has neither property.
+        QQmlComponent c(&engine);
+        c.setData(R"(
+import QtQuick
+import org.ticktock.controls
+Item {
+    property alias layer: controlLayer
+    property alias ring: ringLook
+    property var theHost
+    Item { // as the engine's PieView: the look it has loaded, and its pie
+        readonly property Item lookItem: ringLook
+        readonly property var controller: parent.theHost.pie
+        Item { id: ringLook; property real controlRingZoom: -1; property point controlRingCenter: Qt.point(-1, -1) }
+    }
+    ControlLayer { id: controlLayer; anchors.fill: parent; host: parent.theHost; motionScale: 1 }
+})", QUrl());
+        QQmlComponent h(&engine);
+        h.setData("import org.ticktock.controls\nControlHost {}", QUrl());
+        std::unique_ptr<QObject> own(h.create());
+        OwnZoomPie engineSide;
+        engineSide.screen = QRectF(100, 50, 1280, 800);
+        own->setProperty("pie", QVariant::fromValue<QObject *>(&engineSide));
+        std::unique_ptr<QObject> scene(c.createWithInitialProperties({{QStringLiteral("theHost"), QVariant::fromValue(own.get())}}));
+        QVERIFY2(scene, qPrintable(c.errorString()));
+        QObject *ring = scene->property("ring").value<QObject *>();
+        QCOMPARE(ring->property("controlRingZoom").toDouble(), 1.5);
+        QCOMPARE(ring->property("controlRingCenter").toPointF(), QPointF(640, 400)); // the pie's coordinates
+        QVERIFY(own->property("zoomMs").toInt() > 0);
+        engineSide.controlZoom = 1.2;
+        engineSide.controlRadius = 180;
+        engineSide.controlHubRadius = 57.6;
+        engineSide.controlCenter = QPointF(600, 380);
+        int eased = 0;
+        Q_EMIT engineSide.controlGeometryChanged();
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 5000 && own->property("shownZoom").toDouble() != 1.2) {
+            QTest::qWait(1);
+            const double zoom = own->property("shownZoom").toDouble();
+            QCOMPARE(ring->property("controlRingZoom").toDouble(), zoom);
+            QCOMPARE(ring->property("controlRingCenter").toPointF(), own->property("shownCenter").toPointF() - QPointF(100, 50));
+            QCOMPARE(own->property("shownRadius").toDouble(), 180 * zoom / 1.2);
+            eased += zoom > 1.2 && zoom < 1.5;
+        }
+        QVERIFY(eased > 0);
+        QCOMPARE(ring->property("controlRingZoom").toDouble(), 1.2);
+        engineSide.controlActive = false;
+        Q_EMIT engineSide.changed();
+        QCOMPARE(ring->property("controlRingZoom").toDouble(), 0.0);
+    }
+
     void aControlsOwnZoomReadsNoLevels()
     {
         // The engine keeps a zoom for the open control apart from the pie's,

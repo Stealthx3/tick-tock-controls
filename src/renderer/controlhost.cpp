@@ -67,8 +67,11 @@ ControlHost::ControlHost(QObject *parent)
         const auto between = [t](double a, double b) {
             return a + (b - a) * t;
         };
-        m_shown = {m_from.center + (m_target.center - m_from.center) * t, between(m_from.hub, m_target.hub), between(m_from.radius, m_target.radius),
-                   between(m_from.zoom, m_target.zoom)};
+        // The sizes are the zoom's, exactly: a theme's ring works out its own
+        // from the zoom alone (controlRadius * shownZoom / controlZoom).
+        const double zoom = between(m_from.zoom, m_target.zoom);
+        const double share = m_target.zoom > 0 ? zoom / m_target.zoom : 1;
+        m_shown = {m_from.center + (m_target.center - m_from.center) * t, m_target.hub * share, m_target.radius * share, zoom};
         Q_EMIT shownChanged();
     });
     connect(&m_zoomAnim, &QVariantAnimation::finished, this, [this] {
