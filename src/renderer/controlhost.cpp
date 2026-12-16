@@ -57,6 +57,33 @@ ControlHost::ControlHost(QObject *parent)
             moveTriggerPull(to);
         }
     });
+    // On the frame clock where Qt Quick draws the controls, as its own
+    // animations are.
+    m_zoomAnim.setStartValue(0.0);
+    m_zoomAnim.setEndValue(1.0);
+    m_zoomAnim.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&m_zoomAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        const double t = value.toDouble();
+        const auto between = [t](double a, double b) {
+            return a + (b - a) * t;
+        };
+        // The sizes are the zoom's, exactly: a theme's ring works out its own
+        // from the zoom alone (controlRadius * shownZoom / controlZoom).
+        const double zoom = between(m_from.zoom, m_target.zoom);
+        const double share = m_target.zoom > 0 ? zoom / m_target.zoom : 1;
+        m_shown = {m_from.center + (m_target.center - m_from.center) * t, m_target.hub * share, m_target.radius * share, zoom};
+        Q_EMIT shownChanged();
+    });
+    connect(&m_zoomAnim, &QVariantAnimation::finished, this, [this] {
+        m_shown = m_target;
+        Q_EMIT shownChanged();
+        m_zoomSettle.start();
+    });
+    m_zoomSettle.setSingleShot(true);
+    m_zoomSettle.setInterval(zoomSettleMs);
+    connect(&m_zoomSettle, &QTimer::timeout, this, [this] {
+        settleZoom();
+    });
 }
 
 ControlHost::~ControlHost()
@@ -91,6 +118,12 @@ void ControlHost::setPie(QObject *pie)
         m_pie->setProperty("controlsAvailable", true);
         forwardInput();
         connect(m_pie, SIGNAL(changed()), this, SLOT(syncFromPie()));
+        if (pieHasControlZoom()) {
+            // A control has a zoom of its own, apart from the pie's, and its
+            // zoom comes by its own signal: no levels to read.
+            m_pie->setProperty("separateControlZoom", true);
+            connect(m_pie, SIGNAL(controlGeometryChanged()), this, SLOT(syncControlGeometry()));
+        }
         connect(m_pie, SIGNAL(toggled(QStringList, bool, QString, QString, QVariantMap)), this,
                 SLOT(onToggled(QStringList, bool, QString, QString, QVariantMap)));
     }
@@ -448,6 +481,8 @@ void ControlHost::clearControl(bool fold)
     const QString type = m_type;
     const QPointF shift = m_shift;
     m_shift = {};
+    m_zoomAnim.stop();
+    m_zoomSettle.stop();
     m_key.clear();
     m_type.clear();
     m_title.clear();
@@ -468,7 +503,10 @@ void ControlHost::clearControl(bool fold)
         }
         m_closing = open;
         m_closingType = type;
-        m_closingShift = shift;
+        // It folds where and as large as it was drawn, whatever opens next.
+        m_closingScale = shownScale();
+        m_closingOffset = shownOffset();
+        m_closingShift = (m_laid.center + shift - m_shown.center) / m_closingScale;
         m_foldTimeout.start();
         Q_EMIT closingChanged();
         return;
@@ -609,22 +647,9 @@ void ControlHost::syncFromPie()
             qCDebug(lcControls) << "control opened" << m_type << m_title;
             folded(); // one control in the pie's place: the last one stops folding
         }
-        const double zoom = m_pie->property("zoom").toDouble();
-        const ticktock::controls::Point c = pt(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
-        const double hub = lv.value(QStringLiteral("hubRadius")).toDouble();
-        const double radius = lv.value(QStringLiteral("radius")).toDouble();
-        if (m_dial) {
-            m_dial->model().setGeometry(c, hub, radius, zoom);
-        }
-        if (m_reel) {
-            m_reel->model().setGeometry(c, hub, radius, zoom);
-        }
-        if (m_color) {
-            m_color->model().setGeometry(c, hub, radius, zoom);
-        }
-        if (m_pad) {
-            m_pad->model().setGeometry(c, hub, radius, zoom);
-        }
+        const Placed placed = pieGeometry(lv);
+        const QPointF c = placed.center;
+        place(placed, opening);
         if (opening) {
             // Where Back's orbit starts: the middle of the slice that opened
             // the control (the engine's openedFromX/Y), or the control's own
@@ -637,7 +662,7 @@ void ControlHost::syncFromPie()
             // The pie it replaced: near a screen edge the engine moved the
             // control off its place, so it stays whole (open point 11).
             const QVariantMap from = levels.at(levels.size() - 2).toMap();
-            m_shift = QPointF(from.value(QStringLiteral("x")).toDouble() + m_origin.x() - c.x, from.value(QStringLiteral("y")).toDouble() + m_origin.y() - c.y);
+            m_shift = QPointF(from.value(QStringLiteral("x")).toDouble() + m_origin.x() - c.x(), from.value(QStringLiteral("y")).toDouble() + m_origin.y() - c.y());
         }
     }
     if (!levels.isEmpty()) {
@@ -645,6 +670,123 @@ void ControlHost::syncFromPie()
     }
     m_syncing = false;
     Q_EMIT changed();
+}
+
+bool ControlHost::pieHasControlZoom() const
+{
+    return m_pie && m_pie->metaObject()->indexOfProperty("separateControlZoom") >= 0
+        && m_pie->metaObject()->indexOfSignal("controlGeometryChanged()") >= 0;
+}
+
+ControlHost::Placed ControlHost::pieGeometry(const QVariantMap &level) const
+{
+    if (pieHasControlZoom()) {
+        return {m_pie->property("controlCenter").toPointF() + m_origin, m_pie->property("controlHubRadius").toDouble(),
+                m_pie->property("controlRadius").toDouble(), m_pie->property("controlZoom").toDouble()};
+    }
+    return {QPointF(level.value(QStringLiteral("x")).toDouble(), level.value(QStringLiteral("y")).toDouble()) + m_origin,
+            level.value(QStringLiteral("hubRadius")).toDouble(), level.value(QStringLiteral("radius")).toDouble(), m_pie->property("zoom").toDouble()};
+}
+
+void ControlHost::syncControlGeometry()
+{
+    if (m_syncing || !m_pie || (!m_dial && !m_reel && !m_color && !m_pad)) {
+        return;
+    }
+    // With the control closed the pie says no size, before changed() says it
+    // closed: it folds from where it is drawn.
+    if (const Placed to = pieGeometry({}); to.radius > 0) {
+        place(to, false);
+    }
+}
+
+void ControlHost::place(const Placed &to, bool opening)
+{
+    if (!opening && to == m_target) {
+        return;
+    }
+    m_target = to;
+    if (opening || m_zoomMs <= 0) {
+        m_zoomAnim.stop();
+        m_shown = to;
+        settleZoom(opening);
+        return;
+    }
+    // From wherever it is drawn now: a quick notch takes over in mid-ease.
+    m_zoomSettle.stop();
+    m_zoomAnim.stop();
+    m_from = m_shown;
+    m_zoomAnim.setDuration(m_zoomMs);
+    m_zoomAnim.start();
+}
+
+void ControlHost::settleZoom(bool opening)
+{
+    m_zoomSettle.stop();
+    if (m_pointerDown && !opening) {
+        m_zoomSettle.start(); // not under a drag
+        Q_EMIT shownChanged();
+        return;
+    }
+    m_laid = m_shown;
+    const ticktock::controls::Point c = pt(m_laid.center.x(), m_laid.center.y());
+    if (m_dial) {
+        m_dial->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
+    }
+    if (m_reel) {
+        m_reel->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
+    }
+    if (m_color) {
+        m_color->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
+    }
+    if (m_pad) {
+        m_pad->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
+    }
+    Q_EMIT shownChanged();
+}
+
+qreal ControlHost::shownScale() const
+{
+    return m_laid.radius > 0 && m_shown.radius > 0 ? m_shown.radius / m_laid.radius : 1;
+}
+
+QPointF ControlHost::shownOffset() const
+{
+    return m_shown.center - m_laid.center * shownScale();
+}
+
+ticktock::controls::Point ControlHost::laid(qreal x, qreal y) const
+{
+    const QPointF p = (QPointF(x, y) - shownOffset()) / shownScale();
+    return pt(p.x(), p.y());
+}
+
+void ControlHost::setZoomMs(int ms)
+{
+    if (ms != m_zoomMs) {
+        m_zoomMs = std::max(0, ms);
+        Q_EMIT zoomMotionChanged();
+    }
+}
+
+void ControlHost::setZoomCurve(const QVariantList &curve)
+{
+    if (curve == m_zoomCurve) {
+        return;
+    }
+    m_zoomCurve = curve;
+    QEasingCurve easing(QEasingCurve::OutCubic);
+    if (curve.size() >= 6 && curve.size() % 6 == 0) {
+        easing = QEasingCurve(QEasingCurve::BezierSpline);
+        for (qsizetype i = 0; i < curve.size(); i += 6) {
+            const auto at = [&](qsizetype k) {
+                return curve.at(i + k).toDouble();
+            };
+            easing.addCubicBezierSegment({at(0), at(1)}, {at(2), at(3)}, {at(4), at(5)});
+        }
+    }
+    m_zoomAnim.setEasingCurve(easing);
+    Q_EMIT zoomMotionChanged();
 }
 
 void ControlHost::syncFlips(const QVariantMap &level)
@@ -694,7 +836,8 @@ void ControlHost::invokePie(const char *method)
 
 bool ControlHost::overReelHub(qreal x, qreal y) const
 {
-    return QLineF(m_reel->center(), QPointF(x, y)).length() <= m_reel->hubRadius();
+    const ticktock::controls::Point p = laid(x, y);
+    return QLineF(m_reel->center(), QPointF(p.x, p.y)).length() <= m_reel->hubRadius();
 }
 
 void ControlHost::activationHeld(bool held)
@@ -718,7 +861,8 @@ void ControlHost::trackBack(qreal x, qreal y, bool press, bool release)
         at = m_pad->model().backCenter();
         radius = m_pad->model().backRadius();
     }
-    const bool over = at && std::hypot(x - at->x, y - at->y) <= radius;
+    const ticktock::controls::Point p = laid(x, y);
+    const bool over = at && std::hypot(p.x - at->x, p.y - at->y) <= radius;
     if (press) {
         m_pressedOnBack = over;
     }
@@ -738,11 +882,11 @@ void ControlHost::pointerMoved(qreal x, qreal y)
 {
     trackBack(x, y, false, false);
     if (m_pad && m_pointerDown) {
-        m_pad->model().move(pt(x, y));
+        m_pad->model().move(laid(x, y));
     } else if (m_color && m_pointerDown) {
-        m_color->model().move(pt(x, y));
+        m_color->model().move(laid(x, y));
     } else if (m_dial && m_pointerDown) {
-        m_dial->model().move(pt(x, y), m_dial->now());
+        m_dial->model().move(laid(x, y), m_dial->now());
     } else if (m_reel) {
         // The hub's hover highlight: only an unpressed move starts it (a
         // finger moves only while down), a drag off the hub ends it.
@@ -753,13 +897,13 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         m_reel->setHubHovered(over && (!m_pointerDown || m_reel->hubHovered()));
         if (m_pointerDown) {
             const double held = m_reel->model().holdProgress();
-            m_reel->model().move(pt(x, y), m_reel->now());
+            m_reel->model().move(laid(x, y), m_reel->now());
             if (held > 0 && held < 1 && m_reel->model().holdProgress() == 0) {
                 qCDebug(lcControls) << "reel hold cancelled by a move to" << x << y;
             }
             m_reel->animate(); // a scrub's step glides on the frame clock
         } else {
-            m_reel->model().hover(pt(x, y)); // aims a letter on the band
+            m_reel->model().hover(laid(x, y)); // aims a letter on the band
         }
     } else if (!controlActive() && m_pie) {
         if (m_triggerPull) {
@@ -792,17 +936,17 @@ void ControlHost::pointerPressed(qreal x, qreal y)
     trackBack(x, y, true, false);
     if (m_pad) {
         m_pointerDown = true;
-        m_pad->model().press(pt(x, y));
+        m_pad->model().press(laid(x, y));
     } else if (m_color) {
         m_pointerDown = true;
-        m_color->model().press(pt(x, y));
+        m_color->model().press(laid(x, y));
     } else if (m_dial) {
         m_pointerDown = true;
-        m_dial->model().press(pt(x, y), m_dial->now());
+        m_dial->model().press(laid(x, y), m_dial->now());
     } else if (m_reel) {
         m_pointerDown = true;
         m_reel->setHubHeld(overReelHub(x, y));
-        m_reel->model().press(pt(x, y), m_reel->now());
+        m_reel->model().press(laid(x, y), m_reel->now());
         m_reel->animate(); // a hold on the letters' band runs on the frame clock
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
@@ -820,7 +964,7 @@ void ControlHost::pointerReleased(qreal x, qreal y)
             return;
         }
         const std::optional<std::size_t> preset = m_pad->model().pressedPreset();
-        switch (m_pad->model().release(pt(x, y))) {
+        switch (m_pad->model().release(laid(x, y))) {
         case ticktock::controls::HubPadModel::Outcome::Back:
             back();
             break;
@@ -835,7 +979,7 @@ void ControlHost::pointerReleased(qreal x, qreal y)
     if (m_color) {
         const bool wasDown = m_pointerDown;
         m_pointerDown = false;
-        if (wasDown && m_color->model().release(pt(x, y)) == ticktock::controls::ColorWheelModel::Outcome::Back) {
+        if (wasDown && m_color->model().release(laid(x, y)) == ticktock::controls::ColorWheelModel::Outcome::Back) {
             back();
         }
         return;
@@ -846,7 +990,7 @@ void ControlHost::pointerReleased(qreal x, qreal y)
         if (!wasDown) {
             return;
         }
-        if (m_dial->model().release(pt(x, y), m_dial->now()) == ticktock::controls::DialModel::Outcome::Back) {
+        if (m_dial->model().release(laid(x, y), m_dial->now()) == ticktock::controls::DialModel::Outcome::Back) {
             back();
             return;
         }
@@ -860,7 +1004,7 @@ void ControlHost::pointerReleased(qreal x, qreal y)
         if (!wasDown) {
             return; // the release of the press that opened it
         }
-        switch (m_reel->model().release(pt(x, y), m_reel->now())) {
+        switch (m_reel->model().release(laid(x, y), m_reel->now())) {
         case ticktock::controls::ReelModel::Outcome::Pick:
             select();
             return;
@@ -988,7 +1132,7 @@ void ControlHost::more()
     if (index < 0) {
         return;
     }
-    Q_EMIT moreRequested(index, m_reel->moreCenter());
+    Q_EMIT moreRequested(index, m_reel->moreCenter() * shownScale() + shownOffset());
 }
 
 void ControlHost::setMoreEnabled(bool enabled)

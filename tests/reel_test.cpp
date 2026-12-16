@@ -603,6 +603,24 @@ private Q_SLOTS:
         }
     }
 
+    void theRingGrowsWithTheReel()
+    {
+        // A zoom that settles takes the orbits along in one step: the view
+        // says the ring's new reach only a moment later, and it is the same.
+        Reel r;
+        r.model.setGeometry(r.centre, 48, 150, 1);
+        r.model.setRingOuter(170);
+        const double before = distance(r.model.backCenter(), r.centre);
+        r.model.setGeometry(r.centre, 96, 300, 2);
+        QCOMPARE(distance(r.model.backCenter(), r.centre), 2 * before);
+        int changes = 0;
+        r.model.changed = [&changes] {
+            ++changes;
+        };
+        r.model.setRingOuter(340);
+        QCOMPARE(changes, 0);
+    }
+
     void namesAlongTheRim()
     {
         Reel r;

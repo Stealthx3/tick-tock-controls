@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
 
 namespace
 {
@@ -96,6 +97,49 @@ QPointF alongSlice(QObject *pie, int index, double d)
     return {lv.value(QStringLiteral("x")).toDouble() + d * std::cos(a), lv.value(QStringLiteral("y")).toDouble() + d * std::sin(a)};
 }
 } // namespace
+
+/// A pie engine whose open control has a zoom of its own
+/// (PieController.separateControlZoom), as far as ControlHost uses one. It
+/// counts the reads of `levels`, which with a long reel are slow.
+class OwnZoomPie : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool controlsAvailable MEMBER controlsAvailable)
+    Q_PROPERTY(bool open MEMBER open)
+    Q_PROPERTY(bool controlActive MEMBER controlActive)
+    Q_PROPERTY(QRectF screen MEMBER screen)
+    Q_PROPERTY(double zoom MEMBER zoom)
+    Q_PROPERTY(QVariantList levels READ levels)
+    Q_PROPERTY(bool separateControlZoom MEMBER separateControlZoom)
+    Q_PROPERTY(double controlZoom MEMBER controlZoom NOTIFY controlGeometryChanged)
+    Q_PROPERTY(double controlHubRadius MEMBER controlHubRadius NOTIFY controlGeometryChanged)
+    Q_PROPERTY(double controlRadius MEMBER controlRadius NOTIFY controlGeometryChanged)
+    Q_PROPERTY(QPointF controlCenter MEMBER controlCenter NOTIFY controlGeometryChanged)
+
+public:
+    QVariantList levels() const
+    {
+        ++levelReads;
+        QVariantList slices;
+        for (int i = 0; i < 240; ++i) {
+            slices << QVariantMap{{QStringLiteral("label"), QStringLiteral("App %1").arg(i)}, {QStringLiteral("enabled"), true}, {QStringLiteral("index"), i}};
+        }
+        // The level stays at the pie's zoom.
+        return {QVariantMap{{QStringLiteral("form"), 4}, {QStringLiteral("path"), QStringList{QStringLiteral("apps")}}, {QStringLiteral("label"), QStringLiteral("Apps")},
+                            {QStringLiteral("slices"), slices}, {QStringLiteral("x"), 640.0}, {QStringLiteral("y"), 400.0}, {QStringLiteral("radius"), 150.0},
+                            {QStringLiteral("hubRadius"), 48.0}}};
+    }
+    bool controlsAvailable = false, open = true, controlActive = true, separateControlZoom = false;
+    QRectF screen{0, 0, 1280, 800};
+    double zoom = 1, controlZoom = 1.5, controlHubRadius = 72, controlRadius = 225;
+    QPointF controlCenter{640, 400};
+    mutable int levelReads = 0;
+
+Q_SIGNALS:
+    void changed();
+    void controlGeometryChanged();
+    void toggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
+};
 
 class ControlHostTest : public QObject
 {
@@ -683,6 +727,215 @@ private Q_SLOTS:
             return nullptr;
         };
         return layer ? find(layer) : nullptr;
+    }
+
+    /// Opens a reel of this many names in the harness's pie, with motion on.
+    void openLongReel(int names)
+    {
+        QString items;
+        for (int i = 0; i < names; ++i) {
+            items += QStringLiteral("%1{\"id\":\"a%2\",\"label\":\"%3%2\",\"action\":{\"type\":\"run\"}}").arg(i ? QStringLiteral(",") : QString()).arg(i).arg(QChar(u'A' + i % 26));
+        }
+        const QString json = QStringLiteral(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"home","label":"Home","items":[{"id":"apps","label":"Apps","items":[%1]},{"id":"b","label":"B","action":{"type":"run"}}]}})").arg(items);
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        click(sliceCentre(pie, 0));
+        QVERIFY(reel());
+        QCOMPARE(reel()->property("count").toInt(), names);
+        root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
+        QVERIFY(host->property("zoomMs").toInt() > 0);
+        QTest::qWait(700); // Back and More have orbited out, the pie's swap is over
+    }
+
+    /// Spies on everything a rebuild would touch in the control layer: shapes'
+    /// paths, texts' fonts, words and layout, and every item's size and place.
+    QList<QSharedPointer<QSignalSpy>> watchLayout(const QString &root)
+    {
+        QList<QSharedPointer<QSignalSpy>> spies;
+        const std::function<void(QObject *)> watch = [&](QObject *o) {
+            for (const char *signal : {"shapePathChanged()", "contentSizeChanged()", "implicitWidthChanged()", "widthChanged()", "heightChanged()", "xChanged()", "yChanged()"}) {
+                if (const int i = o->metaObject()->indexOfSignal(signal); i >= 0) {
+                    spies.append(QSharedPointer<QSignalSpy>::create(o, o->metaObject()->method(i)));
+                }
+            }
+            if (const int i = o->metaObject()->indexOfSignal("changed()"); i >= 0 && QByteArray(o->metaObject()->className()).startsWith("QQuickPath")) {
+                spies.append(QSharedPointer<QSignalSpy>::create(o, o->metaObject()->method(i)));
+            }
+            QSet<QObject *> seen;
+            if (auto *item = qobject_cast<QQuickItem *>(o)) {
+                for (QQuickItem *c : item->childItems()) {
+                    seen << c;
+                    watch(c);
+                }
+            }
+            for (QObject *c : o->children()) {
+                if (!seen.contains(c) && !qobject_cast<QQuickItem *>(c)) {
+                    watch(c);
+                }
+            }
+        };
+        watch(inLayer(root));
+        return spies;
+    }
+
+    void aZoomEasesAndRebuildsNothing()
+    {
+        // The maintainer, 2026-12-16: "A-Z reel zoom is still incredibly
+        // laggy". A notch eases the reel as the pie eases, by one transform:
+        // no shape is built again and no name laid out, with 240 names.
+        openLongReel(240);
+        const auto spies = watchLayout(QStringLiteral("reelZoomed"));
+        QVERIFY2(spies.size() > 200, qPrintable(QString::number(spies.size())));
+        QQuickItem *band = inLayer(QStringLiteral("reelLetterBand"));
+        const auto drawn = [band] {
+            return band->mapRectToScene(QRectF(0, 0, band->width(), band->height())).width();
+        };
+        QSignalSpy hostChanged(host, SIGNAL(shownChanged()));
+        // Down to where the hub's words reach their smallest size on screen
+        // and have to be laid out again, once, when the zoom has settled.
+        const QList<int> zooms{1, 2, -8, 2};
+        for (const int notches : zooms) {
+            const double from = host->property("shownZoom").toDouble();
+            const double width = drawn();
+            hostChanged.clear();
+            QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, notches));
+            // The control's own zoom, with an engine that keeps one.
+            const QVariant own = pie->property("controlZoom");
+            const double to = own.isValid() ? own.toDouble() : pie->property("zoom").toDouble();
+            QVERIFY2(std::abs(to - from) > 0.01, qPrintable(QStringLiteral("%1 %2").arg(from).arg(to)));
+            // Not at once: it starts where it was drawn.
+            QCOMPARE(host->property("shownZoom").toDouble(), from);
+            QVERIFY(std::abs(drawn() - width) < 0.01);
+            QTRY_COMPARE(host->property("shownZoom").toDouble(), to);
+            QVERIFY2(hostChanged.count() > 2, qPrintable(QString::number(hostChanged.count()))); // eased over frames
+            QVERIFY2(std::abs(drawn() / width - to / from) < 1e-3, qPrintable(QStringLiteral("%1 %2").arg(drawn() / width).arg(to / from)));
+        }
+        // Settled: the controller has the real size, and that shows nowhere.
+        QTRY_VERIFY(std::abs(reel()->property("zoom").toDouble() - host->property("shownZoom").toDouble()) < 1e-9);
+        QCOMPARE(host->property("shownScale").toDouble(), 1.0);
+        QTest::qWait(50);
+        for (const auto &spy : spies) {
+            // A shape never; a word or its box at most once a settled zoom.
+            const bool shape = spy->signal().startsWith("shapePath") || spy->signal().startsWith("changed");
+            QVERIFY2(spy->count() <= (shape ? 0 : zooms.size()), qPrintable(QStringLiteral("%1 fired %2 times").arg(QString::fromLatin1(spy->signal())).arg(spy->count())));
+        }
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 3));
+    }
+
+    void inTheMiddleOfAZoomWhatIsDrawnIsHit()
+    {
+        openLongReel(240);
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 4));
+        // Wherever the ease is when this runs, the controller still has the
+        // size it opened with.
+        QTRY_VERIFY(host->property("shownScale").toDouble() > 1.05);
+        const double scale = host->property("shownScale").toDouble();
+        const QPointF offset = host->property("shownOffset").toPointF();
+        const QPointF back = reel()->property("backCenter").toPointF() * scale + offset;
+        QQuickItem *button = inLayer(QStringLiteral("reelBack"));
+        QVERIFY(QLineF(back, button->mapToScene(QPointF(button->width() / 2, button->height() / 2)) + host->property("origin").toPointF()).length() < 1);
+        call("pointerMoved", back);
+        QVERIFY(reel()->property("backAimed").toBool());
+        call("pointerPressed", back);
+        call("pointerReleased", back);
+        QVERIFY(!host->property("controlActive").toBool()); // Back went back
+        // It folds from the size it was drawn at.
+        QCOMPARE(host->property("closingScale").toDouble(), scale);
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, -4));
+    }
+
+    void theThemesRingFollowsTheControl()
+    {
+        // The tick ring round the reel is the look's, in the PieView beside
+        // the layer: it gets the control's eased zoom and place, and 0 once no
+        // control is open. An older look has neither property.
+        QQmlComponent c(&engine);
+        c.setData(R"(
+import QtQuick
+import org.ticktock.controls
+Item {
+    property alias ring: ringLook
+    property var theHost
+    Item { // as the engine's PieView: the look it has loaded, and its pie
+        readonly property Item lookItem: ringLook
+        readonly property var controller: parent.theHost.pie
+        Item { id: ringLook; property real controlRingZoom: -1; property point controlRingCenter: Qt.point(-1, -1) }
+    }
+    ControlLayer { id: controlLayer; anchors.fill: parent; host: parent.theHost; motionScale: 1 }
+})", QUrl());
+        QQmlComponent h(&engine);
+        h.setData("import org.ticktock.controls\nControlHost {}", QUrl());
+        std::unique_ptr<QObject> own(h.create());
+        OwnZoomPie engineSide;
+        engineSide.screen = QRectF(100, 50, 1280, 800);
+        own->setProperty("pie", QVariant::fromValue<QObject *>(&engineSide));
+        std::unique_ptr<QObject> scene(c.createWithInitialProperties({{QStringLiteral("theHost"), QVariant::fromValue(own.get())}}));
+        QVERIFY2(scene, qPrintable(c.errorString()));
+        QObject *ring = scene->property("ring").value<QObject *>();
+        QCOMPARE(ring->property("controlRingZoom").toDouble(), 1.5);
+        QCOMPARE(ring->property("controlRingCenter").toPointF(), QPointF(640, 400)); // the pie's coordinates
+        QVERIFY(own->property("zoomMs").toInt() > 0);
+        engineSide.controlZoom = 1.2;
+        engineSide.controlRadius = 180;
+        engineSide.controlHubRadius = 57.6;
+        engineSide.controlCenter = QPointF(600, 380);
+        int eased = 0;
+        Q_EMIT engineSide.controlGeometryChanged();
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 5000 && own->property("shownZoom").toDouble() != 1.2) {
+            QTest::qWait(1);
+            const double zoom = own->property("shownZoom").toDouble();
+            QCOMPARE(ring->property("controlRingZoom").toDouble(), zoom);
+            QCOMPARE(ring->property("controlRingCenter").toPointF(), own->property("shownCenter").toPointF() - QPointF(100, 50));
+            QCOMPARE(own->property("shownRadius").toDouble(), 180 * zoom / 1.2);
+            eased += zoom > 1.2 && zoom < 1.5;
+        }
+        QVERIFY(eased > 0);
+        QCOMPARE(ring->property("controlRingZoom").toDouble(), 1.2);
+        engineSide.controlActive = false;
+        Q_EMIT engineSide.changed();
+        QCOMPARE(ring->property("controlRingZoom").toDouble(), 0.0);
+    }
+
+    void aControlsOwnZoomReadsNoLevels()
+    {
+        // The engine keeps a zoom for the open control apart from the pie's,
+        // and says so with its own signal: the host takes it from there and
+        // does not read the levels (240 items) again.
+        QQmlComponent c(&engine);
+        c.setData("import org.ticktock.controls\nControlHost {}", QUrl());
+        std::unique_ptr<QObject> own(c.create());
+        QVERIFY2(own, qPrintable(c.errorString()));
+        OwnZoomPie engineSide;
+        own->setProperty("pie", QVariant::fromValue<QObject *>(&engineSide));
+        QVERIFY(engineSide.separateControlZoom);
+        QObject *r = own->property("reel").value<QObject *>();
+        QVERIFY(r);
+        // It opens at the control's size, not the level's.
+        QCOMPARE(r->property("radius").toDouble(), 225.0);
+        QCOMPARE(own->property("shownZoom").toDouble(), 1.5);
+        own->setProperty("zoomMs", 60);
+        QSignalSpy changed(own.get(), SIGNAL(changed()));
+        QSignalSpy reelChanged(r, SIGNAL(changed()));
+        engineSide.levelReads = 0;
+        engineSide.controlZoom = 2;
+        engineSide.controlRadius = 300;
+        engineSide.controlHubRadius = 96;
+        engineSide.controlCenter = QPointF(620, 410);
+        Q_EMIT engineSide.controlGeometryChanged();
+        QCOMPARE(own->property("shownZoom").toDouble(), 1.5);
+        QTRY_COMPARE(own->property("shownZoom").toDouble(), 2.0);
+        QCOMPARE(own->property("shownRadius").toDouble(), 300.0);
+        QCOMPARE(own->property("shownCenter").toPointF(), QPointF(620, 410));
+        QCOMPARE(reelChanged.count(), 0); // not on the way
+        QTRY_COMPARE(r->property("radius").toDouble(), 300.0);
+        QCOMPARE(reelChanged.count(), 1); // once, settled
+        QCOMPARE(r->property("center").toPointF(), QPointF(620, 410));
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(engineSide.levelReads, 0);
     }
 
     void aReelZoomsByOneTransform()
