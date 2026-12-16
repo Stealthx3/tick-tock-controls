@@ -160,6 +160,23 @@ private Q_SLOTS:
         QTRY_VERIFY2(!a.calls.isEmpty() && std::abs(seekOf(a.calls.constLast()) / 1000.0 - there) < 1.5, qPrintable(a.calls.join(u", "_s)));
     }
 
+    void withoutAPlayerItGoesBack()
+    {
+        FakePlayer a(u"alpha"_s), b(u"beta"_s, u"Paused"_s);
+        a.appear();
+        b.appear();
+        MediaPlayerSource s;
+        QTRY_COMPARE(s.players().size(), 3);
+        MusicController c(&s, u"Music"_s);
+        QSignalSpy back(&c, &MusicController::backRequested);
+        a.leave();
+        QTRY_COMPARE(c.song(), u"Song of beta"_s); // the other one: it stays
+        QCOMPARE(back.count(), 0);
+        b.leave();
+        QTRY_COMPARE(back.count(), 1);
+        QVERIFY(!c.available());
+    }
+
     void thePlayersVolume()
     {
         FakePlayer a(u"alpha"_s);

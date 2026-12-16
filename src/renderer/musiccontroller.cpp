@@ -178,7 +178,11 @@ void MusicController::setSource(QObject *source)
 
 void MusicController::sourceStateChanged()
 {
+    const bool was = available();
     m_model->playerChanged(now());
+    if (was && !available()) {
+        Q_EMIT backRequested(); // the last player has gone: nothing to control
+    }
 }
 
 void MusicController::sourceMoved()

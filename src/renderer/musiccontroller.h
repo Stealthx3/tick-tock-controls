@@ -152,6 +152,8 @@ Q_SIGNALS:
     void moved(); ///< The place in the song.
     void coastsChanged();
     void ticked(int direction);
+    /// Back was pressed, or the last player went away: the control is only
+    /// for a player (integration, 2026-12-16).
     void backRequested();
     void volumeRequested(); ///< Open the volume dial in its place.
     void playersRequested(); ///< The Players slice: how one is chosen is the host's.

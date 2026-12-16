@@ -49,7 +49,7 @@ All these numbers are PLACEHOLDERS in `MusicMetrics`.
 ## For the host (`ControlHost`)
 
 - Make `MusicController(source, title)`, then `setGeometry(center, radius, zoom)`, and feed it the intents: they have `ControlHost`'s names.
-- `backRequested()`: back to the pie. `volumeRequested()`: open the dial on `media-volume` in its place; its Back returns here. `playersRequested()`: the Players slice was pressed. How a player is picked is being drawn; the source has `players` and `choose(id)`.
+- Open it only while the source is `available`. `backRequested()`: back to the pie; it also comes when the last player goes away. `volumeRequested()`: open the dial on `media-volume` in its place; its Back returns here. `playersRequested()`: the Players slice was pressed. How a player is picked is being drawn; the source has `players` and `choose(id)`.
 - `ticked(direction)`: the sound and the haptic tick.
 - `MusicView` takes `music`, `motionScale`, `backOrigin`, `active`. `accent` is the amber part for the morph: the progress on the ring, as `angle`, `halfSpan`, `inner`, `outer`.
 - The glyphs `tt-repeat` and `tt-players` are PLACEHOLDER names until tick-tock-themes has them.
