@@ -42,7 +42,7 @@ Standard speed is twice the authored time.
 | Color knob and hub follow | 25 ms | 50 ms | matches |
 | Pull: spring back | 180 ms | 360 ms | matches |
 | Pull: pulses and shake | 120 to 24 ms | same; a sideways shake up to 3 px with the tension, or a 70 ms colour pulse under reduced motion (placeholders) | decided (2026-12-11): the pull feel, 2026-12-10, replaced the tremble; sizes await the motion studies |
-| Pull: past the notch | 140 ms snap, flash, strong click | 280 ms OutBack, flash, after the resistance curve (40% drawn at the notch, resistance 1.5, placeholder); snapped, it follows the pointer with no shake and unsnaps 4 px back inside the notch (maintainer, 2026-12-13) | matches (re-checked 2026-12-11) |
+| Pull: past the notch | 140 ms snap, flash, strong click | 280 ms OutCubic, flash, after the resistance curve (half drawn at the notch, resistance 1, placeholder); the stretch ends at the notch, 110 px out, with no shake, and it unsnaps 4 px back inside the notch and comes in with the pointer (the maintainer, 2026-12-13 and 2026-12-16) | matches (re-checked 2026-12-11) |
 | Reel letters' band: aim, tap, hold | decision 2026-12-10: about 90 ms; ×1.7 pulse settling to ×1.35, sweep about 220–260 ms; hold 0.4 s, 6 px slop | 90 ms; 80 + 160 ms pulse, 220 ms sweep; 400 ms, 6 px (scaled by motion speed, the hold not) | matches (2026-12-11) |
 | Reel momentum | 380 ms time constant | 760 ms | matches |
 | Reel letter spin, fold | 320 ms, 220 ms | 640 ms, 440 ms | matches |

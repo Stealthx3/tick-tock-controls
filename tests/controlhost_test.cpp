@@ -186,6 +186,8 @@ class ControlHostTest : public QObject
     {
         return newest(pie).value(QStringLiteral("radius")).toDouble();
     }
+    /// How far past the rim the pull snaps, at zoom 1 (PullSettings).
+    static constexpr double notch = 110;
     /// Press on the Delete slice and drag outward to `to` past the rim, in steps.
     void pullTo(double to, double from = 0)
     {
@@ -1482,14 +1484,14 @@ Item {
         QVERIFY(pull()->property("held").toBool());
         QVERIFY(!pull()->property("locked").toBool());
         QCOMPARE(pull()->property("label").toString(), QStringLiteral("Delete"));
-        QVERIFY(std::abs(pull()->property("progress").toDouble() - 40.0 / 72) < 1e-6);
-        for (double d = 48; d <= 80; d += 8) {
+        QVERIFY(std::abs(pull()->property("progress").toDouble() - 40.0 / notch) < 1e-6);
+        for (double d = 48; d <= notch + 10; d += 8) {
             call("pointerMoved", alongSlice(pie, 5, rim() + d));
         }
         QVERIFY(pull()->property("locked").toBool());
         QCOMPARE(ticked.count(), 1); // the one strong click
         QCOMPARE(ticked.first().at(0).toString(), QStringLiteral("pull"));
-        call("pointerReleased", alongSlice(pie, 5, rim() + 80));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch + 8));
         QCOMPARE(activated.count(), 1);
         QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
         QVERIFY(!pie->property("open").toBool());
@@ -1517,7 +1519,7 @@ Item {
         // another gesture) ends with no outcome, wherever it is.
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         // A pull past the notch springs back.
-        pullTo(90);
+        pullTo(notch + 18);
         QVERIFY(pull()->property("locked").toBool());
         QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
         QCOMPARE(activated.count(), 0);
@@ -1566,11 +1568,11 @@ Item {
     void pullDraggedBackOutUnlocks()
     {
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
-        pullTo(90);
+        pullTo(notch + 18);
         QVERIFY(pull()->property("locked").toBool());
-        call("pointerMoved", alongSlice(pie, 5, rim() + 72 - 30));
+        call("pointerMoved", alongSlice(pie, 5, rim() + notch - 30));
         QVERIFY(!pull()->property("locked").toBool());
-        call("pointerReleased", alongSlice(pie, 5, rim() + 72 - 30));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch - 30));
         QCOMPARE(activated.count(), 0);
         QVERIFY(pie->property("open").toBool());
     }
@@ -1582,11 +1584,12 @@ Item {
         // notch (inside the old 25 px of give), nothing happens.
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         QSignalSpy pulsed(host, SIGNAL(pulsed(QString, double)));
-        pullTo(90);
+        pullTo(notch + 18);
         QVERIFY(pull()->property("locked").toBool());
-        // Snapped: the drawn pull follows the pointer, and no pulses come.
-        call("pointerMoved", alongSlice(pie, 5, rim() + 100));
-        QVERIFY(std::abs(pull()->property("drawn").toDouble() - 100) < 1e-6);
+        // Snapped: it is drawn at the notch, however far out the pointer
+        // goes (the maintainer, 2026-12-16), and no pulses come.
+        call("pointerMoved", alongSlice(pie, 5, rim() + notch + 60));
+        QVERIFY(std::abs(pull()->property("drawn").toDouble() - notch) < 1e-6);
         pulsed.clear();
         QTest::qWait(300);
         QCOMPARE(pulsed.count(), 0);
@@ -1604,14 +1607,79 @@ Item {
         };
         QQuickItem *view = named(layer, QStringLiteral("pullHint"))->parentItem();
         QCOMPARE(view->property("shake").toDouble(), 0.0);
-        // Back out of the snap: it unsnaps, the resistance and pulses resume.
-        call("pointerMoved", alongSlice(pie, 5, rim() + 72 - 10));
+        // Back out of the snap: it unsnaps and comes in with the pointer;
+        // the pulses resume.
+        call("pointerMoved", alongSlice(pie, 5, rim() + notch - 10));
         QVERIFY(!pull()->property("locked").toBool());
-        QVERIFY(pull()->property("drawn").toDouble() < 72 - 10 - 20);
+        QVERIFY(std::abs(pull()->property("drawn").toDouble() - (notch - 10)) < 1e-6);
+        QVERIFY(std::abs(view->property("shown").toDouble() - (notch - 10)) < 1e-6);
         QTRY_VERIFY(pulsed.count() > 0);
-        call("pointerReleased", alongSlice(pie, 5, rim() + 72 - 10));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch - 10));
         QCOMPARE(activated.count(), 0);
         QVERIFY(pie->property("open").toBool());
+    }
+
+    void theSnapEndsAtTheNotchAndFollowsBack()
+    {
+        // The maintainer, 2026-12-16: the stretch animation stops at the
+        // click and does not extend past it, and it follows the pointer back.
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        layer->setProperty("motionScale", 1);
+        const std::function<QQuickItem *(QQuickItem *)> findView = [&findView](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == QLatin1String("pullHint")) {
+                return item->parentItem();
+            }
+            for (QQuickItem *c : item->childItems()) {
+                if (QQuickItem *found = findView(c)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        pullTo(notch - 4);
+        QQuickItem *view = findView(layer);
+        QVERIFY(view);
+        const auto shown = [view] {
+            return view->property("shown").toDouble();
+        };
+        const double before = shown();
+        QVERIFY(before > 0 && before < notch - 20);
+        // The snap starts where the slice was drawn, and only grows, to the
+        // notch and no further, while the pointer goes on out.
+        call("pointerMoved", alongSlice(pie, 5, rim() + notch + 5));
+        QVERIFY(pull()->property("locked").toBool());
+        QVERIFY2(std::abs(shown() - before) < 5, qPrintable(QStringLiteral("%1 after %2").arg(shown()).arg(before)));
+        double last = shown();
+        double out = notch + 5;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 5000 && shown() < notch - 1e-6) {
+            QTest::qWait(5);
+            call("pointerMoved", alongSlice(pie, 5, rim() + (out += 1)));
+            QVERIFY2(shown() >= last - 1e-6 && shown() <= notch + 1e-6, qPrintable(QStringLiteral("%1 after %2").arg(shown()).arg(last)));
+            last = shown();
+        }
+        QVERIFY(std::abs(shown() - notch) < 1e-6);
+        // Back in: at the pointer on every move, with nothing easing.
+        for (double s = notch - 2; s > 30; s -= 9) {
+            call("pointerMoved", alongSlice(pie, 5, rim() + s));
+            QVERIFY2(std::abs(shown() - s) < 1e-6, qPrintable(QStringLiteral("%1 at %2").arg(shown()).arg(s)));
+        }
+        // Out, snapped, and turned back while the snap still plays: no leap
+        // on any move, and never past the pointer.
+        call("pointerMoved", alongSlice(pie, 5, rim() + notch + 1));
+        QVERIFY(pull()->property("locked").toBool());
+        double at = notch;
+        for (double s = notch - 3; s > 10; s -= 6) {
+            const double was = shown();
+            call("pointerMoved", alongSlice(pie, 5, rim() + s));
+            QVERIFY2(std::abs(shown() - was) <= at - s + 1e-6, qPrintable(QStringLiteral("%1 after %2 at %3").arg(shown()).arg(was).arg(s)));
+            QVERIFY(shown() <= s + 1e-6);
+            at = s;
+        }
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        call("pointerReleased", alongSlice(pie, 5, rim() + at));
+        QCOMPARE(activated.count(), 0);
     }
 
     void aPullShakesHarderTowardTheNotch()
@@ -1646,11 +1714,11 @@ Item {
         };
         pullTo(10);
         const double far = peakShake(15);
-        const double near = peakShake(65);
+        const double near = peakShake(100);
         QVERIFY2(far > 0, qPrintable(QString::number(far)));
         QVERIFY2(near > 2.5 && near <= 4.0, qPrintable(QString::number(near)));
         QVERIFY2(far < near, qPrintable(QStringLiteral("%1 %2").arg(far).arg(near)));
-        call("pointerReleased", alongSlice(pie, 5, rim() + 65));
+        call("pointerReleased", alongSlice(pie, 5, rim() + 100));
     }
 
     void aPullClosingWithThePieSaysNothing()
@@ -1795,11 +1863,11 @@ Item {
         for (double a = unturned - 10; a >= unturned - 90; a -= 10) {
             call("pointerMoved", around(a, rim() + 30));
         }
-        call("pointerMoved", around(unturned - 90, rim() + 80));
+        call("pointerMoved", around(unturned - 90, rim() + notch + 8));
         QVERIFY(pull()->property("locked").toBool());
         QVERIFY(std::abs(std::remainder(rotation() + 90, 360)) < 1e-6);
         QCOMPARE(QAccessible::queryAccessibleInterface(named(layer, QStringLiteral("pullAccess")))->text(QAccessible::Description), QStringLiteral("Release to confirm"));
-        call("pointerReleased", around(unturned - 90, rim() + 80));
+        call("pointerReleased", around(unturned - 90, rim() + notch + 8));
         QCOMPARE(activated.count(), 1);
         QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
     }
@@ -1890,7 +1958,7 @@ Item {
         for (int i = 1; i <= 12; ++i) {
             move(around(side + toTop * i / 12, rim() + 4 + i));
         }
-        for (double d = rim() + 20; d <= rim() + 84; d += 8) {
+        for (double d = rim() + 20; d <= rim() + notch + 12; d += 8) {
             move(around(0, d));
         }
         QVERIFY(pull()->property("locked").toBool());
@@ -1898,7 +1966,7 @@ Item {
         // The ring has turned Remove from straight down to straight up.
         const double turned = newestTurn(pie);
         QVERIFY2(std::abs(std::remainder(turned - 180, 360)) < 1e-6, qPrintable(QString::number(turned)));
-        call("pointerReleased", around(0, rim() + 84));
+        call("pointerReleased", around(0, rim() + notch + 12));
         QCOMPARE(activated.count(), 1);
         QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
         QVERIFY(!pie->property("open").toBool());
@@ -1921,10 +1989,10 @@ Item {
     {
         // A press in the hub carried out across the rim grabs the slice at the rim.
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
-        pullTo(90, 10);
+        pullTo(notch + 18, 10);
         QVERIFY(pull() && pull()->property("locked").toBool());
         QCOMPARE(pull()->property("grab").toDouble(), rim());
-        call("pointerReleased", alongSlice(pie, 5, rim() + 90));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch + 18));
         QCOMPARE(activated.count(), 1);
     }
 
@@ -2443,9 +2511,9 @@ Item {
         }
         QMetaObject::invokeMethod(pie, "dismiss");
         summon();
-        pullTo(90); // past the notch: one click as it locks
+        pullTo(notch + 18); // past the notch: one click as it locks
         QCOMPARE(heard(), 1);
-        call("pointerReleased", alongSlice(pie, 5, rim() + 90));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch + 18));
         layer->setProperty("tickSound", before);
     }
 
@@ -2480,9 +2548,9 @@ Item {
         QMetaObject::invokeMethod(host, "back");
         QMetaObject::invokeMethod(pie, "dismiss");
         summon();
-        pullTo(90);
+        pullTo(notch + 18);
         QCOMPARE(heard(), QStringList{QStringLiteral("notch")});
-        call("pointerReleased", alongSlice(pie, 5, rim() + 90));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch + 18));
         layer->setProperty("tickSound", before);
     }
 

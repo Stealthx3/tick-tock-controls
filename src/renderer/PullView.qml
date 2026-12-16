@@ -7,8 +7,8 @@
 //
 // Timings at the default half-speed look (motion studies, "Pull past the
 // rim", guesses): let go early, it springs back in 360 ms (180 authored);
-// past the notch it snaps a little beyond and settles back while the notch
-// flashes, 280 ms (140 authored).
+// at the notch it snaps the rest of the way while the notch flashes, 280 ms
+// (140 authored), and the stretch ends there (the maintainer, 2026-12-16).
 //
 // The rotating pull (maintainer, 2026-12-10): everything is drawn along the
 // pie's turn toward the pointer, which the engine owns; the words stay
@@ -17,8 +17,9 @@
 // notch. Under reduced motion it pulses in colour instead (PLACEHOLDER:
 // 70 ms brighter).
 //
-// The snap (maintainer, 2026-12-13): snapped, the shake stops and the pull
-// follows the pointer, armed; brought back out, the shake resumes. Each
+// The snap (maintainer, 2026-12-13): snapped, the shake stops, armed; brought
+// back inside the notch the slice comes with the pointer and the shake
+// resumes. The fill is steady at its strongest only while armed. Each
 // pulse jumps the highlight to its offset at once and lets it settle back over
 // `shakeSettle` ms, so every pulse is on screen for several frames at 120 Hz
 // (a 12 + 12 ms jog reached the screen in one frame of fourteen, at under
@@ -58,31 +59,36 @@ Item {
     readonly property real ownAngle: pull?.angle ?? 0
     readonly property real ownFrom: pull?.from ?? 0
     readonly property real ownTo: pull?.to ?? 0
-    /// The stretch drawn: the pointer's through the resistance curve, the
-    /// pointer's own once snapped, 0 once let go.
-    property real shown: !held ? 0 : (pull?.drawn ?? 0)
-    /// The snap (or the unsnap) is under way: `shown` eases to the new curve.
-    property bool snapping: false
+    /// The stretch drawn: the model's (the pointer's through the resistance
+    /// curve, the notch once snapped, with the pointer on the way back), less
+    /// what the snap has still to cover; 0 once let go.
+    property real shown: !held ? 0 : Math.max(0, (pull?.drawn ?? 0) - snapLag)
+    onShownChanged: if (held && !(pull?.locked ?? false)) beforeSnap = shown
+    Behavior on shown { // the spring back
+        enabled: view.motionScale > 0 && !view.held
+        NumberAnimation { duration: 360 * view.motionScale; easing.type: Easing.OutCubic }
+    }
+    /// The snap covers the rest of the way and ends at the notch, never past
+    /// it (the maintainer, 2026-12-16). It is a lag that runs out, not an
+    /// animation of `shown`: a pointer that turns back meanwhile is followed
+    /// with no leap.
+    property real snapLag: 0
+    property real beforeSnap: 0
+    NumberAnimation { id: snapAnim; target: view; property: "snapLag"; to: 0; duration: 280 * view.motionScale; easing.type: Easing.OutCubic }
     readonly property bool locked: pull?.locked ?? false
     onLockedChanged: {
-        snapping = true
-        snapDone.restart()
-        if (locked) {
-            // Snapped: the vibration stops.
-            shakeSettleAnim.stop()
-            shake = 0
-            glow = 0
+        if (!locked) {
+            return // the slice comes back with the pointer as it is
         }
-    }
-    Timer { id: snapDone; interval: 300 * Math.max(view.motionScale, 0.01); onTriggered: view.snapping = false }
-    Behavior on shown {
-        // Only for the snap, the unsnap and the spring back: snapped, the
-        // pull follows the pointer as it moves.
-        enabled: view.motionScale > 0 && (!view.held || view.snapping)
-        NumberAnimation {
-            duration: (view.held ? 280 : 360) * view.motionScale
-            easing.type: view.held ? Easing.OutBack : Easing.OutCubic
+        snapAnim.stop()
+        if (view.motionScale > 0) {
+            snapLag = Math.max(0, (pull?.drawn ?? 0) - beforeSnap)
+            snapAnim.start()
         }
+        // Snapped: the vibration stops.
+        shakeSettleAnim.stop()
+        shake = 0
+        glow = 0
     }
     /// The shake, sideways (px), and the reduced-motion colour pulse (0 to 1).
     property real shake: 0
@@ -150,7 +156,7 @@ Item {
                 y: view.shake * Math.sin(view.ownAngle * Math.PI / 180)
             }
             ShapePath {
-                fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, Math.min(1, 0.35 + 0.5 * (view.pull?.tension ?? 0) + 0.3 * view.glow))
+                fillColor: Qt.rgba(view.danger.r, view.danger.g, view.danger.b, Math.min(1, (view.locked ? 0.85 : 0.35 + 0.2 * (view.pull?.progress ?? 0)) + 0.3 * view.glow))
                 strokeColor: view.danger
                 strokeWidth: 2
                 strokeStyle: ShapePath.DashLine

@@ -94,6 +94,21 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-controls.host.animation-speed
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_animationspeed_test>)
 
+        # Whatever is playing, against fake MPRIS players.
+        find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus Gui Network Qml)
+        find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Service)
+        add_executable(controls_mediaplayer_test host/mediaplayer_test.cpp)
+        foreach(_source mediaplayersource mprisplayer mprisvalues covercache)
+            target_sources(controls_mediaplayer_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/media/${_source}.cpp)
+        endforeach()
+        target_include_directories(controls_mediaplayer_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
+        target_compile_definitions(controls_mediaplayer_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+        target_link_libraries(controls_mediaplayer_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui)
+        add_dependencies(controls_mediaplayer_test TickTockControlsDesktopQml)
+        add_test(NAME tick-tock-controls.host.media-player
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_mediaplayer_test>)
+        set_tests_properties(tick-tock-controls.host.media-player PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
+
         # The output volume binding against a real PipeWire and WirePlumber.
         if(TICKTOCK_CONTROLS_HAVE_VOLUME)
             add_executable(controls_outputvolume_test host/outputvolume_test.cpp

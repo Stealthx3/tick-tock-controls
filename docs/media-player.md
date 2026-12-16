@@ -1,0 +1,106 @@
+# The media player source
+
+`MediaPlayerSource` is whatever is playing (artbook rule 1.5: the home pie's Music): the media players on the session bus, the one of them that counts, and what can be done with it. It draws nothing. The music control and its bindings read it.
+
+- In QML: `MediaPlayerSource`, in `org.ticktock.controls.desktop` (a normal element, one instance is enough).
+- In C++: `src/host/media/mediaplayersource.h`.
+- Players are found over MPRIS (`org.mpris.MediaPlayer2.*`). A phone's players come through KDE Connect, named "Player - Phone".
+
+## Which players, and which one counts
+
+As Plasma's own media widget (the maintainer, 2026-12-16). Its rules are the same in Plasma 6.6, 6.7 and 6.8 (plasma-workspace's `libkmpris`).
+
+**The list:** every MPRIS player that answers and has a name (`Identity`), in the order they came.
+- A player's name is its own; its icon is its desktop entry's, else `emblem-music-symbolic`.
+- While Plasma's browser integration plays for a browser (it names the browser's process, `kde:pid`), the browser's own player is left out: browser integration knows more.
+- **Two additions to Plasma's rules**, which only take out exact repeats: one player under two bus names (VLC) is listed once, and `playerctld`, which shows another player again, is left out.
+
+**Automatic,** the default and the list's first entry:
+- it stays with a player while that one plays;
+- when that one doesn't play and another starts, it goes to the one that started;
+- when that one stops or pauses while others play, it goes to the first of them in the list;
+- when none plays, it stays where it is; when its player goes away, it goes to the first one that plays, else to the first.
+
+**Or one chosen player** (`choose(id)`), until it goes away; then automatic again. A choice isn't kept after a logout, as in Plasma.
+
+### Why not Plasma's own QML module
+
+`org.kde.plasma.private.mpris` offers the same model. It isn't used, because:
+- **It is private:** no headers are installed, and no promise is made to keep it.
+- **It can stop the program:** a call the player can't take trips an assertion (`Q_ASSERT_X`) in a debug build, and a new player costs a blocking call.
+- **It doesn't say what failed,** and a hung player isn't noticed, so a control couldn't go back to the true value.
+- **It leaves the rest to the widget:** no clock for the position, and covers from the web as they are.
+
+The behavior is kept the same by porting the rules (named in `mediaplayersource.cpp` after their originals) and by tests for each of them, with the cases of Plasma's own widget tests.
+
+## What it gives
+
+Everything notifies with `changed()`, except where the table names another signal.
+
+| Property | Type | Meaning |
+|---|---|---|
+| `available` | bool | There is a player. If not, offer `openDefaultApp()`. |
+| `players` | list of maps | What can be chosen: the automatic entry first (`automatic` true, `id` empty), then every player. Each has `id`, `automatic`, `name`, `icon` (a theme icon's name), `status`, `title` and `current` (it is the one chosen). Empty without a player. Signal: `playersChanged()`. |
+| `playerId`, `playerName`, `playerIcon` | string | The current player. |
+| `automatic` | bool | False while a player is chosen. |
+| `followedId`, `followedName` | string | The player automatic follows, also while another is chosen. Signal: `playersChanged()`. |
+| `responding` | bool | False while it leaves calls unanswered. Requests are refused until it answers again. |
+| `status` | string | `"playing"`, `"paused"` or `"stopped"` |
+| `playing` | bool | |
+| `title`, `artist`, `album` | string | One line each, empty when not given. As Plasma: without a title the file's name, without an artist the album's, and for a local file without an album its folder. Several artists are joined with ", ". |
+| `cover` | url | A local file, or empty. Signal: `coverChanged()`. See below. |
+| `length` | ms | 0: unknown (a stream). |
+| `position` | ms | Right whenever it is read. Signal: `positionChanged()`, when it jumps and every `positionInterval`. |
+| `hasPosition` | bool | False when the player does not know where it is. |
+| `positionInterval` | ms, writable | How often `positionChanged()` comes while playing. 0, the default: never. Set it while the position is on screen, so nothing wakes up for it otherwise. |
+| `rate` | number | 1 is normal speed. |
+| `volume`, `hasVolume`, `canSetVolume` | number, bool, bool | 0 to 1 (a player may be above 1). `canSetVolume` also turns false when a player ignores the volume it is given, as Chromium does. |
+| `shuffle`, `hasShuffle` | bool | |
+| `loop`, `hasLoop` | string, bool | `"off"`, `"track"` or `"list"` |
+| `canControl`, `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek`, `canRaise`, `canQuit`, `canSetFullscreen` | bool | As the player says. The first six are false when `CanControl` is. |
+| `hasDefaultApp`, `defaultAppName`, `defaultAppIcon` | bool, string, string | The default music app. Signal: `defaultAppChanged()`. |
+
+**Show titles and names as plain text** (`textFormat: Text.PlainText`). They come from apps and web pages.
+
+## What it does
+
+Every call returns at once. False: not sent, because there is no player, it cannot do that, or it is not responding. True: sent; the properties change when the player says so.
+
+A request that was sent and then failed gives `requestFailed(action)`, once: the player refused it, ignored it, did not answer within 3 s (PLACEHOLDER) or went away. A control then shows the property again, as with a binding's `rejected()`.
+
+| Call | `action` | |
+|---|---|---|
+| `playPause()`, `next()`, `previous()` | the same names | |
+| `seekBy(ms)` | `seek` | Negative goes back. |
+| `seekTo(ms)` | `seek` | For scrubbing: while one is on its way, only the newest follows. |
+| `setVolume(v)` | `volume` | 0 to 1; likewise only the newest follows. |
+| `setShuffle(on)` | `shuffle` | |
+| `setLoop("off" / "track" / "list")` | `loop` | |
+| `raise()` | `raise` | The player's window. |
+| `choose(id)` | | An `id` from `players`; empty is automatic. |
+| `refresh()` | | Asks every player for its state again. Call it when the control opens, for players that change without saying so. |
+| `openDefaultApp()` | `openDefaultApp` | See below. |
+
+`position` moves at once on a seek, and goes back if the seek fails. Every other property waits for the player.
+
+## Nothing open: the default music app
+
+`openDefaultApp()` starts the app System Settings' Default Applications shows as the music player: the preferred app for `audio/mpeg` (the same look-up as that page's).
+
+- With none set by hand, that is the app the system prefers among those that play audio, as the page shows too.
+- **If no installed app plays audio,** `hasDefaultApp` is false, and `openDefaultApp()` returns false and starts nothing. What the control shows then is a design question (open point).
+
+## Covers
+
+- A local file is passed on unread, so a file on a share that hangs holds nothing up. Draw it with `asynchronous: true`, and expect that it may fail to load: a Flatpak app may name a file only it can see.
+- A data URL is written to the cache.
+- One from the web is fetched into the cache in the background. `cover` is empty until it is there, and the last track's cover goes at once.
+- The cache is `~/.cache/tick-tock/covers`, for the user only: 100 files (PLACEHOLDER), the least recently used go first. A fetch sends no cookies, stops at 10 MB or 15 s (PLACEHOLDERS) and keeps only a raster image.
+
+## Positions
+
+A clock keeps the position. It is read over D-Bus when something happens (the player appears; its status, rate or track changes; a seek), and once more a second later, since many players give the old place at first. `Seeked` corrects it. A player that still says 0 after a second of playing does not know, and `hasPosition` turns false.
+
+## Tests
+
+`tick-tock-controls.host.media-player`: fake players on a private bus that leave things out, send wrong types, ignore what they are told, hang, or go away in mid-call. With `TICKTOCK_REAL_PLAYER=1`, the same program only reads a real player on the session bus and compares the clock with the player's own position.
