@@ -869,6 +869,7 @@ private Q_SLOTS:
         show(u"slow"_s, u"Two"_s);
         QTRY_COMPARE(s.title(), u"slow"_s);
         QVERIFY(s.cover().isEmpty());
+        QTRY_COMPARE(web.asked.count(u"/slow"_s), 1); // on its way, before the next track cuts it off
         show(u"blue"_s, u"Three"_s);
         QTRY_VERIFY(!s.cover().isEmpty());
         QCOMPARE(colorOf(s.cover()), QColor(Qt::blue));

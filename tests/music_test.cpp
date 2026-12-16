@@ -24,8 +24,17 @@ public:
         s.track = "one";
         s.length = 240;
         s.volume = 0.5;
-        s.players = 1;
+        open({"elisa"});
     }
+    /// The sources: automatic, following the first, and these players.
+    void open(const std::vector<std::string> &players, const std::string &chosen = {})
+    {
+        s.sources = {{"", chosen.empty(), s.playing}};
+        for (const std::string &p : players) {
+            s.sources.push_back({p, p == chosen, p == players.front() && s.playing});
+        }
+    }
+    void choose(const std::string &id) override { calls << QStringLiteral("choose ") + QString::fromStdString(id); }
     State state() const override { return s; }
     double position() const override { return at; }
     void playPause() override { calls << QStringLiteral("playPause"); }
@@ -116,9 +125,10 @@ private Q_SLOTS:
         QCOMPARE(at(51, 120), MusicPart::Volume);
         QCOMPARE(at(309, 120), MusicPart::Volume);
         QCOMPARE(at(90, 120), MusicPart::Next);
-        QCOMPARE(at(145, 120), MusicPart::Shuffle);
-        QCOMPARE(at(180, 120), MusicPart::Players);
-        QCOMPARE(at(215, 120), MusicPart::Repeat);
+        QCOMPARE(at(129, 120), MusicPart::Shuffle);
+        QCOMPARE(at(179, 120), MusicPart::Shuffle);
+        QCOMPARE(at(181, 120), MusicPart::Repeat);
+        QCOMPARE(at(231, 120), MusicPart::Repeat);
         QCOMPARE(at(270, 120), MusicPart::Previous);
         QCOMPARE(at(90, 160), MusicPart::Ring);
         QCOMPARE(at(90, 172), MusicPart::Ring);
@@ -152,10 +162,6 @@ private Q_SLOTS:
                  (QStringList{QStringLiteral("playPause"), QStringLiteral("next"), QStringLiteral("previous"), QStringLiteral("shuffle 1"), QStringLiteral("loop 1"),
                               QStringLiteral("loop 2"), QStringLiteral("loop 0")})); // off, all, one, off
         QCOMPARE(click(r.slice(0)), MusicModel::Outcome::OpenVolume);
-        QCOMPARE(click(r.slice(180)), MusicModel::Outcome::None); // one player: nothing to choose
-        r.player.s.players = 2;
-        r.model.playerChanged(r.t);
-        QCOMPARE(click(r.slice(180)), MusicModel::Outcome::OpenPlayers);
         QCOMPARE(click(r.model.backCenter()), MusicModel::Outcome::Back);
         // Let go elsewhere: nothing.
         r.player.calls.clear();
@@ -173,7 +179,7 @@ private Q_SLOTS:
         Rig r;
         r.player.s.canNext = r.player.s.canShuffle = r.player.s.canSetVolume = r.player.s.canSeek = false;
         r.model.playerChanged(r.t);
-        for (const MusicPart p : {MusicPart::Next, MusicPart::Shuffle, MusicPart::Volume, MusicPart::Ring, MusicPart::Players}) {
+        for (const MusicPart p : {MusicPart::Next, MusicPart::Shuffle, MusicPart::Volume, MusicPart::Ring}) {
             QVERIFY(!r.model.enabled(p));
         }
         QVERIFY(r.model.enabled(MusicPart::Previous) && r.model.enabled(MusicPart::Back));
@@ -534,6 +540,202 @@ private Q_SLOTS:
         QCOMPARE(r.model.position(), 70.0);
         r.run(400);
         QCOMPARE(r.player.seeks.constLast(), 70.0);
+    }
+
+    // ---- The pills ----
+
+    void pillsShareTheArcEvenly()
+    {
+        Rig r;
+        QVERIFY(r.model.pills().empty()); // one player: nothing to choose
+        for (const std::size_t n : {2, 3, 5, 7}) {
+            std::vector<std::string> players;
+            for (std::size_t i = 0; i < n; ++i) {
+                players.push_back("p" + std::to_string(i));
+            }
+            r.player.open(players);
+            r.model.playerChanged(r.t);
+            r.run(400);
+            const auto &pills = r.model.pills();
+            QCOMPARE(pills.size(), n + 1);
+            QVERIFY(pills.front().automatic && pills.front().chosen && pills.front().id.empty());
+            QVERIFY(near(pills.front().from, -60, 1e-6) && near(pills.back().to, 60, 1e-6)); // 10 to 2 o'clock
+            for (std::size_t i = 0; i < pills.size(); ++i) {
+                QVERIFY(near(pills[i].to - pills[i].from, pills[0].to - pills[0].from, 1e-6));
+                QVERIFY(i == 0 || near(pills[i].from - pills[i - 1].to, 2.4, 1e-6));
+                QVERIFY(i == 0 || pills[i].id == players[i - 1]);
+                QCOMPARE(pills[i].grown, 1.0);
+            }
+        }
+        // On Back's orbit.
+        QCOMPARE(r.model.orbitRadius(), distance({400, 300}, r.model.backCenter()));
+        QVERIFY(!r.model.busy());
+    }
+
+    void aPillChoosesItsPlayer()
+    {
+        Rig r;
+        r.player.open({"elisa", "firefox"});
+        r.model.playerChanged(r.t);
+        r.run(400);
+        const auto at = [&r](double angle) {
+            return pointAt({400, 300}, angle, r.model.orbitRadius());
+        };
+        const auto click = [&r](Point p) {
+            r.model.press(p, r.t);
+            return r.model.release(p, r.t += 50);
+        };
+        r.model.hover(at(0));
+        QCOMPARE(r.model.aimed(), MusicPart::Pill);
+        QCOMPARE(r.model.aimedPill(), std::string("elisa"));
+        click(at(0));
+        click(at(50));
+        click(at(-50));
+        QCOMPARE(r.player.calls, (QStringList{QStringLiteral("choose elisa"), QStringLiteral("choose firefox"), QStringLiteral("choose ")}));
+        // Pressed and let go on another: nothing.
+        r.model.press(at(0), r.t);
+        r.model.release(at(50), r.t += 50);
+        // Between two, and below the arc's ends.
+        QVERIFY(r.model.partAt(at(r.model.pills()[0].to + 1.2)) != MusicPart::Pill);
+        QVERIFY(r.model.partAt(at(65)) != MusicPart::Pill);
+        QCOMPARE(r.player.calls.size(), 3);
+    }
+
+    void pillsEaseWhenAPlayerComesOrGoes()
+    {
+        Rig r;
+        r.player.open({"elisa", "firefox"});
+        r.model.playerChanged(r.t);
+        r.run(400);
+        const double was = r.model.pills()[1].from;
+        r.player.open({"elisa", "firefox", "phone"});
+        r.model.playerChanged(r.t);
+        QCOMPARE(r.model.pills().size(), 4u);
+        QCOMPARE(r.model.pills()[1].from, was); // from where it was
+        QCOMPARE(r.model.pills()[3].grown, 0.0); // the new one from nothing
+        r.run(96);
+        const auto mid = r.model.pills();
+        QVERIFY(mid[1].from < was && mid[1].from > -60 + 28.2 + 2.4 - 0.01);
+        QVERIFY(mid[3].grown > 0 && mid[3].grown < 1);
+        QVERIFY(r.model.busy());
+        // The pointer hits them where they are drawn now.
+        for (const MusicPill &k : mid) {
+            r.model.hover(pointAt({400, 300}, (k.from + k.to) / 2, r.model.orbitRadius()));
+            QCOMPARE(r.model.aimedPill(), k.id);
+        }
+        r.run(400);
+        QVERIFY(!r.model.busy());
+        // One goes: it shrinks away, and takes no click meanwhile.
+        r.player.open({"firefox", "phone"});
+        r.model.playerChanged(r.t);
+        QCOMPARE(r.model.pills().size(), 4u);
+        QVERIFY(r.model.pills().back().leaving);
+        QCOMPARE(r.model.activatePill("elisa"), MusicModel::Outcome::None);
+        QVERIFY(r.player.calls.isEmpty());
+        r.run(400);
+        QCOMPARE(r.model.pills().size(), 3u);
+        // Down to one player: none at all.
+        r.player.open({"firefox"});
+        r.model.playerChanged(r.t);
+        r.run(400);
+        QVERIFY(r.model.pills().empty());
+        // Without motion: at once.
+        r.model.setPillsEase(0);
+        r.player.open({"firefox", "phone"});
+        r.model.playerChanged(r.t);
+        QVERIFY(near(r.model.pills()[2].to, 60, 1e-6) && !r.model.busy());
+    }
+
+    void aClickWhileTheyMoveHitsWhatWasUnderThePointer()
+    {
+        Rig r;
+        r.player.open({"elisa", "firefox"});
+        r.model.playerChanged(r.t);
+        r.run(400);
+        // Near Elisa's right end; then three more open between press and release.
+        const Point p = pointAt({400, 300}, r.model.pills()[1].to - 1, r.model.orbitRadius());
+        r.model.press(p, r.t);
+        r.player.open({"elisa", "firefox", "phone", "radio", "cloud"});
+        r.model.playerChanged(r.t);
+        r.run(400);
+        QVERIFY(r.model.partAt(p) != MusicPart::Pill || r.model.pills()[1].to < 19); // another is there now
+        QCOMPARE(r.model.pressedPill(), std::string("elisa"));
+        r.model.release(p, r.t);
+        QCOMPARE(r.player.calls, QStringList{QStringLiteral("choose elisa")});
+    }
+
+    void moreThanFit()
+    {
+        Rig r;
+        std::vector<std::string> players;
+        for (int i = 1; i <= 10; ++i) {
+            players.push_back("p" + std::to_string(i));
+        }
+        r.player.open(players);
+        r.model.playerChanged(r.t);
+        r.run(400);
+        QCOMPARE(r.model.pills().size(), 8u);
+        const MusicPill more = r.model.pills().back();
+        QVERIFY(more.more && !more.chosen && !more.playing);
+        QCOMPARE(r.model.moreSources(), (std::vector<std::string>{"p7", "p8", "p9", "p10"}));
+        QCOMPARE(r.model.activatePill(more.id), MusicModel::Outcome::MorePlayers);
+        QVERIFY(r.player.calls.isEmpty());
+        r.player.open(players, "p9"); // the chosen one is behind More
+        r.model.playerChanged(r.t);
+        QVERIFY(r.model.pills().back().chosen && !r.model.pills().front().chosen);
+        // Seven players and Automatic fit.
+        players.resize(7);
+        r.player.open(players);
+        r.model.playerChanged(r.t);
+        r.run(400);
+        QCOMPARE(r.model.pills().size(), 8u);
+        QVERIFY(!r.model.pills().back().more && r.model.moreSources().empty());
+    }
+
+    void tabStepsThroughThePills()
+    {
+        Rig r;
+        r.model.stepPill(1); // none there
+        QVERIFY(!r.model.stickAims());
+        r.player.open({"elisa", "firefox"});
+        r.model.playerChanged(r.t);
+        r.run(400);
+        QStringList seen;
+        for (int i = 0; i < 4; ++i) {
+            r.model.stepPill(1);
+            QCOMPARE(r.model.aimed(), MusicPart::Pill);
+            seen << QString::fromStdString(r.model.aimedPill());
+        }
+        QCOMPARE(seen, (QStringList{QStringLiteral("elisa"), QStringLiteral("firefox"), QString(), QStringLiteral("elisa")})); // from the chosen one, round
+        r.model.stepPill(-1);
+        QCOMPARE(r.model.aimedPill(), std::string());
+        r.model.stepPill(-1);
+        r.model.aim(0, 0); // the stick at rest leaves it
+        r.model.select();
+        QCOMPARE(r.player.calls, QStringList{QStringLiteral("choose firefox")});
+        QVERIFY(!r.model.stickAims()); // the next press plays and pauses
+        r.model.select();
+        QCOMPARE(r.player.calls.constLast(), QStringLiteral("playPause"));
+        r.player.calls.clear();
+        r.model.stepPill(1);
+        r.model.hover({400, 300}); // the pointer takes over
+        r.model.select();
+        QCOMPARE(r.player.calls.constLast(), QStringLiteral("playPause"));
+    }
+
+    void theRoomItNeeds()
+    {
+        Rig r;
+        const double ring = r.model.ringOuter();
+        MusicModel::Room room = r.model.room();
+        QCOMPARE(room.top, ring);
+        QCOMPARE(room.right, ring);
+        r.player.open({"elisa", "firefox"});
+        r.model.playerChanged(r.t);
+        room = r.model.room();
+        QCOMPARE(room.top, r.model.orbitRadius() + 16);
+        QVERIFY(room.right > ring && near(room.left, room.right, 1e-6));
+        QVERIFY(room.bottom >= ring);
     }
 
     void aPressThatBecomesAnotherGesture()

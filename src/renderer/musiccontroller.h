@@ -15,12 +15,15 @@
 #include <QObject>
 #include <QPointF>
 #include <QPointer>
+#include <QRectF>
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
 #include <qqmlregistration.h>
 
 #include <music.h>
+
+#include "musicpills.h"
 
 #include <memory>
 
@@ -57,10 +60,31 @@ class MusicController : public QObject
     Q_PROPERTY(bool coasting READ coasting NOTIFY changed)
 
     /// The part under the pointer or the stick, and the one held: "cover",
-    /// "volume", "next", "shuffle", "players", "repeat", "previous", "ring",
-    /// "back" or empty. Never one that can do nothing.
+    /// "volume", "next", "shuffle", "repeat", "previous", "ring", "back",
+    /// "pill" or empty. Never one that can do nothing.
     Q_PROPERTY(QString aimed READ aimed NOTIFY changed)
     Q_PROPERTY(QString pressed READ pressed NOTIFY changed)
+
+    /// The players to choose from, as curved pills on Back's orbit: rows with
+    /// `pillId`, `name`, `shortName`, `iconName`, `from`, `to` (degrees from
+    /// 12), `grown`, `more`, `automatic`, `chosen`, `playing`, `leaving`.
+    Q_PROPERTY(QAbstractItemModel *pills READ pills CONSTANT)
+    Q_PROPERTY(double orbitRadius READ orbitRadius NOTIFY changed)
+    /// The ids of the pill aimed at and the one held ("" is automatic's):
+    /// mean something while `aimed` or `pressed` is "pill".
+    Q_PROPERTY(QString aimedPill READ aimedPill NOTIFY changed)
+    Q_PROPERTY(QString pressedPill READ pressedPill NOTIFY changed)
+    /// For the hub while a pill is aimed: its full name, what it plays (or
+    /// whom automatic follows), and whether it does. Empty otherwise.
+    Q_PROPERTY(QString pillTitle READ pillTitle NOTIFY changed)
+    Q_PROPERTY(QString pillLine READ pillLine NOTIFY changed)
+    Q_PROPERTY(QString pillStatus READ pillStatus NOTIFY changed)
+    /// How long the pills take to find new places, in ms; set by the view
+    /// from the theme. 0: at once.
+    Q_PROPERTY(double pillsEase READ pillsEase WRITE setPillsEase NOTIFY pillsEaseChanged)
+    /// What the control covers round its centre, orbits included: a rect
+    /// about (0, 0). For keeping it on screen.
+    Q_PROPERTY(QRectF room READ room NOTIFY roomChanged)
 
     // Where it is.
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
@@ -118,6 +142,20 @@ public:
     QPointF backCenter() const;
     double backRadius() const;
     QVariantList slices() const;
+    QAbstractItemModel *pills() { return &m_pills; }
+    double orbitRadius() const;
+    QString aimedPill() const;
+    QString pressedPill() const;
+    QString pillTitle() const;
+    QString pillLine() const;
+    QString pillStatus() const;
+    double pillsEase() const { return m_pillsEase; }
+    void setPillsEase(double ms);
+    QRectF room() const;
+    /// The players behind More, as the source lists them.
+    Q_INVOKABLE QVariantList morePlayers() const;
+    /// A name's pieces for the arc (MusicPills::pieces()).
+    Q_INVOKABLE QStringList pieces(const QString &text) const { return MusicPills::pieces(text); }
     int changes() const { return m_changes; }
     bool coasts() const { return m_coasts; }
     void setCoasts(bool coasts);
@@ -138,9 +176,11 @@ public:
     Q_INVOKABLE void step(int delta); ///< Up and Down: volume.
     Q_INVOKABLE void step2(int delta); ///< Right and Left: the next and previous song.
     Q_INVOKABLE void jump(int delta); ///< Page Up and Page Down: the place in the song.
+    Q_INVOKABLE void stepPill(int delta); ///< Tab and Shift+Tab: aims at the next pill.
     Q_INVOKABLE void select(); ///< Space, Enter, A.
     /// A part pressed by a screen reader, or its number key.
     Q_INVOKABLE void activate(const QString &part);
+    Q_INVOKABLE void activatePill(const QString &id);
     /// It closes: finishes a seek on its way.
     Q_INVOKABLE void finish();
     /// Runs its clock on by hand (tests); stops the frame timer.
@@ -156,7 +196,12 @@ Q_SIGNALS:
     /// for a player (integration, 2026-12-16).
     void backRequested();
     void volumeRequested(); ///< Open the volume dial in its place.
-    void playersRequested(); ///< The Players slice: how one is chosen is the host's.
+    /// The More pill: open morePlayers() as a reel; the choice goes to the
+    /// source's choose(id).
+    void morePlayersRequested();
+    void pillsEaseChanged();
+    void roomChanged();
+    void pillActivated(const QString &id);
     /// A part was pressed, by any input: for the press's flash.
     void activated(const QString &part);
 
@@ -173,6 +218,8 @@ private:
     double now() const;
     void animate();
     void act(ticktock::controls::MusicModel::Outcome outcome);
+    void updatePills();
+    QVariantMap sourceOf(const QString &id) const;
 
     std::unique_ptr<Player> m_player;
     std::unique_ptr<ticktock::controls::MusicModel> m_model;
@@ -183,4 +230,7 @@ private:
     QElapsedTimer m_clock;
     double m_ahead = 0; ///< By advance().
     QBasicTimer m_frames;
+    MusicPills m_pills;
+    double m_pillsEase = ticktock::controls::MusicMetrics().pillsEase;
+    QRectF m_room;
 };

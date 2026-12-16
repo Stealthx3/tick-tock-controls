@@ -133,7 +133,7 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         add_dependencies(controls_mediaplayer_test TickTockControlsDesktopQml)
         # The music control and its volume binding against the same players.
         add_executable(controls_musiccontrol_test host/musiccontrol_test.cpp
-            ${PROJECT_SOURCE_DIR}/src/renderer/musiccontroller.cpp ${PROJECT_SOURCE_DIR}/src/host/bindings/mediavolume.cpp)
+            ${PROJECT_SOURCE_DIR}/src/renderer/musiccontroller.cpp ${PROJECT_SOURCE_DIR}/src/renderer/musicpills.cpp ${PROJECT_SOURCE_DIR}/src/host/bindings/mediavolume.cpp)
         foreach(_source mediaplayersource mprisplayer mprisvalues covercache)
             target_sources(controls_musiccontrol_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/media/${_source}.cpp)
         endforeach()

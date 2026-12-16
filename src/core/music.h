@@ -3,10 +3,16 @@
 //
 // The music control (artbook rule 1.5's Music; the maintainer's version A,
 // 2026-12-16, "Planning phase/Music-control-design"): the cover in the middle
-// plays and pauses; six slices round it are Volume, Next, Shuffle, Players,
-// Repeat and Previous, clockwise from the top; the tick ring round them is
-// the song's progress, dragged, scrolled or flung to seek (rule 2.9: every
-// dial keeps turning when flung); Back orbits outside the ring (rule 2.7).
+// plays and pauses; five slices round it are Volume, Next, Shuffle, Repeat
+// and Previous, clockwise from the top; the tick ring round them is the
+// song's progress, dragged, scrolled or flung to seek (rule 2.9: every dial
+// keeps turning when flung); Back orbits outside the ring (rule 2.7).
+//
+// The pills (the maintainer, 2026-12-16): with two players or more, curved
+// pills on Back's orbit, from 10 to 2 o'clock, choose one: Automatic first,
+// then each player. They share that arc evenly, whatever their number. When
+// one comes or goes they ease to their new places, and the pointer hits them
+// where they are drawn at that moment. More than fit: the last is More.
 //
 // The ring. A whole turn is the whole song, so a drag moves the place with
 // the pointer. A fling is told from a slow drag as on every dial (Momentum:
@@ -28,6 +34,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace ticktock::controls
 {
@@ -54,7 +61,13 @@ public:
         bool canShuffle = false;
         Loop loop = Loop::Off;
         bool canLoop = false;
-        int players = 0; ///< How many there are to choose from.
+        struct Source {
+            std::string id; ///< Empty: automatic.
+            bool chosen = false;
+            bool playing = false;
+            bool operator==(const Source &) const = default;
+        };
+        std::vector<Source> sources; ///< What can be chosen: automatic first, then the players.
         bool operator==(const State &) const = default;
     };
     virtual ~MusicPlayer() = default;
@@ -67,6 +80,7 @@ public:
     virtual void setVolume(double volume) = 0;
     virtual void setShuffle(bool on) = 0;
     virtual void setLoop(Loop loop) = 0;
+    virtual void choose(const std::string &id) = 0;
 };
 
 /// Sizes as shares of the radius, angles clockwise from 12 o'clock: the
@@ -79,14 +93,19 @@ struct MusicMetrics {
     // Where the slices meet: Volume from the last to the first.
     double volumeEnd = 52;
     double nextEnd = 128;
-    double shuffleEnd = 162;
-    double playersEnd = 198;
+    double shuffleEnd = 180;
     double repeatEnd = 232;
     double previousEnd = 308;
     double backAngle = 225;
     double backRadius = 16; ///< PLACEHOLDER: px at zoom 1, as every control's Back.
     double orbitGap = 6; ///< PLACEHOLDER: px at zoom 1 between the ring and Back's edge, as the reel's.
     int ticks = 60; ///< Tick marks round the ring.
+    double pillsHalfSpan = 60; ///< The pills' arc: 10 to 2 o'clock.
+    double pillGap = 2.4; ///< Degrees between two pills, as drawn.
+    /// At most this many pills, and never so many that one would be shorter
+    /// than it is thick.
+    std::size_t maxPills = 8;
+    double pillSlop = 8; ///< PLACEHOLDER: px at zoom 1: a press that moves less is still on the pill it began on.
 
     double volumeStep = 0.02; ///< Rule 2.10.
     double scrollSeek = 5; ///< PLACEHOLDER: seconds a scroll notch over the ring.
@@ -109,16 +128,32 @@ struct MusicMetrics {
     /// PLACEHOLDER: after the exact seek the control's own clock runs this
     /// long, while the player gets there.
     double hold = 1200;
+    double pillsEase = 280; ///< PLACEHOLDER: the theme's controlIn, for pills finding their places.
     double volumeHold = 2000; ///< PLACEHOLDER: a volume asked for is shown this long without an answer.
 };
 
-enum class MusicPart { None, Cover, Volume, Next, Shuffle, Players, Repeat, Previous, Ring, Back };
+enum class MusicPart { None, Cover, Volume, Next, Shuffle, Repeat, Previous, Ring, Back, Pill };
+
+/// One pill, as it is now.
+struct MusicPill {
+    std::string id; ///< The source's; MusicModel::moreId for More.
+    double from = 0; ///< Degrees from 12 o'clock, -60 to 60.
+    double to = 0;
+    bool more = false;
+    bool automatic = false;
+    bool chosen = false; ///< More: the chosen one is among the rest.
+    bool playing = false; ///< More: one of the rest is.
+    bool leaving = false; ///< Its player has gone: it shrinks away and is not hit.
+    double grown = 1; ///< 0 to 1: how much of its length it has.
+};
 
 class MusicModel
 {
 public:
     /// What a press, a key or a button asked for that the host has to do.
-    enum class Outcome { None, Back, OpenVolume, OpenPlayers };
+    enum class Outcome { None, Back, OpenVolume, MorePlayers };
+
+    static constexpr const char *moreId = "\nmore"; ///< No bus name.
 
     explicit MusicModel(MusicPlayer &player, MusicMetrics metrics = {});
 
@@ -141,13 +176,29 @@ public:
     static bool isSlice(MusicPart part);
     void sliceAngles(MusicPart part, double *from, double *to) const;
 
+    // The pills.
+    double orbitRadius() const { return ringOuter() + m_metrics.orbitGap * m_zoom + backRadius(); }
+    const std::vector<MusicPill> &pills() const { return m_pills; }
+    /// How many pills fit the arc.
+    std::size_t pillsThatFit() const;
+    /// The sources that More stands for.
+    std::vector<std::string> moreSources() const;
+    /// What it covers round its centre, orbits included, so it can be kept on
+    /// screen: distances to the left, top, right and bottom.
+    struct Room {
+        double left = 0, top = 0, right = 0, bottom = 0;
+    };
+    Room room() const;
+
     // What it shows.
     bool enabled(MusicPart part) const; ///< False: drawn dimmed.
     bool on(MusicPart part) const; ///< Shuffle, and Repeat other than off.
-    /// The stick points at a slice: select() is for that one.
+    /// The stick points at a slice, or Tab at a pill: select() is for that one.
     bool stickAims() const { return m_stick != MusicPart::None; }
     MusicPart aimed() const; ///< Under the pointer or the stick; None when it can do nothing.
     MusicPart pressed() const; ///< Held, the pointer still on it.
+    const std::string &aimedPill() const; ///< The pill's id when aimed() is a pill.
+    const std::string &pressedPill() const;
     double position() const; ///< Seconds: the ring's own place while it is moved.
     double fraction() const; ///< Of the length, 0 to 1.
     double volume() const; ///< The one asked for until the player answers.
@@ -161,6 +212,8 @@ public:
     void setPointerInput(bool pointer) { m_momentum.setPointer(pointer); }
     /// No coasting: the desktop asks for less motion.
     void setCoasts(bool coasts) { m_coasts = coasts; }
+    /// How long the pills take to find new places, in ms; 0: at once.
+    void setPillsEase(double ms) { m_pillsEase = ms; }
     void hover(Point p);
     void leave(); ///< No pointer over it.
     void press(Point p, double time);
@@ -170,7 +223,9 @@ public:
     void scroll(double notches, double time); ///< Where the pointer is: the ring seeks, Volume turns.
     void twist(double degrees, double time); ///< Two fingers turn the ring.
     void aim(double angle, double tilt); ///< A stick.
-    Outcome select(); ///< Space, Enter, A: the stick's slice, else play and pause.
+    void stepPill(int direction); ///< Tab and Shift+Tab: aims at the next pill, round and round.
+    Outcome select(); ///< Space, Enter, A: what the stick or Tab aims at, else play and pause.
+    Outcome activatePill(const std::string &id);
     Outcome activate(MusicPart part);
     void stepVolume(int steps, double time);
     void stepSong(int direction);
@@ -191,6 +246,10 @@ public:
 private:
     double limit() const; ///< The last place the ring goes to, a whole second.
     double angleAt(Point p) const;
+    MusicPart partAt(Point p, std::string *pill) const;
+    /// Takes the pills to what the player's sources are now.
+    void layPills(double time, bool ease);
+    void easePills(double time);
     void moveTo(double seconds, double time);
     void seekNow(double time);
     void finalSeek(double time);
@@ -210,6 +269,16 @@ private:
     MusicPart m_stick = MusicPart::None;
     MusicPart m_pressed = MusicPart::None;
     bool m_inside = false; ///< The pointer is still on the pressed part.
+    std::string m_hoverPill, m_stickPill, m_pressedPill;
+    Point m_pressedAt;
+
+    struct Ease {
+        double from0 = 0, to0 = 0, from1 = 0, to1 = 0, grown0 = 1, grown1 = 1;
+    };
+    std::vector<MusicPill> m_pills;
+    std::vector<Ease> m_eases; ///< One for each pill.
+    std::optional<double> m_easing; ///< Since when.
+    double m_pillsEase = -1; ///< Negative: the metrics'.
 
     Momentum m_momentum;
     bool m_grabbed = false; ///< The ring is held: the place shown is m_place.

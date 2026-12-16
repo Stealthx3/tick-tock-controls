@@ -16,11 +16,13 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -57,6 +59,7 @@ class StandIn : public QObject
     Q_PROPERTY(bool canGoPrevious MEMBER yes NOTIFY changed)
     Q_PROPERTY(bool canSeek MEMBER canSeek NOTIFY changed)
     Q_PROPERTY(QVariantList players MEMBER players NOTIFY playersChanged)
+    Q_PROPERTY(QString followedName MEMBER followedName NOTIFY playersChanged)
 
 public:
     bool available = true, playing = true, yes = true, canSetVolume = true, shuffle = true, canGoNext = true, canSeek = true;
@@ -65,7 +68,23 @@ public:
     qint64 length = 227000, position = 71000;
     int interval = 0;
     double rate = 1, volume = 0.64;
-    QVariantList players{1, 2, 3};
+    QVariantList players;
+    QString followedName = u"Elisa"_s;
+    StandIn() { open(1); }
+    /// Automatic and `n` players, the first of them playing; `chosen` is one of them, or 0 for automatic.
+    void open(int n, int chosen = 0)
+    {
+        static const struct { const char *name, *icon, *title; } all[] = {
+            {"Elisa", "tt-music", "Paper Lanterns"}, {"Firefox", "tt-browser", "Northbound"}, {"Phone", "tt-phone", "Two Rivers"},
+            {"Videos", "tt-tv", "Harbor Nights"}, {"Podcasts", "tt-headphones", "Episode 4"}, {"Radio", "tt-cast", "Evening"}, {"Cloud", "tt-cloud", "Drift"},
+            {"Extra 1", "tt-music", ""}, {"Extra 2", "tt-music", ""}};
+        players = {QVariantMap{{u"id"_s, QString()}, {u"automatic"_s, true}, {u"name"_s, u"Choose player automatically"_s}, {u"status"_s, u"playing"_s}, {u"current"_s, chosen == 0}}};
+        for (int i = 1; i <= n; ++i) {
+            const auto &p = all[i - 1];
+            players << QVariantMap{{u"id"_s, u"p%1"_s.arg(i)}, {u"automatic"_s, false}, {u"name"_s, QString::fromLatin1(p.name)}, {u"icon"_s, QString::fromLatin1(p.icon)},
+                                   {u"title"_s, QString::fromLatin1(p.title)}, {u"status"_s, i == 1 ? u"playing"_s : u"paused"_s}, {u"current"_s, chosen == i}};
+        }
+    }
     QStringList calls;
 
     Q_INVOKABLE bool playPause() { calls << u"playPause"_s; return true; }
@@ -75,6 +94,7 @@ public:
     Q_INVOKABLE bool setVolume(double v) { calls << u"setVolume %1"_s.arg(v); return true; }
     Q_INVOKABLE bool setShuffle(bool on) { calls << u"setShuffle %1"_s.arg(on); return true; }
     Q_INVOKABLE bool setLoop(const QString &l) { calls << u"setLoop "_s + l; return true; }
+    Q_INVOKABLE bool choose(const QString &id) { calls << u"choose "_s + id; return true; }
     Q_INVOKABLE void refresh() { }
 
 Q_SIGNALS:
@@ -84,18 +104,6 @@ Q_SIGNALS:
     void playersChanged();
     void requestFailed(const QString &action);
 };
-
-namespace
-{
-QStringList s_warnings;
-void collect(QtMsgType type, const QMessageLogContext &, const QString &text)
-{
-    if (type != QtDebugMsg && type != QtInfoMsg) {
-        s_warnings << text;
-    }
-    fprintf(stderr, "%s\n", qPrintable(text));
-}
-} // namespace
 
 class MusicViewTest : public QObject
 {
@@ -152,6 +160,21 @@ class MusicViewTest : public QObject
         }
         return nullptr;
     }
+    /// The pills drawn now, from left to right.
+    QList<QQuickItem *> pills()
+    {
+        QList<QQuickItem *> out;
+        for (QQuickItem *c : m_window->rootObject()->property("view").value<QQuickItem *>()->childItems()) {
+            if (c->objectName() == "musicPill"_L1) {
+                out << c;
+            }
+        }
+        std::sort(out.begin(), out.end(), [](QQuickItem *a, QQuickItem *b) {
+            return a->property("from").toDouble() < b->property("from").toDouble();
+        });
+        return out;
+    }
+
     void shoot(const QString &name)
     {
         const QString dir = qEnvironmentVariable("TICKTOCK_RENDERER_SNAPSHOT");
@@ -165,6 +188,11 @@ class MusicViewTest : public QObject
     }
 
 private Q_SLOTS:
+    void init()
+    {
+        // Anything the control's QML complains about.
+        QTest::failOnWarning(QRegularExpression(u"org/ticktock/controls/"_s));
+    }
     void initTestCase()
     {
         m_player.cover = QUrl::fromLocalFile(art());
@@ -207,9 +235,6 @@ private Q_SLOTS:
         const QColor sun = shot.pixelColor(int((210 + 27) * by), int((215 - 32) * by));
         QVERIFY2(sun.red() > 200 && sun.green() > 130 && sun.blue() < 130, qPrintable(sun.name()));
         shoot(u"playing"_s);
-        for (const QString &w : std::as_const(s_warnings)) {
-            QVERIFY2(!w.contains("MusicView"_L1) && !w.contains("MusicSlice"_L1), qPrintable(w));
-        }
     }
 
     void aimedAndPaused()
@@ -234,6 +259,74 @@ private Q_SLOTS:
         call("pointerMoved", 0, 10);
         QTRY_COMPARE(named(u"musicMark"_s)->opacity(), 1.0); // and shows when aimed
         call("pointerMoved", 0, 300);
+    }
+
+    void playersAsPills()
+    {
+        QVERIFY(pills().isEmpty()); // one player
+        shoot(u"players-1"_s);
+        const auto open = [this](int n, int chosen = 0) {
+            m_player.open(n, chosen);
+            Q_EMIT m_player.playersChanged();
+            QTest::qWait(600); // eased
+        };
+        open(2);
+        QCOMPARE(pills().size(), 3);
+        QCOMPARE(pills().at(0)->property("shown").toString(), u"Automatic"_s);
+        QCOMPARE(pills().at(1)->property("shown").toString(), u"Elisa"_s);
+        QCOMPARE(pills().at(2)->property("shown").toString(), u"Firefox"_s);
+        shoot(u"players-2"_s);
+        open(3, 2);
+        QStringList shown;
+        for (QQuickItem *p : pills()) {
+            shown << p->property("shown").toString();
+        }
+        QCOMPARE(shown.mid(1), (QStringList{u"Elisa"_s, u"Firefox"_s, u"Phone"_s}));
+        QVERIFY2(shown.at(0) == u"Auto"_s || shown.at(0).isEmpty(), qPrintable(shown.at(0))); // each on its own
+        // The hub names the one aimed at.
+        const double orbit = m_music->property("orbitRadius").toDouble();
+        const QQuickItem *phone = pills().at(3);
+        call("pointerMoved", (phone->property("from").toDouble() + phone->property("to").toDouble()) / 2, orbit);
+        QCOMPARE(m_music->property("aimed").toString(), u"pill"_s);
+        QCOMPARE(named(u"musicTitle"_s)->property("text").toString(), u"Phone"_s);
+        QCOMPARE(named(u"musicTime"_s)->property("text").toString(), u"Paused"_s);
+        shoot(u"players-3"_s);
+        m_player.calls.clear();
+        call("pointerPressed", 50, orbit);
+        call("pointerReleased", 50, orbit);
+        QCOMPARE(m_player.calls, QStringList{u"choose p3"_s});
+        call("pointerMoved", 180, 300);
+        QCOMPARE(named(u"musicTitle"_s)->property("text").toString(), u"Paper Lanterns"_s);
+        open(7);
+        QCOMPARE(pills().size(), 8);
+        QVERIFY(pills().at(4)->property("shown").toString().isEmpty()); // the glyph alone
+        shoot(u"players-7"_s);
+        open(9);
+        QCOMPARE(pills().size(), 8);
+        QCOMPARE(pills().last()->property("name").toString(), u"More"_s);
+        QSignalSpy more(m_music, SIGNAL(morePlayersRequested()));
+        call("pointerPressed", 55, orbit);
+        call("pointerReleased", 55, orbit);
+        QCOMPARE(more.count(), 1);
+        shoot(u"players-9"_s);
+        // Screen readers: the full name, and which is chosen.
+        QAccessible::setActive(true);
+        QAccessibleInterface *first = QAccessible::queryAccessibleInterface(pills().first());
+        QVERIFY(first);
+        QCOMPARE(first->role(), QAccessible::RadioButton);
+        QCOMPARE(first->text(QAccessible::Name), u"Automatic"_s);
+        QVERIFY(first->state().checked);
+        call("pointerMoved", 180, 300);
+        open(1);
+        QVERIFY(pills().isEmpty());
+        // Every name is there, a piece for each letter along the arc.
+        open(2);
+        int letters = 0;
+        for (QQuickItem *c : pills().at(1)->childItems()) {
+            letters += c->property("modelData").isValid() ? 1 : 0;
+        }
+        QCOMPARE(letters, 5); // Elisa
+        open(1);
     }
 
     void longNamesAndNoCover()
@@ -274,7 +367,7 @@ private Q_SLOTS:
             }
             names << c->text(QAccessible::Name);
         }
-        for (const QString &name : {u"Pause"_s, u"Volume"_s, u"Next song"_s, u"Previous song"_s, u"Shuffle"_s, u"Repeat"_s, u"Players"_s, u"Position"_s, u"Back"_s}) {
+        for (const QString &name : {u"Pause"_s, u"Volume"_s, u"Next song"_s, u"Previous song"_s, u"Shuffle"_s, u"Repeat"_s, u"Position"_s, u"Back"_s}) {
             QVERIFY2(names.contains(name), qPrintable(name + u" in "_s + names.join(u", "_s)));
         }
         QVERIFY(slider && slider->valueInterface());
@@ -290,7 +383,6 @@ private Q_SLOTS:
 
 int main(int argc, char **argv)
 {
-    qInstallMessageHandler(collect);
     QGuiApplication app(argc, argv);
     if (const QString icons = qEnvironmentVariable("TICKTOCK_TEST_ICONS"); !icons.isEmpty()) {
         QIcon::setThemeSearchPaths(QStringList{icons} + QIcon::themeSearchPaths());

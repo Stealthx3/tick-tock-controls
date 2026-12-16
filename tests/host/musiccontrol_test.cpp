@@ -60,7 +60,7 @@ private Q_SLOTS:
         c.setGeometry({400, 300}, 150, 1);
         QCOMPARE(c.song(), u"Song of alpha"_s);
         QVERIFY(c.timeText().endsWith(u" / 3:20"_s));
-        QSignalSpy volume(&c, &MusicController::volumeRequested), back(&c, &MusicController::backRequested), players(&c, &MusicController::playersRequested);
+        QSignalSpy volume(&c, &MusicController::volumeRequested), back(&c, &MusicController::backRequested);
 
         click(c, {400, 300});
         QTRY_VERIFY(!c.playing());
@@ -78,14 +78,31 @@ private Q_SLOTS:
         QCOMPARE(a.calls, (QStringList{u"Pause"_s, u"Play"_s, u"Next"_s, u"Previous"_s, u"Next"_s, u"Shuffle=true"_s, u"LoopStatus=Playlist"_s, u"LoopStatus=Track"_s}));
         click(c, at(0, 120));
         QCOMPARE(volume.count(), 1);
-        click(c, at(180, 120));
-        QCOMPARE(players.count(), 0); // only one
-        QVERIFY(!c.enabled(u"players"_s));
+        // Another player: pills, and a click switches while the control stays.
+        QCOMPARE(c.pills()->rowCount(), 0);
         FakePlayer b(u"beta"_s, u"Paused"_s);
         b.appear();
-        QTRY_VERIFY(c.enabled(u"players"_s));
-        click(c, at(180, 120));
-        QCOMPARE(players.count(), 1);
+        QTRY_COMPARE(c.pills()->rowCount(), 3);
+        QTest::qWait(400);
+        const QPointF third = at(50, c.orbitRadius());
+        click(c, third);
+        QTRY_COMPARE(s.playerId(), b.name);
+        QVERIFY(!s.automatic());
+        QCOMPARE(c.song(), u"Song of beta"_s);
+        QCOMPARE(c.pillTitle(), u"BETA"_s);
+        QCOMPARE(c.pillStatus(), u"Paused"_s);
+        click(c, at(-50, c.orbitRadius()));
+        QTRY_VERIFY(s.automatic());
+        QCOMPARE(c.pillTitle(), u"Automatic"_s);
+        QCOMPARE(c.pillLine(), u"Follows ALPHA"_s);
+        c.pointerMoved(0, 0);
+        c.stepPill(1);
+        c.stepPill(1);
+        c.select();
+        QTRY_COMPARE(s.playerId(), b.name);
+        b.leave(); // the chosen one goes: no pills, automatic again
+        QTRY_COMPARE(c.pills()->rowCount(), 0);
+        QCOMPARE(s.playerId(), a.name);
         click(c, c.backCenter());
         QCOMPARE(back.count(), 1);
     }
