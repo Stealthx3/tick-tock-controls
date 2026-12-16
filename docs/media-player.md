@@ -47,6 +47,7 @@ Everything notifies with `changed()`, except where the table names another signa
 | `responding` | bool | False while it leaves calls unanswered. Requests are refused until it answers again. |
 | `status` | string | `"playing"`, `"paused"` or `"stopped"` |
 | `playing` | bool | |
+| `track` | string | Changes with the track and the player; not for showing. |
 | `title`, `artist`, `album` | string | One line each, empty when not given. As Plasma: without a title the file's name, without an artist the album's, and for a local file without an album its folder. Several artists are joined with ", ". |
 | `cover` | url | A local file, or empty. Signal: `coverChanged()`. See below. |
 | `length` | ms | 0: unknown (a stream). |

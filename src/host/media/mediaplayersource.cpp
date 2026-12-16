@@ -434,6 +434,7 @@ QString MediaPlayerSource::playerIcon() const
 bool MediaPlayerSource::responding() const { return !m_current || m_current->responding(); }
 QString MediaPlayerSource::status() const { return statusName(m_current ? m_current->status() : MprisPlayer::Status::Stopped); }
 bool MediaPlayerSource::playing() const { return m_current && m_current->status() == MprisPlayer::Status::Playing; }
+QString MediaPlayerSource::track() const { return m_current ? m_current->owner + u'\n' + m_current->track().key : QString(); }
 QString MediaPlayerSource::title() const { return m_current ? m_current->track().title : QString(); }
 QString MediaPlayerSource::artist() const { return m_current ? m_current->track().artist : QString(); }
 QString MediaPlayerSource::album() const { return m_current ? m_current->track().album : QString(); }

@@ -10,7 +10,7 @@ add_test(NAME tick-tock-controls.core.version COMMAND controls_core_version_test
 # The binding model and each control's state (milestone M3's exit check).
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 include(ECMAddTests)
-foreach(_test dial reel pull colorwheel hubpad degenerate)
+foreach(_test dial reel pull colorwheel hubpad music degenerate)
     ecm_add_test(${_test}_test.cpp
         TEST_NAME tick-tock-controls.core.${_test}
         LINK_LIBRARIES TickTock::ControlsCore Qt6::Test)
@@ -60,6 +60,32 @@ else()
     message(STATUS "tick-tock-controls: the ControlHost test needs the org.ticktock.pieengine QML module; skipped")
 endif()
 
+# The music control's view, drawn by a stand-in player. Needs the themes'
+# module and the engine's, which that imports, in the same build or at
+# TICKTOCK_THEMES_QML_DIR and TICKTOCK_PIEENGINE_QML_DIR.
+if(TICKTOCK_BUILD_RENDERER)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
+    function(_ticktock_controls_musicview_test)
+        if(NOT (TARGET TickTockThemesQml OR TICKTOCK_THEMES_QML_DIR) OR NOT (TARGET TickTockPieEngineQml OR TICKTOCK_PIEENGINE_QML_DIR))
+            message(STATUS "tick-tock-controls: the music view's test needs the org.ticktock.themes and org.ticktock.pieengine QML modules; skipped")
+            return()
+        endif()
+        add_executable(controls_musicview_test "${PROJECT_SOURCE_DIR}/tests/musicview_test.cpp")
+        target_link_libraries(controls_musicview_test PRIVATE Qt6::Quick Qt6::Test)
+        target_compile_definitions(controls_musicview_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}")
+        add_dependencies(controls_musicview_test TickTockControlsQml)
+        foreach(_module TickTockThemesQml TickTockPieEngineQml)
+            if(TARGET ${_module})
+                add_dependencies(controls_musicview_test ${_module})
+            endif()
+        endforeach()
+        add_test(NAME tick-tock-controls.renderer.musicview COMMAND controls_musicview_test)
+        set_tests_properties(tick-tock-controls.renderer.musicview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endfunction()
+    # tick-tock-themes may come after this project in the integration build.
+    cmake_language(DEFER CALL _ticktock_controls_musicview_test)
+endif()
+
 # The desktop's built-in bindings (host layer).
 if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
@@ -105,6 +131,18 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         target_compile_definitions(controls_mediaplayer_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
         target_link_libraries(controls_mediaplayer_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui)
         add_dependencies(controls_mediaplayer_test TickTockControlsDesktopQml)
+        # The music control and its volume binding against the same players.
+        add_executable(controls_musiccontrol_test host/musiccontrol_test.cpp
+            ${PROJECT_SOURCE_DIR}/src/renderer/musiccontroller.cpp ${PROJECT_SOURCE_DIR}/src/host/bindings/mediavolume.cpp)
+        foreach(_source mediaplayersource mprisplayer mprisvalues covercache)
+            target_sources(controls_musiccontrol_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/media/${_source}.cpp)
+        endforeach()
+        target_include_directories(controls_musiccontrol_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host ${PROJECT_SOURCE_DIR}/src/host/media ${PROJECT_SOURCE_DIR}/src/renderer)
+        target_link_libraries(controls_musiccontrol_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui tick_tock_controls_valuebinding)
+        add_test(NAME tick-tock-controls.host.music-control
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_musiccontrol_test>)
+        set_tests_properties(tick-tock-controls.host.music-control PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
         add_test(NAME tick-tock-controls.host.media-player
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_mediaplayer_test>)
         set_tests_properties(tick-tock-controls.host.media-player PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
