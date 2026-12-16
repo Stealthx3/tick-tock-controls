@@ -11,7 +11,10 @@
 //
 // Timings at the default half-speed look (motion studies, "Detent dial"):
 // the arc snaps to each detent with a slight overshoot, 240 ms (120 ms
-// authored); Back orbits out in 440 ms, as on the dial.
+// authored).
+//
+// With the morph, the chosen slice becomes the arc, and the ticks appear both
+// ways round from it.
 
 pragma ComponentBehavior: Bound
 
@@ -24,10 +27,12 @@ Item {
 
     required property DialController dial
     property real motionScale: 1
+    /// How it comes out of the pie and goes back (ControlStage); null: it is
+    /// simply there.
+    property var morph: null
+    readonly property bool morphing: morph !== null && morph.moving
     /// A screen reader pressed Back (a pointer goes through ControlHost).
     signal backRequested
-    /// Where Back's orbit starts (a point), or null: the control's center.
-    property var backOrigin: null
     /// Back under the pointer, and held pressed on it (ControlHost).
     property bool backAimed: false
     property bool backPressed: false
@@ -39,16 +44,21 @@ Item {
     ThemePalette { id: themePalette }
 
     // The face.
-    Rectangle {
-        antialiasing: true
-        x: view.cx - width / 2
-        y: view.cy - height / 2
-        width: view.dial.radius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.button
-        border.color: themePalette.mid
-        border.width: 1
+    MorphPart {
+        morph: view.morph
+        begin: 0.1
+        end: 0.6
+        Rectangle {
+            antialiasing: true
+            x: view.cx - width / 2
+            y: view.cy - height / 2
+            width: view.dial.radius * 2
+            height: width
+            radius: width / 2
+            color: themePalette.button
+            border.color: themePalette.mid
+            border.width: 1
+        }
     }
 
     // A tick mark per stop, when they are far enough apart to draw; those
@@ -57,22 +67,35 @@ Item {
     // so they read it null-safe.
     // One curve-rendered path per colour (unlit and lit), so every tick is
     // anti-aliased at its angle (audit CT-01).
-    Repeater {
-        model: [false, true]
-        delegate: Shape {
-            id: ticks
-            required property bool modelData
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            visible: (view.dial?.degreesPerStep ?? 0) >= 3
-            ShapePath {
-                strokeWidth: 2
-                strokeColor: ticks.modelData ? themePalette.highlight : themePalette.mid
-                fillColor: "transparent"
-                capStyle: ShapePath.FlatCap
-                PathMultiline { paths: view.tickPaths(ticks.modelData) }
+    Item {
+        id: ticksRound
+        width: view.width
+        height: view.height
+        Repeater {
+            model: [false, true]
+            delegate: Shape {
+                id: ticks
+                required property bool modelData
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                visible: (view.dial?.degreesPerStep ?? 0) >= 3
+                ShapePath {
+                    strokeWidth: 2
+                    strokeColor: ticks.modelData ? themePalette.highlight : themePalette.mid
+                    fillColor: "transparent"
+                    capStyle: ShapePath.FlatCap
+                    PathMultiline { paths: view.tickPaths(ticks.modelData) }
+                }
             }
         }
+    }
+    ControlSweep {
+        morph: view.morph
+        part: ticksRound
+        center: view.dial.center
+        radius: view.dial.radius
+        begins: Qt.vector2d(0.1, 0.55)
+        ends: Qt.vector2d(0.45, 0.95)
     }
     /// The stop ticks for PathMultiline: those the arc has reached (lit) or
     /// the others, each 6 px long, 3 px inside the rim.
@@ -94,27 +117,32 @@ Item {
     }
 
     // The labels round the ring.
-    Repeater {
-        model: view.dial.labels
-        delegate: Rectangle {
-            id: stop
-            required property var modelData
-            readonly property real r: (view.dial?.radius ?? 0) - 28
-            // The current stop's label sits on a highlight disc (plate p. 42).
-            width: Math.max(label.implicitWidth, label.implicitHeight) + (modelData.current ? 10 : 0)
-            height: modelData.current ? width : label.implicitHeight
-            radius: width / 2
-            antialiasing: true
-            color: modelData.current ? themePalette.highlight : "transparent"
-            x: view.cx + r * Math.sin(modelData.angle * Math.PI / 180) - width / 2
-            y: view.cy - r * Math.cos(modelData.angle * Math.PI / 180) - height / 2
-            Text {
-                id: label
-                anchors.centerIn: parent
-                text: stop.modelData.text
-                font.bold: stop.modelData.current
-                color: stop.modelData.current ? themePalette.highlightedText : themePalette.buttonText
-                font.pixelSize: Math.max(10, (view.dial?.hubRadius ?? 0) * 0.26)
+    MorphPart {
+        morph: view.morph
+        begin: 0.5
+        end: 0.95
+        Repeater {
+            model: view.dial.labels
+            delegate: Rectangle {
+                id: stop
+                required property var modelData
+                readonly property real r: (view.dial?.radius ?? 0) - 28
+                // The current stop's label sits on a highlight disc (plate p. 42).
+                width: Math.max(label.implicitWidth, label.implicitHeight) + (modelData.current ? 10 : 0)
+                height: modelData.current ? width : label.implicitHeight
+                radius: width / 2
+                antialiasing: true
+                color: modelData.current ? themePalette.highlight : "transparent"
+                x: view.cx + r * Math.sin(modelData.angle * Math.PI / 180) - width / 2
+                y: view.cy - r * Math.cos(modelData.angle * Math.PI / 180) - height / 2
+                Text {
+                    id: label
+                    anchors.centerIn: parent
+                    text: stop.modelData.text
+                    font.bold: stop.modelData.current
+                    color: stop.modelData.current ? themePalette.highlightedText : themePalette.buttonText
+                    font.pixelSize: Math.max(10, (view.dial?.hubRadius ?? 0) * 0.26)
+                }
             }
         }
     }
@@ -122,6 +150,7 @@ Item {
     // The arc, from the first stop to the value.
     Shape {
         id: arc
+        visible: !view.morphing // the chosen slice, till then
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         property real sweep: view.dial.arcAngle
@@ -143,52 +172,71 @@ Item {
         }
     }
 
+    ControlPiece {
+        morph: view.morph
+        center: view.dial.center
+        radius: view.dial.radius
+        hubRadius: view.dial.hubRadius
+        rest: Qt.vector4d(view.dial.arcStart + view.dial.arcAngle / 2, Math.max(0.5, view.dial.arcAngle / 2), view.arcRadius - 3, view.arcRadius + 3)
+    }
+
     // The hub: the value with its unit, and what it belongs to.
-    Rectangle {
-        antialiasing: true
-        x: view.cx - width / 2
-        y: view.cy - height / 2
-        width: view.dial.hubRadius * 2
-        height: width
-        radius: width / 2
-        color: themePalette.window
-        border.color: themePalette.highlight
-        border.width: 2
-        Column {
-            anchors.centerIn: parent
-            width: parent.width * 0.9
-            ControlGlyph {
-                anchors.horizontalCenter: parent.horizontalCenter
-                size: view.dial.hubRadius * 0.3
-                visible: view.dial.bindingId === "timer"
-                name: "tt-timer"
-                color: themePalette.windowText
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: view.dial.available ? view.dial.valueText : "—" // audit CT-31
-                font.bold: true
-                font.pixelSize: Math.max(11, view.dial.hubRadius * 0.38)
-                color: themePalette.windowText
-                elide: Text.ElideRight
-                opacity: view.dial.available ? 1 : 0.35
-            }
-            Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: !view.dial.available ? qsTr("Not available") : view.dial.label !== "" ? view.dial.label : view.dial.title
-                font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
-                color: themePalette.placeholderText
-                elide: Text.ElideRight
+    MorphPart {
+        morph: view.morph
+        begin: 0.1
+        end: 0.6
+        Rectangle {
+            antialiasing: true
+            x: view.cx - width / 2
+            y: view.cy - height / 2
+            width: view.dial.hubRadius * 2
+            height: width
+            radius: width / 2
+            color: themePalette.window
+            border.color: themePalette.highlight
+            border.width: 2
+            MorphPart {
+                morph: view.morph
+                begin: 0.6
+                end: 1
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.9
+                    ControlGlyph {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        size: view.dial.hubRadius * 0.3
+                        visible: view.dial.bindingId === "timer"
+                        name: "tt-timer"
+                        color: themePalette.windowText
+                    }
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: view.dial.available ? view.dial.valueText : "—" // audit CT-31
+                        font.bold: true
+                        font.pixelSize: Math.max(11, view.dial.hubRadius * 0.38)
+                        color: themePalette.windowText
+                        elide: Text.ElideRight
+                        opacity: view.dial.available ? 1 : 0.35
+                    }
+                    Text {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: !view.dial.available ? qsTr("Not available") : view.dial.label !== "" ? view.dial.label : view.dial.title
+                        font.pixelSize: Math.max(9, view.dial.hubRadius * 0.2)
+                        color: themePalette.placeholderText
+                        elide: Text.ElideRight
+                    }
+                }
             }
         }
     }
 
     // Back, orbiting just outside the rim (rule 2.7).
-    ControlBack {
+    ControlOrbit {
+        morph: view.morph
+        radius: view.dial.radius
         from: view.dial.center
-        origin: view.backOrigin
         to: view.dial.backCenter
         radiusOfButton: view.dial.backRadius
         motionScale: view.motionScale

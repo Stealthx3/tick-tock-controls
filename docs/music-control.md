@@ -75,7 +75,7 @@ All these numbers are PLACEHOLDERS in `MusicMetrics`.
 - **Room:** `MusicController.room` goes to the engine's `controlRoom`, at zoom 1 and in quarters of a pixel, when it opens and whenever the pills come or go. The control then eases to its new place. An engine without it keeps 21 px past the rim.
 - **Zoom:** as every control, one eased transform; the theme's ring in the model grows with it, so a zoom asks for no new room.
 - **It closes** to the pie on `backRequested()` (Back, or the last player went away, from the dial or the reel too), and with the pie on `closeRequested()` (the player was asked to come forward).
-- **`MusicView`**: `accent` is the amber part for the morph: the progress on the ring, as `angle`, `halfSpan`, `inner`, `outer`.
+- **`MusicView`**: the amber part of the morph is the progress on the ring (`docs/control-views.md`).
 - Glyphs: `tt-repeat`, `tt-repeat-one` and `tt-players` come with tick-tock-themes#149. Automatic's, as drawn, is `tt-auto` (tick-tock-themes adds it). Without its glyph a part shows a character.
 
 ## For screen readers

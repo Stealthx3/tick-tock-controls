@@ -100,12 +100,15 @@ class ControlHost : public QObject
     Q_PROPERTY(QString closingType READ closingType NOTIFY closingChanged)
     /// From the open control's centre to the place of the pie it opened from.
     /// Not zero when the control moved to stay whole on screen (the engine
-    /// moves it); its view glides in from there (maintainer decision
-    /// 2026-12-01: the move is animated).
+    /// moves it); its view glides in from there with the morph (maintainer
+    /// decision 2026-12-01: the move is animated).
     Q_PROPERTY(QPointF shift READ shift NOTIFY changed)
-    /// Where Back's orbit starts (a point), or null for the control's own center.
-    Q_PROPERTY(QVariant backOrigin READ backOrigin NOTIFY changed)
-    /// The same for closing(): its view glides back as it folds.
+    /// The pie's level the open control replaced, as the engine gives it (its
+    /// slice with `chosen` is the one it was opened from); empty without one.
+    /// For the morph from the pie to the control (ControlStage). It stays
+    /// while the control closes.
+    Q_PROPERTY(QVariantMap openedFrom READ openedFrom NOTIFY changed)
+    /// The same for closing(), in its own geometry: its view glides back there.
     Q_PROPERTY(QPointF closingShift READ closingShift NOTIFY closingChanged)
     /// The pie's screen origin: controls work in the intents' coordinates.
     Q_PROPERTY(QPointF origin READ origin NOTIFY changed)
@@ -284,7 +287,10 @@ public:
     QObject *closing() const;
     QString closingType() const;
     QPointF shift() const;
-    QVariant backOrigin() const;
+    QVariantMap openedFrom() const
+    {
+        return m_openedFrom;
+    }
     QPointF closingShift() const;
     /// Without a view to say folded(), the closing control is dropped after this.
     static constexpr int foldTimeoutMs = 1500;
@@ -357,7 +363,7 @@ private:
     /// control's place; closeInner() returns to it.
     void openMusicVolume();
     void openMorePlayers();
-    void placeInner(const QVariant &backOrigin);
+    void placeInner();
     void closeInner();
     /// The pie keeps the music control's orbits on screen (its controlRoom).
     void askForRoom();
@@ -366,6 +372,11 @@ private:
     /// fold away; else delete it at once, with any closing one (this host
     /// is going, and the adapters with it).
     void clearControl(bool fold = true);
+    /// Keeps a control that has closed as closing(), for its view to go.
+    void letGo(QObject *control, const QString &type, const QPointF &shift);
+    /// The person uses the open control: the morph to it is over at once
+    /// (the engine's settleControl()). Not on a hover, a release or Back.
+    void settleMorph();
     /// Deletes a closed control.
     void drop(QObject *control);
     void syncFlips(const QVariantMap &level);
@@ -407,7 +418,7 @@ private:
     QPointer<QObject> m_closing;
     QString m_closingType;
     QPointF m_shift;
-    QVariant m_backOrigin;
+    QVariantMap m_openedFrom;
     QPointF m_closingShift;
     Placed m_laid; ///< The open controller's geometry.
     Placed m_shown; ///< As drawn, easing from m_from to m_target.

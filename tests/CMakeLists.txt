@@ -100,6 +100,25 @@ if(TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-controls.renderer.spinframes COMMAND controls_spinframes_test)
         set_tests_properties(tick-tock-controls.renderer.spinframes PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=null;QSG_RENDER_LOOP=threaded")
+        # The morph from a pie to each control and back, in the theme's look: with
+        # the pie's ring, on Qt's null graphics backend with a real render thread
+        # (no GPU), and on the software renderer, where it is a cross-fade.
+        add_executable(controls_morph_test "${PROJECT_SOURCE_DIR}/tests/morph_test.cpp" "${PROJECT_SOURCE_DIR}/tests/standinplayer.h" "${PROJECT_SOURCE_DIR}/tests/rebuildwatch.h")
+        target_link_libraries(controls_morph_test PRIVATE Qt6::Quick Qt6::Test)
+        target_compile_definitions(controls_morph_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}"
+            MORPH_HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/MorphHarness.qml")
+        add_dependencies(controls_morph_test TickTockControlsQml)
+        foreach(_module TickTockThemesQml TickTockPieEngineQml)
+            if(TARGET ${_module})
+                add_dependencies(controls_morph_test ${_module})
+            endif()
+        endforeach()
+        add_test(NAME tick-tock-controls.renderer.morph COMMAND controls_morph_test)
+        set_tests_properties(tick-tock-controls.renderer.morph PROPERTIES TIMEOUT 300
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=null;QSG_RENDER_LOOP=threaded")
+        add_test(NAME tick-tock-controls.renderer.morph_software COMMAND controls_morph_test)
+        set_tests_properties(tick-tock-controls.renderer.morph_software PROPERTIES TIMEOUT 300
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     endfunction()
     # tick-tock-themes may come after this project in the integration build.
     cmake_language(DEFER CALL _ticktock_controls_musicview_test)
