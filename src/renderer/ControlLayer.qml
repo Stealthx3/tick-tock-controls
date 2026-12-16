@@ -94,21 +94,22 @@ Item {
     }
     // The ring is drawn with the control: at its eased zoom and place, frame
     // by frame (tick-tock-themes' controlRingZoom and controlRingCenter, the
-    // latter in the pie's coordinates; 0 leaves the ring to the pie). A look
-    // without them is left alone.
-    readonly property bool ringFollows: pieLook !== null && pieLook.controlRingZoom !== undefined && pieLook.controlRingCenter !== undefined
+    // latter in the pie's coordinates). With no control open both go back to
+    // "not set", which leaves the ring to the pie: 0, and undefined. Whether a
+    // look has them is asked by name, never by value: the centre is undefined
+    // until it is set. An older look has neither and is left alone.
     Binding {
-        target: root.ringFollows ? root.pieLook : null
+        target: root.pieLook
         property: "controlRingZoom"
         value: root.host && root.host.controlActive ? root.host.shownZoom : 0
-        when: root.ringFollows
+        when: root.pieLook !== null && "controlRingZoom" in root.pieLook
         restoreMode: Binding.RestoreNone
     }
     Binding {
-        target: root.ringFollows ? root.pieLook : null
+        target: root.pieLook
         property: "controlRingCenter"
-        value: root.host ? Qt.point(root.host.shownCenter.x - root.host.origin.x, root.host.shownCenter.y - root.host.origin.y) : Qt.point(0, 0)
-        when: root.ringFollows
+        value: root.host && root.host.controlActive ? Qt.point(root.host.shownCenter.x - root.host.origin.x, root.host.shownCenter.y - root.host.origin.y) : undefined
+        when: root.pieLook !== null && "controlRingCenter" in root.pieLook
         restoreMode: Binding.RestoreNone
     }
 
