@@ -43,11 +43,11 @@ private Q_SLOTS:
     {
         QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("off")), 0.0);
         QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("faster")), 0.5);
-        QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("fast")), 0.75);
+        QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("fast")), 2.0 / 3);
         QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("standard")), 1.0); // the half-speed look
-        QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("slow")), 1.5);
+        QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("slow")), 2.0); // an old stored slow: half speed
         QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("slower")), 2.0);
-        QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("Slow ")), 1.5);
+        QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("Slow ")), 2.0);
         QCOMPARE(AnimationSpeed::scaleFor(QStringLiteral("warp")), 1.0); // unknown: standard
     }
 
@@ -165,7 +165,7 @@ private Q_SLOTS:
             other.group(QStringLiteral("Controls")).writeEntry("ControlsSpeed", QStringLiteral("fast")); // no Notify
             other.sync();
         }
-        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 0.75, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 2.0 / 3, 3000);
         {
             KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
             other.group(QStringLiteral("Controls")).deleteEntry("ControlsSpeed");
@@ -211,7 +211,7 @@ private Q_SLOTS:
         f.close();
         {
             AnimationSpeed speed;
-            QCOMPARE(speed.motionScale(), 0.75);
+            QCOMPARE(speed.motionScale(), 2.0 / 3);
         }
         QVERIFY(f.open(QIODevice::ReadOnly));
         QCOMPARE(f.readAll(), before);
