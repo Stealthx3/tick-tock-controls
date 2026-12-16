@@ -23,7 +23,9 @@ struct Track {
     QString artUrl; ///< mpris:artUrl as sent.
     qint64 length = 0; ///< Milliseconds; 0: unknown (missing, zero, or absurd, as live streams send).
     uint browserPid = 0; ///< kde:pid: the browser plasma-browser-integration plays for.
-    QString key; ///< What tells tracks apart: the id, else the URL and title.
+    /// What tells tracks apart: the id, the URL and the title together, since
+    /// browser integration and KDE Connect give every track the same id.
+    QString key;
 
     bool operator==(const Track &) const = default;
 };

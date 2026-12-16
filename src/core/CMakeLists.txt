@@ -12,6 +12,7 @@ add_library(tick_tock_controls_core STATIC
     pull.cpp pull.h haptics.h
     colorwheel.cpp colorwheel.h
     hubpad.cpp hubpad.h
+    music.cpp music.h
 )
 add_library(TickTock::ControlsCore ALIAS tick_tock_controls_core)
 set_target_properties(tick_tock_controls_core PROPERTIES
@@ -37,6 +38,7 @@ install(FILES
     haptics.h
     colorwheel.h
     hubpad.h
+    music.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_controls_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Controls"
 )

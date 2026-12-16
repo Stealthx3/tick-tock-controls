@@ -117,7 +117,7 @@ Track toTrack(const QVariantMap &metadata)
     const qint64 length = toMilliseconds(metadata.value(u"mpris:length"_s)).value_or(0);
     t.length = length > maxLengthMs ? 0 : length;
     t.browserPid = uint(std::clamp(toNumber(metadata.value(u"kde:pid"_s)).value_or(0), 0.0, 4e9));
-    t.key = !t.id.isEmpty() ? t.id : url.toString() + u'\n' + t.title;
+    t.key = t.id + u'\n' + url.toString() + u'\n' + t.title;
     return t;
 }
 
