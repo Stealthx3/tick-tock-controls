@@ -67,6 +67,11 @@ void ReelModel::setGeometry(Point center, double hubRadius, double radius, doubl
     m_center = center;
     m_hubRadius = hubRadius;
     m_radius = radius;
+    if (m_ringOuter >= 0 && m_zoom > 0 && zoom > 0) {
+        // The theme's ring grows with the reel; the view says the same a
+        // moment later, and Back and More must not jump in between.
+        m_ringOuter *= zoom / m_zoom;
+    }
     m_zoom = zoom;
     notify();
 }
@@ -214,7 +219,7 @@ Point ReelModel::moreCenter() const
 void ReelModel::setRingOuter(double ringOuter)
 {
     const double r = ringOuter >= 0 ? ringOuter : -1;
-    if (std::abs(r - m_ringOuter) > 1e-9) {
+    if (std::abs(r - m_ringOuter) > 1e-4) {
         m_ringOuter = r;
         notify();
     }
