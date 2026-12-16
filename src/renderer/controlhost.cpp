@@ -515,7 +515,7 @@ void ControlHost::clearControl(bool fold)
         m_music->finish();
         if (open != m_music) { // under its dial or reel, which folds
             if (fold) {
-                m_music->deleteLater();
+                drop(m_music); // its own view may still be fading out
             } else {
                 delete m_music.data();
             }
@@ -538,19 +538,7 @@ void ControlHost::clearControl(bool fold)
     m_color = nullptr;
     m_pad = nullptr;
     if (fold && open) {
-        // Kept for its view to fold away; the one before, if still folding,
-        // goes now. Deleted later: the call that closed it may be on the stack.
-        if (m_closing) {
-            drop(m_closing);
-        }
-        m_closing = open;
-        m_closingType = type;
-        // It folds where and as large as it was drawn, whatever opens next.
-        m_closingScale = shownScale();
-        m_closingOffset = shownOffset();
-        m_closingShift = (m_laid.center + shift - m_shown.center) / m_closingScale;
-        m_foldTimeout.start();
-        Q_EMIT closingChanged();
+        letGo(open, type, shift);
         return;
     }
     if (open) {
@@ -566,6 +554,31 @@ void ControlHost::clearControl(bool fold)
         m_closingType.clear();
         m_foldTimeout.stop();
         Q_EMIT closingChanged();
+    }
+}
+
+void ControlHost::letGo(QObject *control, const QString &type, const QPointF &shift)
+{
+    // The one before, if still going, is dropped now. Deleted later: the call
+    // that closed it may be on the stack.
+    if (m_closing) {
+        drop(m_closing);
+    }
+    m_closing = control;
+    m_closingType = type;
+    // It goes where and as large as it was drawn, whatever opens next.
+    m_closingScale = shownScale();
+    m_closingOffset = shownOffset();
+    m_closingShift = (m_laid.center + shift - m_shown.center) / m_closingScale;
+    m_foldTimeout.start();
+    Q_EMIT closingChanged();
+}
+
+void ControlHost::settleMorph()
+{
+    // With an engine that has no morph there is nothing to settle.
+    if (controlActive() && m_pie && m_pie->metaObject()->indexOfMethod("settleControl()") >= 0) {
+        QMetaObject::invokeMethod(m_pie, "settleControl");
     }
 }
 
@@ -601,11 +614,6 @@ QObject *ControlHost::closing() const
 QString ControlHost::closingType() const
 {
     return m_closingType;
-}
-
-QVariant ControlHost::backOrigin() const
-{
-    return m_backOrigin;
 }
 
 QPointF ControlHost::shift() const
@@ -700,17 +708,12 @@ void ControlHost::syncFromPie()
         const QPointF c = placed.center;
         place(placed, opening);
         if (opening) {
-            // Where Back's orbit starts: the middle of the slice that opened
-            // the control (the engine's openedFromX/Y), or the control's own
-            // center when no slice did (angle -1).
-            m_backOrigin = lv.value(QStringLiteral("openedFromAngle"), -1).toDouble() >= 0
-                ? QVariant(QPointF(lv.value(QStringLiteral("openedFromX")).toDouble() + m_origin.x(), lv.value(QStringLiteral("openedFromY")).toDouble() + m_origin.y()))
-                : QVariant();
+            m_openedFrom = levels.size() >= 2 ? levels.at(levels.size() - 2).toMap() : QVariantMap();
         }
         if (opening && levels.size() >= 2) {
             // The pie it replaced: near a screen edge the engine moved the
             // control off its place, so it stays whole (open point 11).
-            const QVariantMap from = levels.at(levels.size() - 2).toMap();
+            const QVariantMap &from = m_openedFrom;
             m_shift = QPointF(from.value(QStringLiteral("x")).toDouble() + m_origin.x() - c.x(), from.value(QStringLiteral("y")).toDouble() + m_origin.y() - c.y());
             m_musicShift = m_shift;
         }
@@ -789,10 +792,9 @@ void ControlHost::openMusicVolume()
         return;
     }
     m_music->pointerCancelled();
-    const ticktock::controls::Point from = ticktock::controls::pointAt(m_music->model().center(), 0, (m_music->coverRadius() + m_music->radius()) / 2);
     m_title = tr("Volume");
     openDial(QStringLiteral("dial"), QStringLiteral("media-volume"), m_title);
-    placeInner(QPointF(from.x, from.y));
+    placeInner();
 }
 
 void ControlHost::openMorePlayers()
@@ -829,29 +831,29 @@ void ControlHost::openMorePlayers()
     if (chosen >= 0) {
         m_reel->model().showMenuIndex(std::size_t(chosen));
     }
-    placeInner(QVariant());
+    placeInner();
 }
 
-void ControlHost::placeInner(const QVariant &backOrigin)
+void ControlHost::placeInner()
 {
     m_pointerDown = false;
     m_aimAngle.reset();
     m_shift = {}; // it is where the music control is: nothing glides in
-    m_backOrigin = backOrigin;
     settleZoom(true);
     Q_EMIT changed();
 }
 
 void ControlHost::closeInner()
 {
+    // Kept a moment as closing(), so its view fades out over the music control.
     if (m_dial) {
         m_dial->stop();
-        m_dial->deleteLater();
-        m_dial = nullptr;
     }
-    if (m_reel) {
-        m_reel->deleteLater();
-        m_reel = nullptr;
+    QObject *inner = m_dial ? static_cast<QObject *>(m_dial.data()) : m_reel.data();
+    m_dial = nullptr;
+    m_reel = nullptr;
+    if (inner) {
+        letGo(inner, m_type, {});
     }
     m_morePlayers.clear();
     m_pressedOnBack = false;
@@ -861,7 +863,7 @@ void ControlHost::closeInner()
     }
     m_type = QStringLiteral("music");
     m_title = m_music->title();
-    placeInner(QVariant());
+    placeInner();
 }
 
 bool ControlHost::pieHasControlZoom() const
@@ -1131,6 +1133,7 @@ void ControlHost::pointerMoved(qreal x, qreal y)
 
 void ControlHost::pointerPressed(qreal x, qreal y)
 {
+    settleMorph();
     trackBack(x, y, true, false);
     if (m_pad) {
         m_pointerDown = true;
@@ -1299,6 +1302,7 @@ void ControlHost::pointerCancelled()
 
 void ControlHost::step(int delta)
 {
+    settleMorph();
     if (m_pad) {
         m_pad->model().step(delta);
     } else if (m_color) {
@@ -1317,6 +1321,7 @@ void ControlHost::step(int delta)
 
 void ControlHost::select()
 {
+    settleMorph();
     if (m_dial || m_color || m_pad) {
         // PLACEHOLDER (open point): Enter on the dial, the color wheel or the
         // hub pad keeps the value and closes the pie, as a selection ends a control (rule 2.7).
@@ -1355,6 +1360,7 @@ void ControlHost::back()
 
 void ControlHost::more()
 {
+    settleMorph();
     if (!m_reel || !m_moreEnabled || m_music) {
         return;
     }
@@ -1395,6 +1401,7 @@ bool ControlHost::quickSelect(const QString &shortcut)
 
 void ControlHost::zoomBy(int notches)
 {
+    settleMorph();
     if (m_pie) {
         QMetaObject::invokeMethod(m_pie, "zoomBy", Q_ARG(int, notches));
     }
@@ -1407,6 +1414,7 @@ void ControlHost::dismiss()
 
 void ControlHost::turn(qreal notches)
 {
+    settleMorph();
     if (m_pad) {
         m_pad->model().turn(notches);
     } else if (m_color) {
@@ -1423,6 +1431,7 @@ void ControlHost::turn(qreal notches)
 
 void ControlHost::twist(qreal degrees)
 {
+    settleMorph();
     if (m_pad) {
         m_pad->model().twist(degrees);
     } else if (m_color) {
@@ -1447,12 +1456,14 @@ bool ControlHost::typeLetter(const QString &text)
     if (!m_reel->model().typeLetter(text.left(length).toStdString())) {
         return false;
     }
+    settleMorph();
     m_reel->animate();
     return true;
 }
 
 void ControlHost::jump(int delta)
 {
+    settleMorph();
     if (m_pad) {
         m_pad->model().jump(delta);
     } else if (m_color) {
@@ -1469,6 +1480,9 @@ void ControlHost::jump(int delta)
 
 void ControlHost::aim(qreal angle, qreal tilt)
 {
+    if (tilt >= aimTilt) {
+        settleMorph();
+    }
     if (MusicController *m = music()) {
         m->aim(angle, tilt); // at a slice
         return;
@@ -1532,6 +1546,7 @@ void ControlHost::pull(qreal amount)
 
 void ControlHost::step2(int delta)
 {
+    settleMorph();
     if (m_pad) {
         m_pad->model().step2(delta);
     } else if (m_color) {
@@ -1545,6 +1560,7 @@ void ControlHost::step2(int delta)
 
 void ControlHost::stepStop(int delta)
 {
+    settleMorph();
     if (MusicController *m = music()) {
         m->stepStop(delta);
     }
@@ -1552,6 +1568,7 @@ void ControlHost::stepStop(int delta)
 
 void ControlHost::primaryAction()
 {
+    settleMorph();
     if (MusicController *m = music()) {
         m->activate(QStringLiteral("cover"));
     }
@@ -1559,6 +1576,7 @@ void ControlHost::primaryAction()
 
 void ControlHost::secondaryAction()
 {
+    settleMorph();
     if (MusicController *m = music()) {
         m->openPlayer();
     }

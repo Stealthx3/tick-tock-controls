@@ -100,7 +100,7 @@ class MusicController : public QObject
     // Where it is.
     Q_PROPERTY(QPointF center READ center NOTIFY changed)
     Q_PROPERTY(double radius READ radius NOTIFY changed)
-    Q_PROPERTY(double hubRadius READ coverRadius NOTIFY changed) ///< For ControlFold.
+    Q_PROPERTY(double hubRadius READ coverRadius NOTIFY changed) ///< As every control: ControlStage folds it into this.
     Q_PROPERTY(double zoom READ zoom NOTIFY changed)
     Q_PROPERTY(double ringOuter READ ringOuter NOTIFY changed)
     Q_PROPERTY(QPointF backCenter READ backCenter NOTIFY changed)

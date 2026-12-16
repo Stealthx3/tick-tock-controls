@@ -11,6 +11,9 @@
 // laid out at the reel's size at zoom 1 inside one Scale about its centre, so
 // a zoom changes that transform and nothing else: no shape is rebuilt and no
 // name laid out again (each notch rebuilt both before).
+//
+// With the morph, the chosen slice becomes the marker, the names fan out from
+// it and the letters rise from the hub.
 
 pragma ComponentBehavior: Bound
 
@@ -23,14 +26,16 @@ Item {
 
     required property ReelController reel
     property real motionScale: 1
+    /// How it comes out of the pie and goes back (ControlStage); null: it is
+    /// simply there.
+    property var morph: null
+    readonly property bool morphing: morph !== null && morph.moving
     /// A screen reader pressed Back (a pointer goes through ControlHost).
     signal backRequested
     /// More: the context pie of the item at the marker (ControlHost::more).
     signal moreRequested
     /// What picking the marked name does, in the hub.
     readonly property string pickWord: view.reel?.chooses ? qsTr("Choose") : qsTr("Open")
-    /// Where Back's orbit starts (a point), or null: the control's center.
-    property var backOrigin: null
     signal openRequested
 
     ThemePalette { id: themePalette }
@@ -60,11 +65,14 @@ Item {
     // the names' ring from it out to the rim, where the tick ring starts.
     // In the zoomed item's terms: the reel's geometry at zoom 1, about its
     // centre (`c`), which the Scale below takes to the pie's zoom (`zf`).
-    readonly property real zf: Math.max(0.01, view.reel?.zoom ?? 1)
+    readonly property real zf: zoomNow()
+    // The reel's own, all of one moment: a binding on `zf` and the reel's
+    // sizes would see a new size with the old zoom for an instant.
+    function zoomNow() { return Math.max(0.01, view.reel?.zoom ?? 1) }
     readonly property point c: view.reel?.center ?? Qt.point(0, 0)
     // To a thousandth of a pixel: the same size at another zoom is the same
     // number, so no shape or name sees a change.
-    function atOne(px) { return Math.round(px / zf * 1000) / 1000 }
+    function atOne(px) { return Math.round(px / zoomNow() * 1000) / 1000 }
     readonly property real rr: atOne(view.reel?.radius ?? 0)
     readonly property real hubR: atOne(view.reel?.hubRadius ?? 0)
     readonly property real bandInner: atOne(view.reel?.letterBandInner ?? 0)
@@ -108,55 +116,62 @@ Item {
         anchors.fill: parent
         transform: Scale { origin.x: view.c.x; origin.y: view.c.y; xScale: view.zf; yScale: view.zf }
 
-        Rectangle { // the disc
-            antialiasing: true
-            x: view.c.x - width / 2
-            y: view.c.y - height / 2
-            width: view.rr * 2
-            height: width
-            radius: width / 2
-            color: themePalette.button
-            border.color: themePalette.mid
-        }
-
-        // The letters' band: its own shade, with a hairline edge either side.
-        Rectangle {
-            antialiasing: true
-            objectName: "reelLetterBand"
-            x: view.c.x - width / 2
-            y: view.c.y - height / 2
-            width: view.bandOuter * 2
-            height: width
-            radius: width / 2
-            color: themePalette.window
-            opacity: 0.55
-        }
-        Repeater {
-            model: [view.bandInner, view.bandOuter]
-            delegate: Rectangle {
-                required property real modelData
+        MorphPart {
+            morph: view.morph
+            begin: 0.2
+            end: 0.7
+            Rectangle { // the disc
+                objectName: "reelDisc"
                 antialiasing: true
                 x: view.c.x - width / 2
                 y: view.c.y - height / 2
-                width: modelData * 2
+                width: view.rr * 2
                 height: width
                 radius: width / 2
-                color: "transparent"
+                color: themePalette.button
                 border.color: themePalette.mid
             }
-        }
-        Rectangle { // inside the band: the disc's own shade again, round the hub
-            antialiasing: true
-            x: view.c.x - width / 2
-            y: view.c.y - height / 2
-            width: view.bandInner * 2 - 2
-            height: width
-            radius: width / 2
-            color: themePalette.button
+
+            // The letters' band: its own shade, with a hairline edge either side.
+            Rectangle {
+                antialiasing: true
+                objectName: "reelLetterBand"
+                x: view.c.x - width / 2
+                y: view.c.y - height / 2
+                width: view.bandOuter * 2
+                height: width
+                radius: width / 2
+                color: themePalette.window
+                opacity: 0.55
+            }
+            Repeater {
+                model: [view.bandInner, view.bandOuter]
+                delegate: Rectangle {
+                    required property real modelData
+                    antialiasing: true
+                    x: view.c.x - width / 2
+                    y: view.c.y - height / 2
+                    width: modelData * 2
+                    height: width
+                    radius: width / 2
+                    color: "transparent"
+                    border.color: themePalette.mid
+                }
+            }
+            Rectangle { // inside the band: the disc's own shade again, round the hub
+                antialiasing: true
+                x: view.c.x - width / 2
+                y: view.c.y - height / 2
+                width: view.bandInner * 2 - 2
+                height: width
+                radius: width / 2
+                color: themePalette.button
+            }
         }
 
         // The marker wedge at its fixed place, inside the rim.
         Shape {
+            visible: !view.morphing // the chosen slice, till then
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
@@ -178,89 +193,103 @@ Item {
             }
         }
 
-        // The dotted arc outside the rim by the marker (plate "Spin through contacts").
-        Shape {
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: themePalette.highlight
-                strokeWidth: 2
-                strokeStyle: ShapePath.DashLine
-                dashPattern: [2, 2]
-                PathAngleArc {
-                    centerX: view.c.x; centerY: view.c.y
-                    radiusX: view.rr * 1.18; radiusY: radiusX // outside the tick ring
-                    startAngle: view.reel.markerAngle - 90 - 17
-                    sweepAngle: 34 // short, centred on the marker (maintainer, 2026-12-04)
-                }
-            }
+        ControlPiece {
+            morph: view.morph
+            center: view.c
+            radius: view.rr
+            hubRadius: view.hubR
+            rest: Qt.vector4d(view.reel.markerAngle, 7, view.bandOuter + view.rr * 0.02, view.rr * 0.97)
+            drawnScale: view.zf
         }
-        // The marker: a dot held in a brace that follows the rim and melds into
-        // the tick ring's outer edge (maintainer, 2026-12-04): an arc segment from
-        // the reel's rim to the ring's rim, tapering smoothly into it at both ends,
-        // in the ring's glass and hairline. Amber only for the live dot. The ring is
-        // the theme's (ThemedLook draws it): from the reel's radius out to
-        // discOuter times it.
-        Shape {
-            id: brace
-            objectName: "reelBrace"
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            readonly property var spec: ActiveTheme.theme.shape
-            readonly property var tones: ActiveTheme.theme.colors
-            readonly property real inner: view.rr * 0.985
-            readonly property real outer: view.rr * (spec.discOuter ?? 1.129)
-            readonly property real halfSpan: 14 // degrees; PLACEHOLDER
-            readonly property real flat: 5 // degrees either side at full depth
-            function at(offset, r) {
-                const a = view.rad(view.reel.markerAngle + offset)
-                return Qt.point(view.c.x + r * Math.cos(a), view.c.y + r * Math.sin(a))
-            }
-            // The inner edge, easing from the ring's rim down to the reel's.
-            readonly property var innerEdge: {
-                const out = []
-                for (let d = -halfSpan; d <= halfSpan; d += 1) {
-                    const u = Math.min(1, (halfSpan - Math.abs(d)) / (halfSpan - flat))
-                    out.push(at(d, outer - (outer - inner) * u * u * (3 - 2 * u)))
+
+        MorphPart {
+            morph: view.morph
+            begin: 0.6
+            end: 1
+            // The dotted arc outside the rim by the marker (plate "Spin through contacts").
+            Shape {
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: themePalette.highlight
+                    strokeWidth: 2
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [2, 2]
+                    PathAngleArc {
+                        centerX: view.c.x; centerY: view.c.y
+                        radiusX: view.rr * 1.18; radiusY: radiusX // outside the tick ring
+                        startAngle: view.reel.markerAngle - 90 - 17
+                        sweepAngle: 34 // short, centred on the marker (maintainer, 2026-12-04)
+                    }
                 }
-                return out
             }
-            readonly property var outline: {
-                const out = innerEdge.slice()
-                for (let d = halfSpan; d >= -halfSpan; d -= 1) {
-                    out.push(at(d, outer))
+            // The marker: a dot held in a brace that follows the rim and melds into
+            // the tick ring's outer edge (maintainer, 2026-12-04): an arc segment from
+            // the reel's rim to the ring's rim, tapering smoothly into it at both ends,
+            // in the ring's glass and hairline. Amber only for the live dot. The ring is
+            // the theme's (ThemedLook draws it): from the reel's radius out to
+            // discOuter times it.
+            Shape {
+                id: brace
+                objectName: "reelBrace"
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                readonly property var spec: ActiveTheme.theme.shape
+                readonly property var tones: ActiveTheme.theme.colors
+                readonly property real inner: view.rr * 0.985
+                readonly property real outer: view.rr * (spec.discOuter ?? 1.129)
+                readonly property real halfSpan: 14 // degrees; PLACEHOLDER
+                readonly property real flat: 5 // degrees either side at full depth
+                function at(offset, r) {
+                    const a = view.rad(view.reel.markerAngle + offset)
+                    return Qt.point(view.c.x + r * Math.cos(a), view.c.y + r * Math.sin(a))
                 }
-                return out
+                // The inner edge, easing from the ring's rim down to the reel's.
+                readonly property var innerEdge: {
+                    const out = []
+                    for (let d = -halfSpan; d <= halfSpan; d += 1) {
+                        const u = Math.min(1, (halfSpan - Math.abs(d)) / (halfSpan - flat))
+                        out.push(at(d, outer - (outer - inner) * u * u * (3 - 2 * u)))
+                    }
+                    return out
+                }
+                readonly property var outline: {
+                    const out = innerEdge.slice()
+                    for (let d = halfSpan; d >= -halfSpan; d -= 1) {
+                        out.push(at(d, outer))
+                    }
+                    return out
+                }
+                ShapePath {
+                    fillColor: brace.tones.surface
+                    strokeColor: "transparent"
+                    PathPolyline { path: brace.outline }
+                }
+                ShapePath {
+                    fillColor: brace.tones.fill
+                    strokeColor: "transparent"
+                    PathPolyline { path: brace.outline }
+                }
+                ShapePath { // the hairline, as the rim's
+                    fillColor: "transparent"
+                    strokeColor: brace.tones.surfaceEdge
+                    strokeWidth: Math.max(1, (brace.spec.edgeWidth ?? 1.5) * view.rr / 150)
+                    capStyle: ShapePath.RoundCap
+                    joinStyle: ShapePath.RoundJoin
+                    PathPolyline { path: brace.innerEdge }
+                }
             }
-            ShapePath {
-                fillColor: brace.tones.surface
-                strokeColor: "transparent"
-                PathPolyline { path: brace.outline }
+            Rectangle { // the live dot, midway across the brace
+                readonly property point place: brace.at(0, (brace.inner + brace.outer) / 2)
+                x: place.x - width / 2
+                y: place.y - height / 2
+                width: Math.max(4, view.rr * 0.06)
+                height: width
+                radius: width / 2
+                color: themePalette.highlight
+                antialiasing: true
             }
-            ShapePath {
-                fillColor: brace.tones.fill
-                strokeColor: "transparent"
-                PathPolyline { path: brace.outline }
-            }
-            ShapePath { // the hairline, as the rim's
-                fillColor: "transparent"
-                strokeColor: brace.tones.surfaceEdge
-                strokeWidth: Math.max(1, (brace.spec.edgeWidth ?? 1.5) * view.rr / 150)
-                capStyle: ShapePath.RoundCap
-                joinStyle: ShapePath.RoundJoin
-                PathPolyline { path: brace.innerEdge }
-            }
-        }
-        Rectangle { // the live dot, midway across the brace
-            readonly property point place: brace.at(0, (brace.inner + brace.outer) / 2)
-            x: place.x - width / 2
-            y: place.y - height / 2
-            width: Math.max(4, view.rr * 0.06)
-            height: width
-            radius: width / 2
-            color: themePalette.highlight
-            antialiasing: true
         }
 
         // The names along the rim. A fixed set of slots, each showing the
@@ -272,49 +301,63 @@ Item {
         // so they read it null-safe.
         Repeater {
             model: view.reel.nameSlots
-            delegate: Text {
+            delegate: MorphSwing {
                 id: name
                 required property int index
                 readonly property int item: view.slotItem(index)
                 readonly property bool atMarker: item >= 0 && item === (view.reel?.markerIndex ?? -1)
-                readonly property real a: view.rad((view.reel?.markerAngle ?? 0) + (item - (view.reel?.position ?? 0)) * (view.reel?.degreesPerItem ?? 0))
+                /// Degrees round from the marker.
+                readonly property real offset: (item - (view.reel?.position ?? 0)) * (view.reel?.degreesPerItem ?? 0)
+                readonly property real a: view.rad((view.reel?.markerAngle ?? 0) + offset)
                 // Upright (plate "Spin through contacts"), as wide as the free
                 // chord of the ring at its row allows (live walk LW-22), and no
                 // wider than keeps a neighbour clear when their rows overlap.
                 readonly property real cx: view.nameRadius * Math.cos(a)
                 readonly property real cy: view.nameRadius * Math.sin(a)
+                readonly property real high: label.implicitHeight
                 readonly property real depth: view.rr - view.bandOuter
                 readonly property real rimIn: view.bandOuter + depth * 0.04
                 readonly property real rimOut: view.rr - depth * 0.04
-                readonly property real yFar: Math.abs(cy) + implicitHeight / 2
-                readonly property real yNear: Math.max(0, Math.abs(cy) - implicitHeight / 2)
+                readonly property real yFar: Math.abs(cy) + high / 2
+                readonly property real yNear: Math.max(0, Math.abs(cy) - high / 2)
                 readonly property real outerX: Math.sqrt(Math.max(0, rimOut * rimOut - yFar * yFar))
                 readonly property real innerX: yNear < rimIn ? Math.sqrt(rimIn * rimIn - yNear * yNear) : -outerX
                 readonly property real apart: view.nameRadius * (view.reel?.degreesPerItem ?? 18) * Math.PI / 180
-                readonly property real clear: apart * Math.abs(Math.cos(a)) >= implicitHeight ? Infinity : apart * Math.abs(Math.sin(a))
+                readonly property real clear: apart * Math.abs(Math.cos(a)) >= high ? Infinity : apart * Math.abs(Math.sin(a))
                 readonly property real room: Math.max(0, Math.min(outerX - innerX, clear))
+                // The names fan out from the marker, the nearest first.
+                morph: view.morph
+                readonly property real steps: view.morphing ? Math.abs(offset) / Math.max(1, view.reel.degreesPerItem) : 0
+                begin: 0.28 + steps * 0.07
+                end: Math.min(1, 0.62 + steps * 0.09)
+                swing: view.morphing ? -offset : 0
+                centre: view.c
+                place: Qt.point(view.c.x + Math.max(innerX + label.width / 2, Math.min(cx, outerX - label.width / 2)), view.c.y + cy)
                 visible: item >= 0
-                width: Math.min(implicitWidth, room)
-                x: view.c.x + Math.max(innerX + width / 2, Math.min(cx, outerX - width / 2)) - width / 2
-                y: view.c.y + cy - height / 2
-                font.pixelSize: Math.max(6 / view.zf, view.rr * 0.08)
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                text: item >= 0 ? (view.reel?.sortedLabels[item] ?? "") : ""
-                // Under the aimed letter, a name takes a lighter accent tint;
-                // and names fade with their distance from the marker (the
-                // approved mock-up): max(0.25, 1 - angle / 95 degrees).
-                readonly property bool underAim: (view.reel?.aimedLetterText ?? "") !== "" && view.letterOf(text) === view.reel.aimedLetterText
-                readonly property real fromMarker: Math.abs((item - (view.reel?.position ?? 0)) * (view.reel?.degreesPerItem ?? 18))
-                opacity: (item >= 0 && (view.reel?.sortedEnabled[item] ?? true) ? 1 : 0.35) * Math.max(0.25, 1 - fromMarker / 95)
-                font.bold: atMarker
-                color: atMarker ? themePalette.highlightedText : underAim ? view.aimTint : themePalette.buttonText
-                // A list item for screen readers, the marked one selected (decision 12).
-                Accessible.role: Accessible.ListItem
-                Accessible.name: text
-                Accessible.ignored: !visible
-                Accessible.selectable: true
-                Accessible.selected: atMarker
+                Text {
+                    id: label
+                    objectName: "reelName"
+                    x: -width / 2
+                    y: -height / 2
+                    width: Math.min(implicitWidth, name.room)
+                    font.pixelSize: Math.max(6 / view.zf, view.rr * 0.08)
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: name.item >= 0 ? (view.reel?.sortedLabels[name.item] ?? "") : ""
+                    // Under the aimed letter, a name takes a lighter accent tint;
+                    // and names fade with their distance from the marker (the
+                    // approved mock-up): max(0.25, 1 - angle / 95 degrees).
+                    readonly property bool underAim: (view.reel?.aimedLetterText ?? "") !== "" && view.letterOf(text) === view.reel.aimedLetterText
+                    opacity: (name.item >= 0 && (view.reel?.sortedEnabled[name.item] ?? true) ? 1 : 0.35) * Math.max(0.25, 1 - Math.abs(name.offset) / 95)
+                    font.bold: name.atMarker
+                    color: name.atMarker ? themePalette.highlightedText : underAim ? view.aimTint : themePalette.buttonText
+                    // A list item for screen readers, the marked one selected (decision 12).
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: text
+                    Accessible.ignored: !visible
+                    Accessible.selectable: true
+                    Accessible.selected: name.atMarker
+                }
             }
         }
 
@@ -325,7 +368,7 @@ Item {
         // while the reel changes.
         Repeater {
             model: view.reel.letterCount
-            delegate: Item {
+            delegate: MorphSwing {
                 id: letterItem
                 required property int index
                 // The faces are constant for the reel's life: read once, not
@@ -335,8 +378,14 @@ Item {
                 readonly property bool aimed: index === (view.reel?.aimedLetter ?? -1)
                 readonly property real mid: (view.bandInner + view.bandOuter) / 2
                 readonly property point at: Qt.point(view.c.x + mid * Math.cos(view.rad(info.angle ?? 0)), view.c.y + mid * Math.sin(view.rad(info.angle ?? 0)))
-                x: at.x
-                y: at.y
+                // They rise from the hub, the ones by the marker first.
+                morph: view.morph
+                readonly property real far: view.morphing ? Math.abs(((info.angle ?? 0) - view.reel.markerAngle + 540) % 360 - 180) / 180 : 0
+                begin: 0.35 + far * 0.3
+                end: 0.65 + far * 0.35
+                nearer: 1 - (view.hubR + 4) / Math.max(1, mid)
+                centre: view.c
+                place: at
                 property real grow: aimed ? view.aimScale : 1
                 Behavior on grow {
                     enabled: view.motionScale > 0
@@ -361,7 +410,8 @@ Item {
                 Rectangle {
                     objectName: "reelLetterPlate"
                     antialiasing: true
-                    anchors.centerIn: parent
+                    x: -width / 2
+                    y: -height / 2
                     width: view.letterSize * 1.45
                     height: view.letterSize * 1.55
                     radius: view.letterSize * 0.36
@@ -375,7 +425,8 @@ Item {
                 Text {
                     id: letterText
                     objectName: "reelLetter"
-                    anchors.centerIn: parent
+                    x: -width / 2
+                    y: -height / 2
                     text: letterItem.info.letter ?? ""
                     opacity: letterItem.info.present ? 1 : 0.3
                     font.pixelSize: view.letterSize
@@ -471,151 +522,162 @@ Item {
         // "Open" under it, so people know the hub opens it (maintainer,
         // 2026-12-04); one without shows its name and the count. The icon is the
         // item's `icon`: a theme icon name, or a file's path or file: URL.
-        Rectangle {
-            antialiasing: true
-            id: hub
-            readonly property string icon: view.reel.markerIcon
-            readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
-            // Only an icon that loads: one missing from the icon theme, or a
-            // file that is not there, shows the name and count (audit CT-37).
-            readonly property bool hasIcon: icon !== "" && (isFile ? hubImage.status === Image.Ready : hubThemeIcon.valid)
-            // A mouse over the hub shows it can be clicked, and a tap or Enter
-            // lights it while held (maintainer, 2026-12-04): thicker amber ring,
-            // soft amber fill and glow, no growing. PLACEHOLDER amounts.
-            readonly property bool highlighted: view.reel.hubLit && view.reel.markerEnabled
-            property real lift: highlighted ? 1 : 0
-            Behavior on lift {
-                enabled: view.motionScale > 0
-                NumberAnimation { duration: 140 * view.motionScale; easing.type: Easing.OutCubic }
-            }
-            objectName: "reelHub"
-            // The hub opens the marked entry (rule 2.15): a button for screen readers.
-            Accessible.role: Accessible.Button
-            Accessible.name: view.reel.markerLabel.length === 0 ? view.pickWord : view.reel.chooses ? qsTr("Choose %1").arg(view.reel.markerLabel) : qsTr("Open %1").arg(view.reel.markerLabel)
-            Accessible.onPressAction: view.openRequested()
-            x: view.c.x - width / 2
-            y: view.c.y - height / 2
-            width: view.hubR * 2
-            height: width
-            radius: width / 2
-            color: themePalette.window
-            border.color: themePalette.highlight
-            border.width: 2
-
-            Repeater { // the glow: soft amber rings fading outwards
-                model: 4
-                delegate: Rectangle {
-                    required property int index
-                    antialiasing: true
-                    anchors.centerIn: parent
-                    width: hub.width + (index + 1) * 5
-                    height: width
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: 3
-                    border.color: themePalette.highlight
-                    opacity: hub.lift * (0.28 - index * 0.065)
-                }
-            }
-            Rectangle { // the inner fill
+        MorphPart {
+            morph: view.morph
+            begin: 0.1
+            end: 0.6
+            Rectangle {
                 antialiasing: true
-                anchors.fill: parent
+                id: hub
+                readonly property string icon: view.reel.markerIcon
+                readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
+                // Only an icon that loads: one missing from the icon theme, or a
+                // file that is not there, shows the name and count (audit CT-37).
+                readonly property bool hasIcon: icon !== "" && (isFile ? hubImage.status === Image.Ready : hubThemeIcon.valid)
+                // A mouse over the hub shows it can be clicked, and a tap or Enter
+                // lights it while held (maintainer, 2026-12-04): thicker amber ring,
+                // soft amber fill and glow, no growing. PLACEHOLDER amounts.
+                readonly property bool highlighted: view.reel.hubLit && view.reel.markerEnabled
+                property real lift: highlighted ? 1 : 0
+                Behavior on lift {
+                    enabled: view.motionScale > 0
+                    NumberAnimation { duration: 140 * view.motionScale; easing.type: Easing.OutCubic }
+                }
+                objectName: "reelHub"
+                // The hub opens the marked entry (rule 2.15): a button for screen readers.
+                Accessible.role: Accessible.Button
+                Accessible.name: view.reel.markerLabel.length === 0 ? view.pickWord : view.reel.chooses ? qsTr("Choose %1").arg(view.reel.markerLabel) : qsTr("Open %1").arg(view.reel.markerLabel)
+                Accessible.onPressAction: view.openRequested()
+                x: view.c.x - width / 2
+                y: view.c.y - height / 2
+                width: view.hubR * 2
+                height: width
                 radius: width / 2
-                color: themePalette.highlight
-                opacity: 0.18 * hub.lift
-            }
-            MouseArea { // the cursor only: it takes no buttons and no hover
-                objectName: "reelHubCursor"
-                anchors.fill: parent
-                visible: hub.highlighted
-                acceptedButtons: Qt.NoButton
-                cursorShape: Qt.PointingHandCursor
-            }
-            Shape { // the ring, thickening (a wide Rectangle border notches)
-                anchors.fill: parent
-                visible: hub.lift > 0
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    fillColor: "transparent"
-                    strokeColor: themePalette.highlight
-                    strokeWidth: 2 + 2 * hub.lift
-                    PathAngleArc {
-                        centerX: hub.width / 2; centerY: hub.height / 2
-                        radiusX: hub.width / 2 - 1 - hub.lift; radiusY: radiusX
-                        sweepAngle: 360
+                color: themePalette.window
+                border.color: themePalette.highlight
+                border.width: 2
+
+                Repeater { // the glow: soft amber rings fading outwards
+                    model: 4
+                    delegate: Rectangle {
+                        required property int index
+                        antialiasing: true
+                        anchors.centerIn: parent
+                        width: hub.width + (index + 1) * 5
+                        height: width
+                        radius: width / 2
+                        color: "transparent"
+                        border.width: 3
+                        border.color: themePalette.highlight
+                        opacity: hub.lift * (0.28 - index * 0.065)
                     }
                 }
-            }
-            Column {
-                anchors.centerIn: parent
-                width: parent.width * 0.85
-                // While scrubbing, the hub shows the letter large instead.
-                opacity: view.reel.scrubbing ? 0 : (view.reel.markerEnabled ? 1 : 0.4)
-                Item {
-                    objectName: "reelHubIcon"
-                    property string name: hub.icon
-                    visible: hub.hasIcon
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: hub.width * 0.46
-                    height: width
-                    ThemeIcon {
-                        id: hubThemeIcon
-                        anchors.fill: parent
-                        visible: !hub.isFile
-                        name: hub.isFile ? "" : hub.icon
-                        color: themePalette.windowText
-                    }
-                    Image {
-                        id: hubImage
-                        anchors.fill: parent
-                        visible: hub.isFile
-                        source: hub.isFile ? view.reel.markerIconUrl : "" // encoded in C++ (audit CT-27)
-                        sourceSize: Qt.size(width * 2, height * 2)
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        mipmap: true
+                Rectangle { // the inner fill
+                    antialiasing: true
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: themePalette.highlight
+                    opacity: 0.18 * hub.lift
+                }
+                MouseArea { // the cursor only: it takes no buttons and no hover
+                    objectName: "reelHubCursor"
+                    anchors.fill: parent
+                    visible: hub.highlighted
+                    acceptedButtons: Qt.NoButton
+                    cursorShape: Qt.PointingHandCursor
+                }
+                Shape { // the ring, thickening (a wide Rectangle border notches)
+                    anchors.fill: parent
+                    visible: hub.lift > 0
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: themePalette.highlight
+                        strokeWidth: 2 + 2 * hub.lift
+                        PathAngleArc {
+                            centerX: hub.width / 2; centerY: hub.height / 2
+                            radiusX: hub.width / 2 - 1 - hub.lift; radiusY: radiusX
+                            sweepAngle: 360
+                        }
                     }
                 }
+                MorphPart {
+                    morph: view.morph
+                    begin: 0.6
+                    end: 1
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.85
+                        // While scrubbing, the hub shows the letter large instead.
+                        opacity: view.reel.scrubbing ? 0 : (view.reel.markerEnabled ? 1 : 0.4)
+                        Item {
+                            objectName: "reelHubIcon"
+                            property string name: hub.icon
+                            visible: hub.hasIcon
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: hub.width * 0.46
+                            height: width
+                            ThemeIcon {
+                                id: hubThemeIcon
+                                anchors.fill: parent
+                                visible: !hub.isFile
+                                name: hub.isFile ? "" : hub.icon
+                                color: themePalette.windowText
+                            }
+                            Image {
+                                id: hubImage
+                                anchors.fill: parent
+                                visible: hub.isFile
+                                source: hub.isFile ? view.reel.markerIconUrl : "" // encoded in C++ (audit CT-27)
+                                sourceSize: Qt.size(width * 2, height * 2)
+                                fillMode: Image.PreserveAspectFit
+                                smooth: true
+                                mipmap: true
+                            }
+                        }
+                        Text {
+                            objectName: "reelHubText"
+                            Accessible.ignored: true // the hub's own name says it
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: hub.hasIcon ? view.pickWord : view.reel.markerLabel
+                            font.bold: true
+                            font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.27) // scales with zoom (audit CT-22)
+                            color: themePalette.windowText
+                        }
+                        Text {
+                            width: parent.width
+                            visible: !hub.hasIcon
+                            Accessible.ignored: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: view.reel.count
+                            font.pixelSize: Math.max(8 / view.zf, view.hubR * 0.21) // scales with zoom (audit CT-22)
+                            color: themePalette.placeholderText
+                        }
+                    }
+                }
+                // Scrubbing round the band (maintainer, 2026-12-10): the letter,
+                // large (0.85 of the hub radius).
                 Text {
-                    objectName: "reelHubText"
-                    Accessible.ignored: true // the hub's own name says it
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    text: hub.hasIcon ? view.pickWord : view.reel.markerLabel
+                    objectName: "reelHubLetter"
+                    anchors.centerIn: parent
+                    visible: view.reel.scrubbing
+                    text: view.reel.aimedLetterText
                     font.bold: true
-                    font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.27) // scales with zoom (audit CT-22)
-                    color: themePalette.windowText
+                    font.pixelSize: Math.max(12 / view.zf, view.hubR * 0.85)
+                    color: themePalette.highlight
+                    Accessible.ignored: true // announced on landing
                 }
-                Text {
-                    width: parent.width
-                    visible: !hub.hasIcon
-                    Accessible.ignored: true
-                    horizontalAlignment: Text.AlignHCenter
-                    text: view.reel.count
-                    font.pixelSize: Math.max(8 / view.zf, view.hubR * 0.21) // scales with zoom (audit CT-22)
-                    color: themePalette.placeholderText
-                }
-            }
-            // Scrubbing round the band (maintainer, 2026-12-10): the letter,
-            // large (0.85 of the hub radius).
-            Text {
-                objectName: "reelHubLetter"
-                anchors.centerIn: parent
-                visible: view.reel.scrubbing
-                text: view.reel.aimedLetterText
-                font.bold: true
-                font.pixelSize: Math.max(12 / view.zf, view.hubR * 0.85)
-                color: themePalette.highlight
-                Accessible.ignored: true // announced on landing
             }
         }
 
         // Back, orbiting just outside the rim (rule 2.7).
-        ControlBack {
-            objectName: "reelBack"
+        ControlOrbit {
+            morph: view.morph
+            radius: view.rr
+            named: "reelBack"
             from: view.c
-            origin: view.backOrigin ? view.local(view.backOrigin) : null
             to: view.local(view.reel?.backCenter ?? view.c)
             radiusOfButton: view.atOne(view.reel?.backRadius ?? 0)
             motionScale: view.motionScale
@@ -629,10 +691,11 @@ Item {
         // The reel can go a moment before this view does: read it null-safe.
         Loader {
             active: view.reel?.hasMore ?? false
-            sourceComponent: ControlBack {
-                objectName: "reelMore"
+            sourceComponent: ControlOrbit {
+                morph: view.morph
+                radius: view.rr
+                named: "reelMore"
                 from: view.c
-                origin: view.backOrigin ? view.local(view.backOrigin) : null
                 to: view.local(view.reel?.moreCenter ?? view.c)
                 radiusOfButton: view.atOne(view.reel?.moreRadius ?? 0)
                 motionScale: view.motionScale

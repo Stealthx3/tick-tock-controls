@@ -557,17 +557,18 @@ private Q_SLOTS:
         QCOMPARE(announced, QStringList{QStringLiteral("70%")});
     }
 
-    void backOrbitsOutFromTheChosenSlice()
+    void theHostSaysWhichPieAControlCameFrom()
     {
-        // Motion studies: Back starts at the slice that opened the control (the
-        // engine's openedFromX/Y), not at the control's center.
-        const QPointF slice = sliceCentre(pie, 0);
-        const double radius = newest(pie).value(QStringLiteral("radius")).toDouble();
-        click(slice);
+        // For the morph: the level it replaced, with the slice it was chosen from.
+        const QVariantMap was = newest(pie);
+        click(sliceCentre(pie, 4));
         QVERIFY(dial());
-        const QVariant origin = host->property("backOrigin");
-        QVERIFY(origin.isValid() && !origin.isNull());
-        QVERIFY(QLineF(origin.toPointF(), slice).length() < radius * 0.25);
+        const QVariantMap from = host->property("openedFrom").toMap();
+        QCOMPARE(from.value(QStringLiteral("radius")), was.value(QStringLiteral("radius")));
+        QCOMPARE(from.value(QStringLiteral("x")), was.value(QStringLiteral("x")));
+        QCOMPARE(from.value(QStringLiteral("slices")).toList().at(4).toMap().value(QStringLiteral("chosen")).toBool(), true);
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!host->property("openedFrom").toMap().isEmpty()); // for the way back
     }
 
     void dialMuteBackAndEnter()
@@ -996,7 +997,8 @@ Item {
         if (slice == 0) {
             QQuickItem *zoomed = find(stage, named(QStringLiteral("reelZoomed")));
             QVERIFY(zoomed);
-            QQuickItem *disc = zoomed->childItems().constFirst();
+            QQuickItem *disc = find(zoomed, named(QStringLiteral("reelDisc")));
+            QVERIFY(disc);
             control = [=] {
                 return drawn(disc, QPointF(disc->width() / 2, disc->height() / 2), disc->width() / 2);
             };
@@ -1231,14 +1233,22 @@ Item {
     {
         QList<QQuickItem *> out;
         for (QQuickItem *c : item->childItems()) {
-            if (c->isVisible() && QByteArray(c->metaObject()->className()).startsWith("QQuickText")
-                && c->property("item").isValid() && c->property("text").toString() != QString()) {
+            if (c->isVisible() && c->objectName() == QLatin1String("reelName") && !c->property("text").toString().isEmpty()) {
                 out << c;
             }
             out << reelNames(c);
         }
         return out;
     }
+    /// What places a name: its slot.
+    QQuickItem *slotOf(QQuickItem *name)
+    {
+        while (name && !name->property("item").isValid()) {
+            name = name->parentItem();
+        }
+        return name;
+    }
+
     void reelNamesAreNotRebuiltAsItSpins()
     {
         // Audit CT-07: a spin moves the names; it does not make them anew.
@@ -1250,7 +1260,7 @@ Item {
         QVERIFY(before.size() >= 4);
         QHash<QQuickItem *, QPointF> at;
         for (QQuickItem *t : before) {
-            at.insert(t, t->position());
+            at.insert(t, t->mapToScene(QPointF()));
         }
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
         for (int i = 0; i < 6; ++i) {
@@ -1263,7 +1273,7 @@ Item {
         for (QQuickItem *t : after) {
             if (at.contains(t)) {
                 ++kept;
-                moved += at.value(t) != t->position();
+                moved += at.value(t) != t->mapToScene(QPointF());
             }
         }
         QVERIFY2(kept >= before.size() - 1, qPrintable(QStringLiteral("kept %1 of %2").arg(kept).arg(before.size())));
@@ -1297,21 +1307,23 @@ Item {
             for (QQuickItem *t : reelNames(layer)) {
                 // Near 12 and 6 o'clock a neighbour's row overlaps and keeps
                 // the name short by design; elsewhere only the ring does.
-                if (std::isfinite(t->property("clear").toDouble())) {
+                QQuickItem *slot = slotOf(t);
+                QVERIFY(slot);
+                if (std::isfinite(slot->property("clear").toDouble())) {
                     continue;
                 }
                 ++checked;
                 // The whole chord of the ring at its row is the name's (not
                 // a fixed width), and it is cut only if wider than that. How
                 // wide a name is depends on the font, so no fixed size here.
-                const double room = t->property("room").toDouble();
-                const double chord = t->property("outerX").toDouble() - t->property("innerX").toDouble();
+                const double room = slot->property("room").toDouble();
+                const double chord = slot->property("outerX").toDouble() - slot->property("innerX").toDouble();
                 const QString what = QStringLiteral("%1: room %2, chord %3, wanted %4, at %5 rad")
                                          .arg(t->property("text").toString())
                                          .arg(room)
                                          .arg(chord)
                                          .arg(t->property("implicitWidth").toDouble())
-                                         .arg(t->property("a").toDouble());
+                                         .arg(slot->property("a").toDouble());
                 QVERIFY2(std::abs(room - std::max(0.0, chord)) < 0.5, qPrintable(what));
                 QVERIFY2(!t->property("truncated").toBool() || t->property("implicitWidth").toDouble() > room, qPrintable(what));
             }
@@ -1486,8 +1498,8 @@ Item {
 
     void aClosedControlFoldsIntoItsHub()
     {
-        // With the default look's motion, the view folds the closed dial into
-        // the hub (360 ms) before the host drops it.
+        // A control that closes with the whole pie: its view folds into the hub
+        // (360 ms at the default look's motion) before the host drops it.
         root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
         click(sliceCentre(pie, 0));
         QPointer<QObject> closed = dial();
@@ -1504,13 +1516,12 @@ Item {
         QTRY_VERIFY(closed.isNull());
     }
 
-    void aControlNearAnEdgeGlidesIntoPlace()
+    void aControlNearAnEdgeSaysWhereThePieIs()
     {
         // Near a screen edge the engine moves the control to stay whole on
-        // screen; its view glides there from the pie's place, and back as it
-        // folds (maintainer decision 2026-12-01: the move is animated).
-        QObject *layer = root->property("controlLayer").value<QObject *>();
-        layer->setProperty("motionScale", 1);
+        // screen. The host says how far, for its view to glide there from the
+        // pie's place and back with the morph (maintainer decision 2026-12-01:
+        // the move is animated; morph_test.cpp).
         QMetaObject::invokeMethod(pie, "dismiss");
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.get(), "summonAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu)), Q_ARG(QVariant, 40),
@@ -1526,29 +1537,6 @@ Item {
         const QPointF shift = host->property("shift").toPointF();
         QCOMPARE(c + shift, piePlace);
         QVERIFY(shift.x() < 0);
-        // The view starts at the pie's place and glides to the control's. It is
-        // looked up each time: a delegate on its way out may still be a child,
-        // and holding a pointer to it crashed about one run in forty.
-        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
-            const QList<QQuickItem *> children = item->childItems();
-            for (auto i = children.crbegin(); i != children.crend(); ++i) { // newest first
-                if ((*i)->property("dial").value<QObject *>() == dial()) {
-                    return *i;
-                }
-                if (QQuickItem *found = find(*i)) {
-                    return found;
-                }
-            }
-            return nullptr;
-        };
-        const auto drawnAt = [&] {
-            QQuickItem *view = find(qobject_cast<QQuickItem *>(layer));
-            return view ? view->mapToScene(c) : QPointF(-1e6, -1e6);
-        };
-        QVERIFY((drawnAt() - piePlace).manhattanLength() < 10);
-        QTRY_VERIFY_WITH_TIMEOUT((drawnAt() - c).manhattanLength() < 0.5, 1000);
-        // Closing, it glides back with the fold.
-        QPointer<QObject> closed = dial();
         QMetaObject::invokeMethod(host, "back");
         QCOMPARE(host->property("closingShift").toPointF(), shift);
         QCOMPARE(host->property("shift").toPointF(), QPointF());
