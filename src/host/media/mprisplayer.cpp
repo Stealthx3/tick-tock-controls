@@ -363,8 +363,8 @@ void MprisPlayer::update(const QVariantMap &values)
         if (t != m_track) {
             if (t.key != m_track.key) {
                 readAgain = true;
-                if (!t.id.isEmpty() && !m_track.id.isEmpty()) {
-                    setClock(0); // surely another track; without ids it may be a stream's new title
+                if (!t.id.isEmpty() && !m_track.id.isEmpty() && t.id != m_track.id) {
+                    setClock(0); // surely another track; else it may be a stream's new title
                 }
             }
             m_track = t;

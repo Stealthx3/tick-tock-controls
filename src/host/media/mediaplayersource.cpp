@@ -24,7 +24,7 @@ Q_LOGGING_CATEGORY(lcMedia, "org.ticktock.controls.mediaplayers", QtWarningMsg)
 namespace
 {
 const QString prefix = u"org.mpris.MediaPlayer2."_s;
-const QString daemon = u"org.freedesktop.DBus"_s;
+const QString busDaemon = u"org.freedesktop.DBus"_s;
 
 /// playerctld shows another player once more, under its own name.
 bool isProxy(const QString &busName)
@@ -34,7 +34,7 @@ bool isProxy(const QString &busName)
 
 QDBusMessage daemonCall(const QString &method, const QVariantList &arguments = {})
 {
-    QDBusMessage m = QDBusMessage::createMethodCall(daemon, u"/org/freedesktop/DBus"_s, daemon, method);
+    QDBusMessage m = QDBusMessage::createMethodCall(busDaemon, u"/org/freedesktop/DBus"_s, busDaemon, method);
     m.setArguments(arguments);
     return m;
 }
@@ -69,7 +69,7 @@ MediaPlayerSource::MediaPlayerSource(QObject *parent)
 
     // Listening first, then asking who is there: none is missed, and one
     // told of twice is added once.
-    QDBusConnection::sessionBus().connect(daemon, u"/org/freedesktop/DBus"_s, daemon, u"NameOwnerChanged"_s, this, SLOT(onNameOwnerChanged(QString, QString, QString)));
+    QDBusConnection::sessionBus().connect(busDaemon, u"/org/freedesktop/DBus"_s, busDaemon, u"NameOwnerChanged"_s, this, SLOT(onNameOwnerChanged(QString, QString, QString)));
     onReply(this, daemonCall(u"ListNames"_s), [this](QDBusPendingCallWatcher *w) {
         const QDBusPendingReply<QStringList> names = *w;
         for (const QString &name : names.isValid() ? names.value() : QStringList()) {
@@ -434,6 +434,7 @@ QString MediaPlayerSource::playerIcon() const
 bool MediaPlayerSource::responding() const { return !m_current || m_current->responding(); }
 QString MediaPlayerSource::status() const { return statusName(m_current ? m_current->status() : MprisPlayer::Status::Stopped); }
 bool MediaPlayerSource::playing() const { return m_current && m_current->status() == MprisPlayer::Status::Playing; }
+QString MediaPlayerSource::track() const { return m_current ? m_current->owner + u'\n' + m_current->track().key : QString(); }
 QString MediaPlayerSource::title() const { return m_current ? m_current->track().title : QString(); }
 QString MediaPlayerSource::artist() const { return m_current ? m_current->track().artist : QString(); }
 QString MediaPlayerSource::album() const { return m_current ? m_current->track().album : QString(); }

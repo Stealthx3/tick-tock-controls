@@ -66,6 +66,9 @@ class MediaPlayerSource : public QObject
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool playing READ playing NOTIFY changed)
 
+    /// Tells one track of one player from the next: changes with either.
+    /// Not for showing.
+    Q_PROPERTY(QString track READ track NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString artist READ artist NOTIFY changed)
     Q_PROPERTY(QString album READ album NOTIFY changed)
@@ -127,6 +130,7 @@ public:
     bool responding() const;
     QString status() const;
     bool playing() const;
+    QString track() const;
     QString title() const;
     QString artist() const;
     QString album() const;

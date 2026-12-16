@@ -8,6 +8,7 @@
 #   AccentColor       Plasma's accent color (kdeglobals, plasma-apply-colorscheme)
 #   NightLight        brightness (PowerDevil) with KWin's night light, a pair
 #   AnimationSpeed    the animation speed setting in ~/.config/ticktockrc
+#   MediaVolume       the current media player's own volume
 #   MediaPlayerSource whatever is playing, over MPRIS (docs/media-player.md)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Network Qml Quick)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config KIO Service)
@@ -22,7 +23,8 @@ target_sources(TickTockControlsDesktopQml PRIVATE bindings/screenbrightness.cpp 
     bindings/accentcolor.cpp bindings/accentcolor.h bindings/nightlight.cpp bindings/nightlight.h
     settings/animationspeed.cpp settings/animationspeed.h
     media/mediaplayersource.cpp media/mediaplayersource.h media/mprisplayer.cpp media/mprisplayer.h
-    media/mprisvalues.cpp media/mprisvalues.h media/covercache.cpp media/covercache.h)
+    media/mprisvalues.cpp media/mprisvalues.h media/covercache.cpp media/covercache.h
+    bindings/mediavolume.cpp bindings/mediavolume.h)
 target_include_directories(TickTockControlsDesktopQml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/media)
 target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Network KF6::Service KF6::KIOGui)
 # This component's settings in ~/.config/ticktockrc (KConfigXT, decision 18).
