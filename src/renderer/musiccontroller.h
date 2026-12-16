@@ -16,6 +16,7 @@
 #include <QPointF>
 #include <QPointer>
 #include <QRectF>
+#include <QTimer>
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
@@ -61,7 +62,7 @@ class MusicController : public QObject
 
     /// The part under the pointer or the stick, and the one held: "cover",
     /// "volume", "next", "shuffle", "repeat", "previous", "ring", "back",
-    /// "pill" or empty. Never one that can do nothing.
+    /// "open", "pill" or empty. Never one that can do nothing.
     Q_PROPERTY(QString aimed READ aimed NOTIFY changed)
     Q_PROPERTY(QString pressed READ pressed NOTIFY changed)
 
@@ -74,11 +75,19 @@ class MusicController : public QObject
     /// mean something while `aimed` or `pressed` is "pill".
     Q_PROPERTY(QString aimedPill READ aimedPill NOTIFY changed)
     Q_PROPERTY(QString pressedPill READ pressedPill NOTIFY changed)
-    /// For the hub while a pill is aimed: its full name, what it plays (or
-    /// whom automatic follows), and whether it does. Empty otherwise.
-    Q_PROPERTY(QString pillTitle READ pillTitle NOTIFY changed)
-    Q_PROPERTY(QString pillLine READ pillLine NOTIFY changed)
-    Q_PROPERTY(QString pillStatus READ pillStatus NOTIFY changed)
+    /// What the hub says in the song's place, or empty. A pill aimed at: its
+    /// full name, what it plays (or whom automatic follows), and whether it
+    /// does. The bead aimed at: openLabel. For a while after the player did
+    /// not open: that it did not.
+    Q_PROPERTY(QString hubTitle READ hubTitle NOTIFY changed)
+    Q_PROPERTY(QString hubLine READ hubLine NOTIFY changed)
+    Q_PROPERTY(QString hubStatus READ hubStatus NOTIFY changed)
+    /// The bead that opens the player, opposite Back and as large: its place,
+    /// and "Open Elisa".
+    Q_PROPERTY(QPointF openCenter READ openCenter NOTIFY changed)
+    Q_PROPERTY(QString openLabel READ openLabel NOTIFY changed)
+    /// "Elisa did not open", for a while after it did not; else empty.
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     /// How long the pills take to find new places, in ms; set by the view
     /// from the theme. 0: at once.
     Q_PROPERTY(double pillsEase READ pillsEase WRITE setPillsEase NOTIFY pillsEaseChanged)
@@ -146,9 +155,12 @@ public:
     double orbitRadius() const;
     QString aimedPill() const;
     QString pressedPill() const;
-    QString pillTitle() const;
-    QString pillLine() const;
-    QString pillStatus() const;
+    QString hubTitle() const;
+    QString hubLine() const;
+    QString hubStatus() const;
+    QPointF openCenter() const;
+    QString openLabel() const;
+    QString notice() const { return m_notice; }
     double pillsEase() const { return m_pillsEase; }
     void setPillsEase(double ms);
     QRectF room() const;
@@ -176,6 +188,9 @@ public:
     Q_INVOKABLE void step(int delta); ///< Up and Down: volume.
     Q_INVOKABLE void step2(int delta); ///< Right and Left: the next and previous song.
     Q_INVOKABLE void jump(int delta); ///< Page Up and Page Down: the place in the song.
+    /// Brings the player the control shows to the front (the bead). Then
+    /// closeRequested(), or `notice` if it did not open.
+    Q_INVOKABLE void openPlayer();
     Q_INVOKABLE void stepPill(int delta); ///< Tab and Shift+Tab: aims at the next pill.
     Q_INVOKABLE void select(); ///< Space, Enter, A.
     /// A part pressed by a screen reader, or its number key.
@@ -199,6 +214,9 @@ Q_SIGNALS:
     /// The More pill: open morePlayers() as a reel; the choice goes to the
     /// source's choose(id).
     void morePlayersRequested();
+    /// The player has been asked to come forward: close the control and its pie.
+    void closeRequested();
+    void noticeChanged();
     void pillsEaseChanged();
     void roomChanged();
     void pillActivated(const QString &id);
@@ -212,6 +230,7 @@ private Q_SLOTS:
     void sourceMoved();
     void sourceStateChanged();
     void requestFailed(const QString &action);
+    void playerOpened();
 
 private:
     class Player;
@@ -219,6 +238,7 @@ private:
     void animate();
     void act(ticktock::controls::MusicModel::Outcome outcome);
     void updatePills();
+    void setNotice(const QString &notice);
     QVariantMap sourceOf(const QString &id) const;
 
     std::unique_ptr<Player> m_player;
@@ -233,4 +253,7 @@ private:
     MusicPills m_pills;
     double m_pillsEase = ticktock::controls::MusicMetrics().pillsEase;
     QRectF m_room;
+    QString m_opening; ///< The player asked to come forward, its answer not here yet.
+    QString m_notice;
+    QTimer m_noticeTime;
 };

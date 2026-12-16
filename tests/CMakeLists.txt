@@ -122,14 +122,14 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
 
         # Whatever is playing, against fake MPRIS players.
         find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus Gui Network Qml)
-        find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Service)
+        find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS KIO Service WindowSystem)
         add_executable(controls_mediaplayer_test host/mediaplayer_test.cpp)
         foreach(_source mediaplayersource mprisplayer mprisvalues covercache)
             target_sources(controls_mediaplayer_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/media/${_source}.cpp)
         endforeach()
         target_include_directories(controls_mediaplayer_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
         target_compile_definitions(controls_mediaplayer_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
-        target_link_libraries(controls_mediaplayer_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui)
+        target_link_libraries(controls_mediaplayer_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui KF6::WindowSystem)
         add_dependencies(controls_mediaplayer_test TickTockControlsDesktopQml)
         # The music control and its volume binding against the same players.
         add_executable(controls_musiccontrol_test host/musiccontrol_test.cpp
@@ -138,7 +138,7 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
             target_sources(controls_musiccontrol_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/media/${_source}.cpp)
         endforeach()
         target_include_directories(controls_musiccontrol_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host ${PROJECT_SOURCE_DIR}/src/host/media ${PROJECT_SOURCE_DIR}/src/renderer)
-        target_link_libraries(controls_musiccontrol_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui tick_tock_controls_valuebinding)
+        target_link_libraries(controls_musiccontrol_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test KF6::Service KF6::KIOGui KF6::WindowSystem tick_tock_controls_valuebinding)
         add_test(NAME tick-tock-controls.host.music-control
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_musiccontrol_test>)
         set_tests_properties(tick-tock-controls.host.music-control PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)

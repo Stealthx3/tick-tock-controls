@@ -59,6 +59,7 @@ class StandIn : public QObject
     Q_PROPERTY(bool canGoPrevious MEMBER yes NOTIFY changed)
     Q_PROPERTY(bool canSeek MEMBER canSeek NOTIFY changed)
     Q_PROPERTY(QVariantList players MEMBER players NOTIFY playersChanged)
+    Q_PROPERTY(bool canOpenPlayer MEMBER canOpenPlayer NOTIFY changed)
     Q_PROPERTY(QString followedName MEMBER followedName NOTIFY playersChanged)
 
 public:
@@ -70,6 +71,7 @@ public:
     double rate = 1, volume = 0.64;
     QVariantList players;
     QString followedName = u"Elisa"_s;
+    bool canOpenPlayer = true;
     StandIn() { open(1); }
     /// Automatic and `n` players, the first of them playing; `chosen` is one of them, or 0 for automatic.
     void open(int n, int chosen = 0)
@@ -94,6 +96,7 @@ public:
     Q_INVOKABLE bool setVolume(double v) { calls << u"setVolume %1"_s.arg(v); return true; }
     Q_INVOKABLE bool setShuffle(bool on) { calls << u"setShuffle %1"_s.arg(on); return true; }
     Q_INVOKABLE bool setLoop(const QString &l) { calls << u"setLoop "_s + l; return true; }
+    Q_INVOKABLE bool openPlayer() { calls << u"openPlayer"_s; return true; }
     Q_INVOKABLE bool choose(const QString &id) { calls << u"choose "_s + id; return true; }
     Q_INVOKABLE void refresh() { }
 
@@ -319,6 +322,28 @@ private Q_SLOTS:
         call("pointerMoved", 180, 300);
         open(1);
         QVERIFY(pills().isEmpty());
+        // The bead opposite Back.
+        call("pointerMoved", 135, orbit);
+        QCOMPARE(m_music->property("aimed").toString(), u"open"_s);
+        QVERIFY(named(u"musicTitle"_s)->property("text").toString().startsWith(u"Open "_s));
+        shoot(u"open-aimed"_s);
+        m_player.calls.clear();
+        call("pointerPressed", 135, orbit);
+        call("pointerReleased", 135, orbit);
+        QCOMPARE(m_player.calls, QStringList{u"openPlayer"_s});
+        QQuickItem *bead = named(u"musicOpen"_s);
+        QAccessibleInterface *button = QAccessible::queryAccessibleInterface(bead);
+        QVERIFY(button);
+        QCOMPARE(button->text(QAccessible::Name), u"Open Elisa"_s);
+        QVERIFY(!button->state().disabled);
+        m_player.canOpenPlayer = false; // a phone
+        Q_EMIT m_player.changed();
+        QVERIFY(bead->opacity() < 0.5 && button->state().disabled);
+        QVERIFY(m_music->property("aimed").toString().isEmpty());
+        call("pointerMoved", 180, 300);
+        shoot(u"open-dimmed"_s);
+        m_player.canOpenPlayer = true;
+        Q_EMIT m_player.changed();
         // Every name is there, a piece for each letter along the arc.
         open(2);
         int letters = 0;

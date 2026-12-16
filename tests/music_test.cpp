@@ -723,6 +723,29 @@ private Q_SLOTS:
         QCOMPARE(r.player.calls.constLast(), QStringLiteral("playPause"));
     }
 
+    void theBeadThatOpensThePlayer()
+    {
+        Rig r;
+        const Point bead = r.model.openCenter();
+        const Point back = r.model.backCenter();
+        QVERIFY(near(bead.x - 400, 400 - back.x, 1e-9) && near(bead.y, back.y, 1e-9)); // mirrors Back
+        QCOMPARE(r.model.partAt(bead), MusicPart::Open);
+        QCOMPARE(r.model.partAt({bead.x + 15, bead.y}), MusicPart::Open); // as large as Back
+        // Nothing to open: dimmed, never aimed.
+        r.model.hover(bead);
+        QCOMPARE(r.model.aimed(), MusicPart::None);
+        QCOMPARE(r.model.activate(MusicPart::Open), MusicModel::Outcome::None);
+        r.player.s.canOpen = true;
+        r.model.playerChanged(r.t);
+        QCOMPARE(r.model.aimed(), MusicPart::Open);
+        r.model.press(bead, r.t);
+        QCOMPARE(r.model.pressed(), MusicPart::Open);
+        QCOMPARE(r.model.release(bead, r.t += 50), MusicModel::Outcome::OpenPlayer);
+        r.model.press(bead, r.t);
+        QCOMPARE(r.model.release({400, 300}, r.t += 50), MusicModel::Outcome::None); // let go elsewhere
+        QVERIFY(r.player.calls.isEmpty());
+    }
+
     void theRoomItNeeds()
     {
         Rig r;

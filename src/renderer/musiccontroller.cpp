@@ -15,10 +15,11 @@ using namespace ticktock::controls;
 namespace
 {
 constexpr int frameMs = 16;
+constexpr int noticeMs = 4000; ///< PLACEHOLDER.
 constexpr int secondMs = 250; // PLACEHOLDER: how often the place is drawn anew while it plays
 
 const std::pair<MusicPart, const char *> partNames[] = {
-    {MusicPart::Cover, "cover"},     {MusicPart::Volume, "volume"},     {MusicPart::Next, "next"}, {MusicPart::Shuffle, "shuffle"}, {MusicPart::Pill, "pill"},
+    {MusicPart::Cover, "cover"},     {MusicPart::Volume, "volume"},     {MusicPart::Next, "next"}, {MusicPart::Shuffle, "shuffle"}, {MusicPart::Pill, "pill"},       {MusicPart::Open, "open"},
     {MusicPart::Repeat, "repeat"},   {MusicPart::Previous, "previous"}, {MusicPart::Ring, "ring"}, {MusicPart::Back, "back"},
 };
 QString nameOf(MusicPart part)
@@ -83,6 +84,7 @@ public:
         const QString loop = get("loop").toString();
         s.loop = loop == QLatin1String("track") ? Loop::Track : loop == QLatin1String("list") ? Loop::List : Loop::Off;
         s.canLoop = is("hasLoop") && is("canControl");
+        s.canOpen = get("canOpenPlayer").toBool();
         const QVariantList players = get("players").toList();
         for (const QVariant &p : players) {
             const QVariantMap m = p.toMap();
@@ -132,6 +134,10 @@ MusicController::MusicController(QObject *source, const QString &title, QObject 
     , m_title(title)
 {
     m_clock.start();
+    m_noticeTime.setSingleShot(true);
+    connect(&m_noticeTime, &QTimer::timeout, this, [this] {
+        setNotice({});
+    });
     m_player->source = source;
     m_model = std::make_unique<MusicModel>(*m_player);
     m_model->changed = [this] {
@@ -176,6 +182,9 @@ void MusicController::setSource(QObject *source)
         connect(source, SIGNAL(coverChanged()), this, SIGNAL(changed()));
         connect(source, SIGNAL(positionChanged()), this, SLOT(sourceMoved()));
         connect(source, SIGNAL(requestFailed(QString)), this, SLOT(requestFailed(QString)));
+        if (source->metaObject()->indexOfSignal("playerOpened()") >= 0) {
+            connect(source, SIGNAL(playerOpened()), this, SLOT(playerOpened()));
+        }
         source->setProperty("positionInterval", secondMs);
         QMetaObject::invokeMethod(source, "refresh", Qt::DirectConnection); // for players that change without saying so
     }
@@ -204,7 +213,57 @@ void MusicController::requestFailed(const QString &action)
         m_model->refused(MusicPart::Ring);
     } else if (action == QLatin1String("volume")) {
         m_model->refused(MusicPart::Volume);
+    } else if (action == QLatin1String("openPlayer") && !m_opening.isEmpty()) {
+        setNotice(tr("%1 did not open").arg(std::exchange(m_opening, {}))); // PLACEHOLDER words
     }
+}
+
+// ---- The bead that opens the player ----
+
+void MusicController::openPlayer()
+{
+    if (!m_model->enabled(MusicPart::Open) || !m_opening.isEmpty()) {
+        return;
+    }
+    setNotice({});
+    m_opening = playerName().isEmpty() ? title() : playerName();
+    bool asked = false;
+    QMetaObject::invokeMethod(m_player->source, "openPlayer", Qt::DirectConnection, Q_RETURN_ARG(bool, asked));
+    if (!asked) {
+        requestFailed(QStringLiteral("openPlayer"));
+    }
+}
+
+void MusicController::playerOpened()
+{
+    if (!std::exchange(m_opening, {}).isEmpty()) {
+        Q_EMIT closeRequested();
+    }
+}
+
+void MusicController::setNotice(const QString &notice)
+{
+    m_noticeTime.stop();
+    if (!notice.isEmpty()) {
+        m_noticeTime.start(noticeMs);
+    }
+    if (notice != m_notice) {
+        m_notice = notice;
+        Q_EMIT noticeChanged();
+        Q_EMIT changed(); // the hub's words
+    }
+}
+
+QPointF MusicController::openCenter() const
+{
+    const Point p = m_model->openCenter();
+    return {p.x, p.y};
+}
+
+QString MusicController::openLabel() const
+{
+    const QString name = playerName();
+    return name.isEmpty() ? tr("Open the player") : tr("Open %1").arg(name);
 }
 
 // ---- Time ----
@@ -375,6 +434,9 @@ void MusicController::act(MusicModel::Outcome outcome)
         finish();
         Q_EMIT volumeRequested();
         break;
+    case MusicModel::Outcome::OpenPlayer:
+        openPlayer();
+        break;
     case MusicModel::Outcome::MorePlayers:
         Q_EMIT morePlayersRequested();
         break;
@@ -449,8 +511,14 @@ double MusicController::orbitRadius() const { return m_model->orbitRadius(); }
 QString MusicController::aimedPill() const { return aimed() == QLatin1String("pill") ? QString::fromStdString(m_model->aimedPill()) : QString(); }
 QString MusicController::pressedPill() const { return pressed() == QLatin1String("pill") ? QString::fromStdString(m_model->pressedPill()) : QString(); }
 
-QString MusicController::pillTitle() const
+QString MusicController::hubTitle() const
 {
+    if (!m_notice.isEmpty()) {
+        return m_notice;
+    }
+    if (aimed() == QLatin1String("open")) {
+        return openLabel();
+    }
     if (aimed() != QLatin1String("pill")) {
         return {};
     }
@@ -463,9 +531,9 @@ QString MusicController::pillTitle() const
     return {};
 }
 
-QString MusicController::pillLine() const
+QString MusicController::hubLine() const
 {
-    if (aimed() != QLatin1String("pill")) {
+    if (!m_notice.isEmpty() || aimed() != QLatin1String("pill")) {
         return {};
     }
     const QString id = aimedPill();
@@ -483,9 +551,9 @@ QString MusicController::pillLine() const
     return sourceOf(id).value(QStringLiteral("title")).toString();
 }
 
-QString MusicController::pillStatus() const
+QString MusicController::hubStatus() const
 {
-    if (aimed() != QLatin1String("pill") || aimedPill() == QLatin1String(MusicModel::moreId)) {
+    if (!m_notice.isEmpty() || aimed() != QLatin1String("pill") || aimedPill() == QLatin1String(MusicModel::moreId)) {
         return {};
     }
     const QString status = sourceOf(aimedPill()).value(QStringLiteral("status")).toString();

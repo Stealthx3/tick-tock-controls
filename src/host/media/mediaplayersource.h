@@ -111,6 +111,9 @@ class MediaPlayerSource : public QObject
 
     /// The default music app, as System Settings' Default Applications shows
     /// it: the preferred app for audio/mpeg. Empty when no app plays audio.
+    /// openPlayer() can do something: the player has a window to show, or an
+    /// app that can be started.
+    Q_PROPERTY(bool canOpenPlayer READ canOpenPlayer NOTIFY changed)
     Q_PROPERTY(QString defaultAppName READ defaultAppName NOTIFY defaultAppChanged)
     Q_PROPERTY(QString defaultAppIcon READ defaultAppIcon NOTIFY defaultAppChanged)
     Q_PROPERTY(bool hasDefaultApp READ hasDefaultApp NOTIFY defaultAppChanged)
@@ -155,6 +158,7 @@ public:
     bool canGoPrevious() const;
     bool canSeek() const;
     bool canRaise() const;
+    bool canOpenPlayer() const;
     bool canQuit() const;
     bool canSetFullscreen() const;
     QString defaultAppName() const;
@@ -175,6 +179,12 @@ public:
     Q_INVOKABLE bool setShuffle(bool on); ///< "shuffle"
     Q_INVOKABLE bool setLoop(const QString &loop); ///< "loop": "off", "track" or "list".
     Q_INVOKABLE bool raise(); ///< "raise": the player's window.
+    /// Brings the player forward: Raise() once KWin has a token for its app,
+    /// which lets that app's window come to the front; a player without
+    /// CanRaise: its app is started, which brings a running one forward where
+    /// the app does that. Then playerOpened(), or requestFailed("openPlayer").
+    /// False: nothing to open, or the last one is still under way.
+    Q_INVOKABLE bool openPlayer();
 
     /// Stays with this player until it goes away; an empty id is automatic
     /// again. False when there is no such player.
@@ -193,6 +203,7 @@ Q_SIGNALS:
     void positionChanged();
     void positionIntervalChanged();
     void defaultAppChanged();
+    void playerOpened(); ///< What openPlayer() asked for was answered.
     void requestFailed(const QString &action);
 
 private Q_SLOTS:
@@ -204,6 +215,7 @@ private:
         QString name;
         QString icon;
         QString iconFor; ///< The desktop entry and Flatpak app `icon` was looked up for.
+        QString app; ///< Its installed app's desktop name, if it has one.
     };
 
     void add(const QString &name, const QString &owner);
@@ -226,6 +238,7 @@ private:
     void updateCover();
     void updateTick();
     void lookUpDefaultApp() const;
+    QString appOf(const MprisPlayer *player) const;
 
     QList<Entry> m_players; ///< Those that are ready in the order they became so.
     QList<MprisPlayer *> m_shown; ///< As update() last saw them.
@@ -245,5 +258,6 @@ private:
         QString icon;
         bool operator==(const App &) const = default;
     };
+    bool m_opening = false; ///< openPlayer() is under way.
     mutable std::optional<App> m_defaultApp; ///< Looked up when first asked for.
 };

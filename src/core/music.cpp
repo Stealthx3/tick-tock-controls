@@ -65,6 +65,11 @@ Point MusicModel::backCenter() const
     return pointAt(m_center, m_metrics.backAngle, ringOuter() + m_metrics.orbitGap * m_zoom + backRadius());
 }
 
+Point MusicModel::openCenter() const
+{
+    return pointAt(m_center, m_metrics.openAngle, orbitRadius());
+}
+
 double MusicModel::angleAt(Point p) const
 {
     return angleOf(m_center, p);
@@ -79,6 +84,9 @@ MusicPart MusicModel::partAt(Point p, std::string *pill) const
 {
     if (distance(p, backCenter()) <= backRadius()) {
         return MusicPart::Back;
+    }
+    if (distance(p, openCenter()) <= backRadius()) {
+        return MusicPart::Open;
     }
     const double r = distance(p, m_center);
     if (std::abs(r - orbitRadius()) <= backRadius()) {
@@ -175,6 +183,8 @@ bool MusicModel::enabled(MusicPart part) const
         return s.available && s.canShuffle;
     case MusicPart::Repeat:
         return s.available && s.canLoop;
+    case MusicPart::Open:
+        return s.available && s.canOpen;
     case MusicPart::Ring:
         return seekable();
     case MusicPart::Back:
@@ -352,7 +362,9 @@ MusicModel::Room MusicModel::room() const
     Room out{ring, ring, ring, ring};
     const Point back = backCenter();
     out.left = std::max(out.left, m_center.x - back.x + backRadius());
-    out.bottom = std::max(out.bottom, back.y - m_center.y + backRadius());
+    const Point open = openCenter();
+    out.right = std::max(out.right, open.x - m_center.x + backRadius());
+    out.bottom = std::max({out.bottom, back.y - m_center.y + backRadius(), open.y - m_center.y + backRadius()});
     if (!m_pills.empty()) {
         const double side = orbit * std::sin(m_metrics.pillsHalfSpan * std::numbers::pi / 180) + backRadius();
         out.top = std::max(out.top, orbit + backRadius());
@@ -703,6 +715,8 @@ MusicModel::Outcome MusicModel::activate(MusicPart part)
         return Outcome::OpenVolume;
     case MusicPart::Back:
         return Outcome::Back;
+    case MusicPart::Open:
+        return Outcome::OpenPlayer;
     case MusicPart::Ring:
     case MusicPart::Pill: // activatePill()
     case MusicPart::None:

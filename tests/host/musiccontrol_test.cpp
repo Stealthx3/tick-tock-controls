@@ -89,12 +89,12 @@ private Q_SLOTS:
         QTRY_COMPARE(s.playerId(), b.name);
         QVERIFY(!s.automatic());
         QCOMPARE(c.song(), u"Song of beta"_s);
-        QCOMPARE(c.pillTitle(), u"BETA"_s);
-        QCOMPARE(c.pillStatus(), u"Paused"_s);
+        QCOMPARE(c.hubTitle(), u"BETA"_s);
+        QCOMPARE(c.hubStatus(), u"Paused"_s);
         click(c, at(-50, c.orbitRadius()));
         QTRY_VERIFY(s.automatic());
-        QCOMPARE(c.pillTitle(), u"Automatic"_s);
-        QCOMPARE(c.pillLine(), u"Follows ALPHA"_s);
+        QCOMPARE(c.hubTitle(), u"Automatic"_s);
+        QCOMPARE(c.hubLine(), u"Follows ALPHA"_s);
         c.pointerMoved(0, 0);
         c.stepPill(1);
         c.stepPill(1);
@@ -105,6 +105,40 @@ private Q_SLOTS:
         QCOMPARE(s.playerId(), a.name);
         click(c, c.backCenter());
         QCOMPARE(back.count(), 1);
+    }
+
+    void theBeadOpensThePlayerItShows()
+    {
+        FakePlayer a(u"alpha"_s), b(u"beta"_s, u"Paused"_s);
+        a.appear();
+        b.appear();
+        MediaPlayerSource s;
+        QTRY_COMPARE(s.players().size(), 3);
+        QTRY_COMPARE(s.playerId(), a.name);
+        MusicController c(&s, u"Music"_s);
+        c.setGeometry({400, 300}, 150, 1);
+        QSignalSpy close(&c, &MusicController::closeRequested), back(&c, &MusicController::backRequested);
+        c.pointerMoved(c.openCenter().x(), c.openCenter().y());
+        QCOMPARE(c.aimed(), u"open"_s);
+        QCOMPARE(c.hubTitle(), u"Open ALPHA"_s); // automatic: the one it follows
+        click(c, c.openCenter());
+        QCOMPARE(close.count(), 0); // only once it has been asked
+        QTRY_COMPARE(close.count(), 1);
+        QCOMPARE(a.calls, QStringList{u"Raise"_s});
+        // The chosen one; it refuses, so the control stays and says so.
+        s.choose(b.name);
+        QTRY_COMPARE(c.openLabel(), u"Open BETA"_s);
+        b.refuses = true;
+        c.openPlayer();
+        QTRY_COMPARE(c.notice(), u"BETA did not open"_s);
+        QCOMPARE(c.hubTitle(), u"BETA did not open"_s);
+        QVERIFY(c.hubLine().isEmpty() && c.hubStatus().isEmpty());
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(back.count(), 0);
+        b.refuses = false;
+        c.openPlayer(); // and again
+        QVERIFY(c.notice().isEmpty());
+        QTRY_COMPARE(close.count(), 2);
     }
 
     void aFlickOnTheRing()

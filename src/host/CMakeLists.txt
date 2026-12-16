@@ -11,7 +11,7 @@
 #   MediaVolume       the current media player's own volume
 #   MediaPlayerSource whatever is playing, over MPRIS (docs/media-player.md)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Network Qml Quick)
-find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config KIO Service)
+find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config KIO Service WindowSystem)
 find_package(PkgConfig)
 if(PKG_CONFIG_FOUND)
     pkg_check_modules(WIREPLUMBER IMPORTED_TARGET GLOBAL wireplumber-0.5) # GLOBAL: the host test links it too
@@ -26,7 +26,7 @@ target_sources(TickTockControlsDesktopQml PRIVATE bindings/screenbrightness.cpp 
     media/mprisvalues.cpp media/mprisvalues.h media/covercache.cpp media/covercache.h
     bindings/mediavolume.cpp bindings/mediavolume.h)
 target_include_directories(TickTockControlsDesktopQml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/media)
-target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Network KF6::Service KF6::KIOGui)
+target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Network KF6::Service KF6::KIOGui KF6::WindowSystem)
 # This component's settings in ~/.config/ticktockrc (KConfigXT, decision 18).
 kconfig_add_kcfg_files(TickTockControlsDesktopQml settings/controlssettings.kcfgc)
 if(WIREPLUMBER_FOUND)

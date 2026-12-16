@@ -6,7 +6,8 @@
 // plays and pauses; five slices round it are Volume, Next, Shuffle, Repeat
 // and Previous, clockwise from the top; the tick ring round them is the
 // song's progress, dragged, scrolled or flung to seek (rule 2.9: every dial
-// keeps turning when flung); Back orbits outside the ring (rule 2.7).
+// keeps turning when flung); Back orbits outside the ring (rule 2.7), and
+// opposite it, at half past four, a bead that opens the player.
 //
 // The pills (the maintainer, 2026-12-16): with two players or more, curved
 // pills on Back's orbit, from 10 to 2 o'clock, choose one: Automatic first,
@@ -67,6 +68,7 @@ public:
             bool playing = false;
             bool operator==(const Source &) const = default;
         };
+        bool canOpen = false; ///< Its app can be brought to the front.
         std::vector<Source> sources; ///< What can be chosen: automatic first, then the players.
         bool operator==(const State &) const = default;
     };
@@ -96,6 +98,7 @@ struct MusicMetrics {
     double shuffleEnd = 180;
     double repeatEnd = 232;
     double previousEnd = 308;
+    double openAngle = 135; ///< The bead that opens the player, mirroring Back.
     double backAngle = 225;
     double backRadius = 16; ///< PLACEHOLDER: px at zoom 1, as every control's Back.
     double orbitGap = 6; ///< PLACEHOLDER: px at zoom 1 between the ring and Back's edge, as the reel's.
@@ -132,7 +135,7 @@ struct MusicMetrics {
     double volumeHold = 2000; ///< PLACEHOLDER: a volume asked for is shown this long without an answer.
 };
 
-enum class MusicPart { None, Cover, Volume, Next, Shuffle, Repeat, Previous, Ring, Back, Pill };
+enum class MusicPart { None, Cover, Volume, Next, Shuffle, Repeat, Previous, Ring, Back, Pill, Open };
 
 /// One pill, as it is now.
 struct MusicPill {
@@ -151,7 +154,7 @@ class MusicModel
 {
 public:
     /// What a press, a key or a button asked for that the host has to do.
-    enum class Outcome { None, Back, OpenVolume, MorePlayers };
+    enum class Outcome { None, Back, OpenVolume, MorePlayers, OpenPlayer };
 
     static constexpr const char *moreId = "\nmore"; ///< No bus name.
 
@@ -177,6 +180,7 @@ public:
     void sliceAngles(MusicPart part, double *from, double *to) const;
 
     // The pills.
+    Point openCenter() const; ///< The bead that opens the player; as large as Back.
     double orbitRadius() const { return ringOuter() + m_metrics.orbitGap * m_zoom + backRadius(); }
     const std::vector<MusicPill> &pills() const { return m_pills; }
     /// How many pills fit the arc.

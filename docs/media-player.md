@@ -59,6 +59,7 @@ Everything notifies with `changed()`, except where the table names another signa
 | `shuffle`, `hasShuffle` | bool | |
 | `loop`, `hasLoop` | string, bool | `"off"`, `"track"` or `"list"` |
 | `canControl`, `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek`, `canRaise`, `canQuit`, `canSetFullscreen` | bool | As the player says. The first six are false when `CanControl` is. |
+| `canOpenPlayer` | bool | `openPlayer()` can do something. |
 | `hasDefaultApp`, `defaultAppName`, `defaultAppIcon` | bool, string, string | The default music app. Signal: `defaultAppChanged()`. |
 
 **Show titles and names as plain text** (`textFormat: Text.PlainText`). They come from apps and web pages.
@@ -77,12 +78,21 @@ A request that was sent and then failed gives `requestFailed(action)`, once: the
 | `setVolume(v)` | `volume` | 0 to 1; likewise only the newest follows. |
 | `setShuffle(on)` | `shuffle` | |
 | `setLoop("off" / "track" / "list")` | `loop` | |
-| `raise()` | `raise` | The player's window. |
+| `raise()` | `raise` | The player's window; KWin may only mark it as wanting attention. |
+| `openPlayer()` | `openPlayer` | Brings the player forward, see below. |
 | `choose(id)` | | An `id` from `players`; empty is automatic. |
 | `refresh()` | | Asks every player for its state again. Call it when the control opens, for players that change without saying so. |
 | `openDefaultApp()` | `openDefaultApp` | See below. |
 
 `position` moves at once on a seek, and goes back if the seek fails. Every other property waits for the player.
+
+## Bringing the player forward
+
+`openPlayer()` brings the current player to the front, if `canOpenPlayer`; then `playerOpened()`, or `requestFailed("openPlayer")`.
+
+- **With CanRaise:** `Raise()`. MPRIS has no room for an activation token in it, and without one KWin leaves the window behind. But KWin also lets a window come forward when its app is the one the last token was asked for (`Workspace::mayActivate`, the same in Plasma 6.6, 6.7 and 6.8). So a token is asked for in the player's name first, from the window the person pressed in. Seen in a nested KWin 6.6.7 with a real click: a plain `raise()` leaves the window behind, `openPlayer()` brings it to the front. It needs a player that says its desktop entry, and that raises its window when told.
+- **Without it, with an installed app:** that app is started, with a token; one that runs once comes forward.
+- **A phone through KDE Connect:** nothing to open.
 
 ## Nothing open: the default music app
 

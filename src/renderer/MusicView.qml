@@ -354,14 +354,14 @@ Item {
             objectName: "musicTitle"
             at: 30
             room: 148
-            text: view.music.pillTitle.length > 0 ? view.music.pillTitle : view.music.song.length > 0 ? view.music.song : view.music.available ? view.music.playerName : qsTr("Nothing is playing") // PLACEHOLDER words
+            text: view.music.hubTitle.length > 0 ? view.music.hubTitle : view.music.song.length > 0 ? view.music.song : view.music.available ? view.music.playerName : qsTr("Nothing is playing") // PLACEHOLDER words
             font.pixelSize: 15 * view.zf
             font.bold: true
         }
         Line {
             at: 48
             room: 130
-            text: view.music.pillTitle.length > 0 ? view.music.pillLine : view.music.artist
+            text: view.music.hubTitle.length > 0 ? view.music.hubLine : view.music.artist
             font.pixelSize: 11.5 * view.zf
             opacity: 0.8
         }
@@ -369,7 +369,7 @@ Item {
             objectName: "musicTime"
             at: 65
             room: 108
-            text: view.music.pillTitle.length > 0 ? view.music.pillStatus : view.music.timeText
+            text: view.music.hubTitle.length > 0 ? view.music.hubStatus : view.music.timeText
             font.pixelSize: 10.5 * view.zf
             font.features: { "tnum": 1 }
             opacity: 0.72
@@ -385,5 +385,31 @@ Item {
         aimed: view.backAimed
         pressed: view.backPressed
         onActivated: view.music.activate("back")
+    }
+    ControlBack { // opens the player: opposite Back, as the reel's More
+        id: opener
+        objectName: "musicOpen"
+        readonly property bool usable: view.music.changes >= 0 && view.music.enabled("open")
+        from: view.c
+        origin: view.backOrigin
+        to: view.music.openCenter
+        radiusOfButton: view.music.backRadius
+        motionScale: view.motionScale
+        aimed: view.music.aimed === "open"
+        pressed: view.music.pressed === "open"
+        glyph: "tt-open"
+        fallback: "↗"
+        label: view.music.openLabel
+        opacity: usable ? 1 : (ActiveTheme.theme.shape?.dimmedOpacity ?? 0.34)
+        enabled: usable // so a screen reader hears that it can do nothing
+        Accessible.ignored: !view.active
+        onActivated: view.music.activate("open")
+    }
+    Connections {
+        target: view.music
+        function onNoticeChanged() {
+            if (view.active && view.music.notice.length > 0)
+                view.Accessible.announce(view.music.notice)
+        }
     }
 }
