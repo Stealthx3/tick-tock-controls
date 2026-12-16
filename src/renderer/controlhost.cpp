@@ -690,8 +690,13 @@ ControlHost::Placed ControlHost::pieGeometry(const QVariantMap &level) const
 
 void ControlHost::syncControlGeometry()
 {
-    if (!m_syncing && m_pie && (m_dial || m_reel || m_color || m_pad)) {
-        place(pieGeometry({}), false);
+    if (m_syncing || !m_pie || (!m_dial && !m_reel && !m_color && !m_pad)) {
+        return;
+    }
+    // With the control closed the pie says no size, before changed() says it
+    // closed: it folds from where it is drawn.
+    if (const Placed to = pieGeometry({}); to.radius > 0) {
+        place(to, false);
     }
 }
 

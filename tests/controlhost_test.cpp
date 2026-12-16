@@ -796,8 +796,10 @@ private Q_SLOTS:
             const double width = drawn();
             hostChanged.clear();
             QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, notches));
-            const double to = pie->property("zoom").toDouble();
-            QVERIFY(std::abs(to - from) > 0.01);
+            // The control's own zoom, with an engine that keeps one.
+            const QVariant own = pie->property("controlZoom");
+            const double to = own.isValid() ? own.toDouble() : pie->property("zoom").toDouble();
+            QVERIFY2(std::abs(to - from) > 0.01, qPrintable(QStringLiteral("%1 %2").arg(from).arg(to)));
             // Not at once: it starts where it was drawn.
             QCOMPARE(host->property("shownZoom").toDouble(), from);
             QVERIFY(std::abs(drawn() - width) < 0.01);
@@ -846,7 +848,6 @@ private Q_SLOTS:
 import QtQuick
 import org.ticktock.controls
 Item {
-    property alias layer: controlLayer
     property alias ring: ringLook
     property var theHost
     Item { // as the engine's PieView: the look it has loaded, and its pie
