@@ -76,6 +76,22 @@ Item {
         }
     }
 
+    // A control zooms as the pie does: the theme's zoom motion at the
+    // effects' speed, run by the host, which holds the eased value.
+    readonly property var zoomMotion: ActiveTheme.theme.animation.zoom ?? null
+    Binding {
+        target: root.host
+        property: "zoomMs"
+        value: Math.round((root.zoomMotion?.duration ?? 240) * root.motionScale)
+        when: root.host !== null
+    }
+    Binding {
+        target: root.host
+        property: "zoomCurve"
+        value: root.zoomMotion?.curve ?? []
+        when: root.host !== null
+    }
+
     /// The model for one control type's view: the open control, else the
     /// one of that type folding away, else nothing.
     function shown(open: var, type: string): var {
@@ -134,6 +150,10 @@ Item {
                         folding: dialView.modelData === root.host.closing
                         foldProgress: dialFold.progress
                         motionScale: root.motionScale
+                    },
+                    ControlPlace {
+                        scale: dialView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
+                        offset: dialView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
                     }
                 ]
             }
@@ -176,6 +196,10 @@ Item {
                         folding: detentView.modelData === root.host.closing
                         foldProgress: detentFold.progress
                         motionScale: root.motionScale
+                    },
+                    ControlPlace {
+                        scale: detentView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
+                        offset: detentView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
                     }
                 ]
             }
@@ -239,6 +263,10 @@ Item {
                         folding: wheelView.modelData === root.host.closing
                         foldProgress: wheelFold.progress
                         motionScale: root.motionScale
+                    },
+                    ControlPlace {
+                        scale: wheelView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
+                        offset: wheelView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
                     }
                 ]
             }
@@ -302,6 +330,10 @@ Item {
                         folding: padView.modelData === root.host.closing
                         foldProgress: padFold.progress
                         motionScale: root.motionScale
+                    },
+                    ControlPlace {
+                        scale: padView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
+                        offset: padView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
                     }
                 ]
             }
@@ -341,6 +373,10 @@ Item {
                         folding: reelView.modelData === root.host.closing
                         foldProgress: reelFold.progress
                         motionScale: root.motionScale
+                    },
+                    ControlPlace {
+                        scale: reelView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
+                        offset: reelView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
                     }
                 ]
             }
