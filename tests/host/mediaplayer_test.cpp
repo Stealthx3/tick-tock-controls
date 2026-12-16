@@ -139,6 +139,14 @@ private Q_SLOTS:
         for (const char *dir : {"data", "dirs", "config", "cache"}) {
             QVERIFY(QDir(m_home.path()).mkpath(QString::fromLatin1(dir)));
         }
+        // KDE's database lists the apps of a menu; a session names Plasma's
+        // (XDG_MENU_PREFIX), and not every system has one without a prefix.
+        QVERIFY(QDir(m_home.path()).mkpath(u"config/menus"_s));
+        QFile menu(m_home.filePath(u"config/menus/applications.menu"_s));
+        QVERIFY(menu.open(QIODevice::WriteOnly));
+        menu.write("<Menu><Name>Applications</Name><DefaultAppDirs/><DefaultDirectoryDirs/><Include><All/></Include></Menu>\n");
+        menu.close();
+        qunsetenv("XDG_MENU_PREFIX");
         QFile::link(u"/usr/share/mime"_s, m_home.filePath(u"dirs/mime"_s));
         qputenv("XDG_DATA_HOME", m_home.filePath(u"data"_s).toUtf8());
         qputenv("XDG_DATA_DIRS", m_home.filePath(u"dirs"_s).toUtf8());

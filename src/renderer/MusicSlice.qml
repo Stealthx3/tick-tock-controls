@@ -27,8 +27,6 @@ Item {
     property string fallback
     property real glyphSize: 20 ///< At zoom 1.
     property string caption
-    /// A small mark over the glyph ("1": repeat one).
-    property string badge
 
     property bool aimed: false
     property bool pressed: false
@@ -128,15 +126,6 @@ Item {
             name: slice.glyph
             fallback: slice.fallback
             color: slice.ink
-        }
-        Text {
-            anchors.centerIn: mark
-            visible: slice.badge.length > 0
-            text: slice.badge
-            font.pixelSize: 8 * slice.zoom
-            font.bold: true
-            color: slice.ink
-            textFormat: Text.PlainText
         }
         Text {
             anchors.horizontalCenter: parent.left

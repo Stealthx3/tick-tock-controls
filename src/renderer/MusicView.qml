@@ -162,8 +162,7 @@ Item {
         case "next": return { glyph: "tt-next", size: 28, label: qsTr("Next song"), fallback: "»" }
         case "previous": return { glyph: "tt-previous", size: 28, label: qsTr("Previous song"), fallback: "«" }
         case "shuffle": return { glyph: "tt-shuffle", size: 20, label: qsTr("Shuffle"), on: m.shuffle, checkable: true }
-        // PLACEHOLDER glyph names until tick-tock-themes has the two.
-        case "repeat": return { glyph: "tt-repeat", size: 20, fallback: "↻", on: m.loop !== "off", checkable: true, badge: m.loop === "track" ? "1" : "",
+        case "repeat": return { glyph: m.loop === "track" ? "tt-repeat-one" : "tt-repeat", size: 20, fallback: m.loop === "track" ? "↻1" : "↻", on: m.loop !== "off", checkable: true,
                                 label: m.loop === "track" ? qsTr("Repeat this song") : m.loop === "list" ? qsTr("Repeat all") : qsTr("Repeat") }
         case "players": return { glyph: "tt-players", size: 20, fallback: "▣", label: qsTr("Players") }
         }
@@ -188,7 +187,6 @@ Item {
             glyphSize: piece.kind.size ?? 20
             fallback: piece.kind.fallback ?? ""
             caption: piece.kind.caption ?? ""
-            badge: piece.kind.badge ?? ""
             label: piece.kind.label ?? ""
             on: piece.kind.on === true
             checkable: piece.kind.checkable === true
