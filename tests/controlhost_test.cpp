@@ -861,7 +861,7 @@ Item {
     Item { // as the engine's PieView: the look it has loaded, and its pie
         readonly property Item lookItem: ringLook
         readonly property var controller: parent.theHost.pie
-        Item { id: ringLook; property real controlRingZoom: -1; property point controlRingCenter: Qt.point(-1, -1) }
+        Item { id: ringLook; property real controlRingZoom: 0; property var controlRingCenter: undefined }
     }
     ControlLayer { id: controlLayer; anchors.fill: parent; host: parent.theHost; motionScale: 1 }
 })", QUrl());
@@ -898,6 +898,77 @@ Item {
         engineSide.controlActive = false;
         Q_EMIT engineSide.changed();
         QCOMPARE(ring->property("controlRingZoom").toDouble(), 0.0);
+        QVERIFY(!ring->property("controlRingCenter").isValid()); // the pie's own again
+    }
+
+    void emberRingZoomsWithTheReel()
+    {
+        // The same with the real engine and tick-tock-themes' own look, as a
+        // host puts them together: on the way the ring round the reel is as
+        // large as the reel, not already at the size it zooms to.
+        QQmlComponent c(&engine);
+        c.setData(R"(
+import QtQuick
+import org.ticktock.controls
+import org.ticktock.pieengine
+import org.ticktock.themes
+Item {
+    property alias pie: pie
+    property alias host: host
+    property alias view: view
+    width: 1280; height: 800
+    function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+    PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
+    ControlHost { id: host; pie: pie }
+    PieView { id: view; anchors.fill: parent; controller: pie; look: ActiveTheme.look }
+    ControlLayer { anchors.fill: parent; host: host; motionScale: 1 }
+})", QUrl());
+        std::unique_ptr<QObject> scene(c.create());
+        if (!scene) {
+            QSKIP(qPrintable(QStringLiteral("no themes module to draw with: %1").arg(c.errorString())));
+        }
+        QObject *thePie = scene->property("pie").value<QObject *>();
+        QObject *theHost = scene->property("host").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(scene.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu))));
+        QVERIFY(ok.toBool());
+        const QPointF slice = sliceCentre(thePie, 3);
+        for (const char *method : {"pointerMoved", "pointerPressed", "pointerReleased"}) {
+            QMetaObject::invokeMethod(theHost, method, Q_ARG(qreal, slice.x()), Q_ARG(qreal, slice.y()));
+        }
+        QCOMPARE(theHost->property("activeType").toString(), QStringLiteral("reel"));
+        auto *look = scene->property("view").value<QObject *>()->property("lookItem").value<QQuickItem *>();
+        QVERIFY(look);
+        QQuickItem *ring = nullptr;
+        const std::function<void(QQuickItem *)> find = [&](QQuickItem *item) {
+            ring = item->objectName() == QLatin1String("reelRing") ? item : ring;
+            for (QQuickItem *child : item->childItems()) {
+                find(child);
+            }
+        };
+        find(look);
+        if (!ring || !ring->property("drawnRadius").isValid() || !thePie->property("controlZoom").isValid()) {
+            QSKIP("needs tick-tock-themes#150 and tick-tock-pie-engine#124");
+        }
+        const auto apart = [&] {
+            return std::abs(ring->property("drawnRadius").toDouble() - theHost->property("shownRadius").toDouble());
+        };
+        QTRY_VERIFY(apart() < 0.01);
+        const double from = theHost->property("shownZoom").toDouble();
+        QMetaObject::invokeMethod(theHost, "zoomBy", Q_ARG(int, 3));
+        const double to = thePie->property("controlZoom").toDouble();
+        QVERIFY(to > from * 1.1);
+        int eased = 0;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 5000 && theHost->property("shownZoom").toDouble() != to) {
+            QVERIFY2(apart() < 0.01, qPrintable(QStringLiteral("the ring at %1, the reel at %2").arg(ring->property("drawnRadius").toDouble()).arg(theHost->property("shownRadius").toDouble())));
+            ++eased;
+            QTest::qWait(1);
+        }
+        QVERIFY(eased > 2);
+        QVERIFY(apart() < 0.01);
+        QMetaObject::invokeMethod(theHost, "zoomBy", Q_ARG(int, -3)); // the engine remembers it
     }
 
     void aControlsOwnZoomReadsNoLevels()
