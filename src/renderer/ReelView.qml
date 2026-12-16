@@ -60,10 +60,13 @@ Item {
     // centre (`c`), which the Scale below takes to the pie's zoom (`zf`).
     readonly property real zf: Math.max(0.01, view.reel?.zoom ?? 1)
     readonly property point c: view.reel?.center ?? Qt.point(0, 0)
-    readonly property real rr: (view.reel?.radius ?? 0) / zf
-    readonly property real hubR: (view.reel?.hubRadius ?? 0) / zf
-    readonly property real bandInner: (view.reel?.letterBandInner ?? 0) / zf
-    readonly property real bandOuter: (view.reel?.letterBandOuter ?? 0) / zf
+    // To a thousandth of a pixel: the same size at another zoom is the same
+    // number, so no shape or name sees a change.
+    function atOne(px) { return Math.round(px / zf * 1000) / 1000 }
+    readonly property real rr: atOne(view.reel?.radius ?? 0)
+    readonly property real hubR: atOne(view.reel?.hubRadius ?? 0)
+    readonly property real bandInner: atOne(view.reel?.letterBandInner ?? 0)
+    readonly property real bandOuter: atOne(view.reel?.letterBandOuter ?? 0)
     readonly property real nameRadius: (bandOuter + rr) / 2
     readonly property var letterFaces: view.reel?.letterFaces ?? []
     function slotItem(slot) {
@@ -80,7 +83,7 @@ Item {
 
     /// A point on the screen, in the zoomed item's terms.
     function local(p) {
-        return Qt.point(c.x + (p.x - c.x) / zf, c.y + (p.y - c.y) / zf)
+        return Qt.point(c.x + atOne(p.x - c.x), c.y + atOne(p.y - c.y))
     }
 
     // The orbits sit a gap outside the theme's tick ring (maintainer,
@@ -612,7 +615,7 @@ Item {
             from: view.c
             origin: view.backOrigin ? view.local(view.backOrigin) : null
             to: view.local(view.reel?.backCenter ?? view.c)
-            radiusOfButton: (view.reel?.backRadius ?? 0) / view.zf
+            radiusOfButton: view.atOne(view.reel?.backRadius ?? 0)
             motionScale: view.motionScale
             aimed: view.reel?.backAimed ?? false
             pressed: view.reel?.backPressed ?? false
@@ -629,7 +632,7 @@ Item {
                 from: view.c
                 origin: view.backOrigin ? view.local(view.backOrigin) : null
                 to: view.local(view.reel?.moreCenter ?? view.c)
-                radiusOfButton: (view.reel?.moreRadius ?? 0) / view.zf
+                radiusOfButton: view.atOne(view.reel?.moreRadius ?? 0)
                 motionScale: view.motionScale
                 aimed: view.reel?.moreAimed ?? false
                 pressed: view.reel?.morePressed ?? false

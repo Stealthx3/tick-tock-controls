@@ -27,6 +27,7 @@
 #include <QPointer>
 #include <QQmlListProperty>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include <vector>
 #include <qqmlregistration.h>
@@ -109,6 +110,28 @@ class ControlHost : public QObject
     /// (aimed), and held pressed on it (pressed): its highlight, as the
     /// reel's orbits (maintainer, 2026-12-13). The reel reports its own.
     Q_PROPERTY(bool backAimed READ backAimed NOTIFY backHighlightChanged)
+    /// The open control's size and place as drawn this frame, easing to what
+    /// the pie says (the maintainer, 2026-12-16: a control zooms as smoothly as
+    /// the pie). The one eased value: whatever is drawn with the control (a
+    /// theme's tick ring) follows these. `shownZoom` is the zoom,
+    /// `shownRadius` the outer radius, `shownCenter` the centre in the
+    /// intents' coordinates; shownChanged() once a frame while easing, and no
+    /// other signal. The controllers keep the geometry they opened with until
+    /// the zoom has settled, so nothing is laid out again on the way.
+    Q_PROPERTY(qreal shownZoom READ shownZoom NOTIFY shownChanged)
+    Q_PROPERTY(qreal shownRadius READ shownRadius NOTIFY shownChanged)
+    Q_PROPERTY(QPointF shownCenter READ shownCenter NOTIFY shownChanged)
+    /// What takes the controllers' geometry to the drawn one: p * shownScale +
+    /// shownOffset (ControlLayer); the same for closing(), as it closed.
+    Q_PROPERTY(qreal shownScale READ shownScale NOTIFY shownChanged)
+    Q_PROPERTY(QPointF shownOffset READ shownOffset NOTIFY shownChanged)
+    Q_PROPERTY(qreal closingScale READ closingScale NOTIFY closingChanged)
+    Q_PROPERTY(QPointF closingOffset READ closingOffset NOTIFY closingChanged)
+    /// How long a zoom eases (ms; 0: at once) and along which cubic Bezier
+    /// curve (as easing.bezierCurve; empty: ease-out cubic). ControlLayer
+    /// sets the theme's, the pie's own.
+    Q_PROPERTY(int zoomMs READ zoomMs WRITE setZoomMs NOTIFY zoomMotionChanged)
+    Q_PROPERTY(QVariantList zoomCurve READ zoomCurve WRITE setZoomCurve NOTIFY zoomMotionChanged)
     Q_PROPERTY(bool backPressed READ backPressed NOTIFY backHighlightChanged)
 
 public:
@@ -168,6 +191,38 @@ public:
         return m_moreEnabled;
     }
     void setMoreEnabled(bool enabled);
+    qreal shownZoom() const
+    {
+        return m_shown.zoom;
+    }
+    qreal shownRadius() const
+    {
+        return m_shown.radius;
+    }
+    QPointF shownCenter() const
+    {
+        return m_shown.center;
+    }
+    qreal shownScale() const;
+    QPointF shownOffset() const;
+    qreal closingScale() const
+    {
+        return m_closingScale;
+    }
+    QPointF closingOffset() const
+    {
+        return m_closingOffset;
+    }
+    int zoomMs() const
+    {
+        return m_zoomMs;
+    }
+    void setZoomMs(int ms);
+    QVariantList zoomCurve() const
+    {
+        return m_zoomCurve;
+    }
+    void setZoomCurve(const QVariantList &curve);
     bool backAimed() const
     {
         return m_backAimed;
@@ -212,6 +267,9 @@ public:
     QPointF closingShift() const;
     /// Without a view to say folded(), the closing control is dropped after this.
     static constexpr int foldTimeoutMs = 1500;
+    /// After a zoom's ease, with no further notch, the controllers take the
+    /// new size (as ThemedLook waits for the pie's).
+    static constexpr int zoomSettleMs = 120;
 
 Q_SIGNALS:
     void pieChanged();
@@ -234,13 +292,36 @@ Q_SIGNALS:
     void moreRequested(int menuIndex, const QPointF &at);
     void moreEnabledChanged();
     void backHighlightChanged();
+    void shownChanged();
+    void zoomMotionChanged();
 
 private Q_SLOTS:
     void syncFromPie();
+    /// The open control's own zoom changed (the pie's controlGeometryChanged).
+    void syncControlGeometry();
     void onToggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
 
 private:
     bool overReelHub(qreal x, qreal y) const;
+    /// A control's size and place, in the intents' coordinates.
+    struct Placed {
+        QPointF center;
+        double hub = 0;
+        double radius = 0;
+        double zoom = 1;
+        bool operator==(const Placed &) const = default;
+    };
+    /// The pie's word for the open control: its own zoom where the engine has
+    /// one (controlZoom and the rest), else the level's.
+    Placed pieGeometry(const QVariantMap &level) const;
+    bool pieHasControlZoom() const;
+    /// The open control goes to `to`: at once when it opens, else easing.
+    void place(const Placed &to, bool opening);
+    /// The controllers take the drawn geometry: once, when a zoom has settled.
+    void settleZoom(bool opening = false);
+    /// A pointer position in the controllers' geometry: the drawn transform
+    /// undone, so what is hit is what is drawn, in the middle of a zoom too.
+    ticktock::controls::Point laid(qreal x, qreal y) const;
     void forwardInput();
     /// Tells the open reel or dial whether a pointer (mouse, touchpad) or a
     /// finger or pen drags it: their fling thresholds differ.
@@ -289,6 +370,15 @@ private:
     QPointF m_shift;
     QVariant m_backOrigin;
     QPointF m_closingShift;
+    Placed m_laid; ///< The open controller's geometry.
+    Placed m_shown; ///< As drawn, easing from m_from to m_target.
+    Placed m_from, m_target;
+    qreal m_closingScale = 1;
+    QPointF m_closingOffset;
+    QVariantAnimation m_zoomAnim;
+    QTimer m_zoomSettle; ///< After the last notch's ease, before the controllers take it.
+    int m_zoomMs = 0;
+    QVariantList m_zoomCurve;
     QTimer m_foldTimeout;
     QPointer<PullController> m_pull; ///< Held, or springing back.
     ticktock::controls::Haptics *m_haptics = nullptr;
