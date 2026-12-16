@@ -52,12 +52,10 @@ double AnimationSpeed::scaleFor(const QString &speed)
         return 0.5;
     }
     if (s == QLatin1String("fast")) {
-        return 0.75;
+        return 2.0 / 3; // 1.5x the speed
     }
-    if (s == QLatin1String("slow")) {
-        return 1.5;
-    }
-    if (s == QLatin1String("slower")) {
+    // "slow" is no longer offered: an old stored one is half speed.
+    if (s == QLatin1String("slower") || s == QLatin1String("slow")) {
         return 2;
     }
     return 1; // standard, or a name this version does not know
