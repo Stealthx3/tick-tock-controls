@@ -94,7 +94,8 @@ public:
     bool setVolume(double volume);
     bool setShuffle(bool on);
     bool setLoop(Loop loop);
-    bool raise();
+    /// `action`: the name its answer comes under (requestDone, requestFailed).
+    bool raise(const QString &action = QStringLiteral("raise"));
 
     /// Reads everything again.
     void refresh();
@@ -107,6 +108,7 @@ Q_SIGNALS:
     void positionMoved(); ///< The position is another than the clock had said.
     void statusChanged(MprisPlayer::Status before);
     void requestFailed(const QString &action);
+    void requestDone(const QString &action); ///< The player answered it.
 
 private Q_SLOTS:
     void onPropertiesChanged(const QString &interface, const QVariantMap &changed, const QStringList &invalidated);

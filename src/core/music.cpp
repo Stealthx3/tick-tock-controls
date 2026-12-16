@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace ticktock::controls
@@ -28,6 +29,7 @@ MusicModel::MusicModel(MusicPlayer &player, MusicMetrics metrics)
     , m_state(player.state())
     , m_momentum(coastMetrics(metrics))
 {
+    layPills(0, false);
 }
 
 void MusicModel::notify() const
@@ -44,6 +46,7 @@ void MusicModel::setGeometry(Point center, double radius, double zoom)
     m_center = center;
     m_radius = radius;
     m_zoom = zoom > 0 ? zoom : 1;
+    layPills(m_time, false); // as many as fit now
     notify();
 }
 
@@ -52,6 +55,7 @@ void MusicModel::setRingOuter(double radius)
     const double r = radius >= 0 ? radius : -1;
     if (std::abs(r - m_ringOuter) > 1e-9) {
         m_ringOuter = r;
+        layPills(m_time, false);
         notify();
     }
 }
@@ -61,6 +65,11 @@ Point MusicModel::backCenter() const
     return pointAt(m_center, m_metrics.backAngle, ringOuter() + m_metrics.orbitGap * m_zoom + backRadius());
 }
 
+Point MusicModel::openCenter() const
+{
+    return pointAt(m_center, m_metrics.openAngle, orbitRadius());
+}
+
 double MusicModel::angleAt(Point p) const
 {
     return angleOf(m_center, p);
@@ -68,10 +77,29 @@ double MusicModel::angleAt(Point p) const
 
 MusicPart MusicModel::partAt(Point p) const
 {
+    return partAt(p, nullptr);
+}
+
+MusicPart MusicModel::partAt(Point p, std::string *pill) const
+{
     if (distance(p, backCenter()) <= backRadius()) {
         return MusicPart::Back;
     }
+    if (distance(p, openCenter()) <= backRadius()) {
+        return MusicPart::Open;
+    }
     const double r = distance(p, m_center);
+    if (std::abs(r - orbitRadius()) <= backRadius()) {
+        const double a = wrapDelta(angleAt(p));
+        for (const MusicPill &k : m_pills) {
+            if (!k.leaving && a >= k.from && a <= k.to) {
+                if (pill) {
+                    *pill = k.id;
+                }
+                return MusicPart::Pill;
+            }
+        }
+    }
     if (r <= coverRadius()) {
         return MusicPart::Cover;
     }
@@ -79,7 +107,7 @@ MusicPart MusicModel::partAt(Point p) const
         return r <= ringOuter() + m_radius * m_metrics.ringReach ? MusicPart::Ring : MusicPart::None;
     }
     const double a = angleAt(p);
-    for (const MusicPart part : {MusicPart::Volume, MusicPart::Next, MusicPart::Shuffle, MusicPart::Players, MusicPart::Repeat, MusicPart::Previous}) {
+    for (const MusicPart part : {MusicPart::Volume, MusicPart::Next, MusicPart::Shuffle, MusicPart::Repeat, MusicPart::Previous}) {
         double from = 0, to = 0;
         sliceAngles(part, &from, &to);
         if ((a >= from && a < to) || a + 360 < to) {
@@ -95,7 +123,6 @@ bool MusicModel::isSlice(MusicPart part)
     case MusicPart::Volume:
     case MusicPart::Next:
     case MusicPart::Shuffle:
-    case MusicPart::Players:
     case MusicPart::Repeat:
     case MusicPart::Previous:
         return true;
@@ -120,12 +147,8 @@ void MusicModel::sliceAngles(MusicPart part, double *from, double *to) const
         *from = m.nextEnd;
         *to = m.shuffleEnd;
         return;
-    case MusicPart::Players:
-        *from = m.shuffleEnd;
-        *to = m.playersEnd;
-        return;
     case MusicPart::Repeat:
-        *from = m.playersEnd;
+        *from = m.shuffleEnd;
         *to = m.repeatEnd;
         return;
     case MusicPart::Previous:
@@ -160,11 +183,12 @@ bool MusicModel::enabled(MusicPart part) const
         return s.available && s.canShuffle;
     case MusicPart::Repeat:
         return s.available && s.canLoop;
-    case MusicPart::Players:
-        return s.players > 1;
+    case MusicPart::Open:
+        return s.available && s.canOpen;
     case MusicPart::Ring:
         return seekable();
     case MusicPart::Back:
+    case MusicPart::Pill:
         return true;
     case MusicPart::None:
         break;
@@ -188,6 +212,166 @@ MusicPart MusicModel::aimed() const
 MusicPart MusicModel::pressed() const
 {
     return m_inside && enabled(m_pressed) ? m_pressed : MusicPart::None;
+}
+
+const std::string &MusicModel::aimedPill() const
+{
+    return m_pressed == MusicPart::Pill ? m_pressedPill : m_stick == MusicPart::Pill ? m_stickPill : m_hoverPill;
+}
+
+const std::string &MusicModel::pressedPill() const
+{
+    return m_pressedPill;
+}
+
+// ---- The pills ----
+
+std::size_t MusicModel::pillsThatFit() const
+{
+    const double r = orbitRadius();
+    const double least = r > 0 ? 2 * backRadius() / r * 180 / std::numbers::pi : 360; // as long as it is thick
+    const double all = 2 * m_metrics.pillsHalfSpan + m_metrics.pillGap;
+    return std::clamp<std::size_t>(std::size_t(all / (least + m_metrics.pillGap)), 2, m_metrics.maxPills);
+}
+
+std::vector<std::string> MusicModel::moreSources() const
+{
+    std::vector<std::string> out;
+    const std::size_t fit = pillsThatFit();
+    if (m_state.sources.size() > fit) {
+        for (std::size_t i = fit - 1; i < m_state.sources.size(); ++i) {
+            out.push_back(m_state.sources[i].id);
+        }
+    }
+    return out;
+}
+
+void MusicModel::layPills(double time, bool ease)
+{
+    // Automatic and one player: nothing to choose.
+    std::vector<MusicPill> next;
+    const auto &sources = m_state.sources;
+    if (sources.size() > 2) {
+        const std::size_t fit = pillsThatFit();
+        for (std::size_t i = 0; i < sources.size(); ++i) {
+            const auto &s = sources[i];
+            if (sources.size() > fit && i >= fit - 1) {
+                if (next.empty() || !next.back().more) {
+                    MusicPill more;
+                    more.id = moreId;
+                    more.more = true;
+                    next.push_back(more);
+                }
+                next.back().chosen = next.back().chosen || s.chosen;
+                next.back().playing = next.back().playing || s.playing;
+                continue;
+            }
+            MusicPill k;
+            k.id = s.id;
+            k.automatic = i == 0;
+            k.chosen = s.chosen;
+            k.playing = s.playing;
+            next.push_back(k);
+        }
+    }
+    const double n = double(next.size());
+    const double width = n > 0 ? (2 * m_metrics.pillsHalfSpan - m_metrics.pillGap * (n - 1)) / n : 0;
+
+    // Where each is now is where it starts from; a new one grows from the
+    // middle of its place, and one that goes shrinks into its own.
+    std::vector<Ease> eases;
+    const auto now = [this](const std::string &id) -> const MusicPill * {
+        for (const MusicPill &k : m_pills) {
+            if (k.id == id && !k.leaving) {
+                return &k;
+            }
+        }
+        return nullptr;
+    };
+    bool moves = false;
+    for (std::size_t i = 0; i < next.size(); ++i) {
+        MusicPill &k = next[i];
+        Ease e;
+        e.from1 = -m_metrics.pillsHalfSpan + double(i) * (width + m_metrics.pillGap);
+        e.to1 = e.from1 + width;
+        if (const MusicPill *was = now(k.id)) {
+            e.from0 = was->from;
+            e.to0 = was->to;
+            e.grown0 = was->grown;
+        } else {
+            e.from0 = e.to0 = (e.from1 + e.to1) / 2;
+            e.grown0 = 0;
+        }
+        moves = moves || std::abs(e.from0 - e.from1) > 1e-6 || std::abs(e.to0 - e.to1) > 1e-6;
+        k.from = e.from0;
+        k.to = e.to0;
+        k.grown = e.grown0;
+        eases.push_back(e);
+    }
+    for (const MusicPill &k : m_pills) {
+        const bool stays = std::any_of(next.cbegin(), next.cend(), [&k](const MusicPill &other) {
+            return other.id == k.id;
+        });
+        if (!stays) {
+            MusicPill gone = k;
+            gone.leaving = true;
+            next.push_back(gone);
+            const double mid = (k.from + k.to) / 2;
+            eases.push_back({k.from, k.to, mid, mid, k.grown, 0});
+            moves = true;
+        }
+    }
+    m_pills = std::move(next);
+    m_eases = std::move(eases);
+    if (!moves) {
+        m_easing.reset();
+        return;
+    }
+    const double ms = m_pillsEase >= 0 ? m_pillsEase : m_metrics.pillsEase;
+    m_easing = ease && ms > 0 ? time : time - std::max(1.0, ms);
+    easePills(time);
+}
+
+void MusicModel::easePills(double time)
+{
+    if (!m_easing) {
+        return;
+    }
+    const double ms = m_pillsEase >= 0 ? m_pillsEase : m_metrics.pillsEase;
+    const double t = ms > 0 ? std::clamp((time - *m_easing) / ms, 0.0, 1.0) : 1;
+    const double f = 1 - std::pow(1 - t, 3);
+    for (std::size_t i = 0; i < m_pills.size(); ++i) {
+        const Ease &e = m_eases[i];
+        m_pills[i].from = e.from0 + (e.from1 - e.from0) * f;
+        m_pills[i].to = e.to0 + (e.to1 - e.to0) * f;
+        m_pills[i].grown = e.grown0 + (e.grown1 - e.grown0) * f;
+    }
+    if (t >= 1) {
+        m_easing.reset();
+        std::erase_if(m_pills, [](const MusicPill &k) {
+            return k.leaving;
+        });
+        m_eases.resize(m_pills.size());
+    }
+}
+
+MusicModel::Room MusicModel::room() const
+{
+    const double ring = ringOuter();
+    const double orbit = orbitRadius();
+    Room out{ring, ring, ring, ring};
+    const Point back = backCenter();
+    out.left = std::max(out.left, m_center.x - back.x + backRadius());
+    const Point open = openCenter();
+    out.right = std::max(out.right, open.x - m_center.x + backRadius());
+    out.bottom = std::max({out.bottom, back.y - m_center.y + backRadius(), open.y - m_center.y + backRadius()});
+    if (!m_pills.empty()) {
+        const double side = orbit * std::sin(m_metrics.pillsHalfSpan * std::numbers::pi / 180) + backRadius();
+        out.top = std::max(out.top, orbit + backRadius());
+        out.left = std::max(out.left, side);
+        out.right = std::max(out.right, side);
+    }
+    return out;
 }
 
 double MusicModel::position() const
@@ -216,7 +400,7 @@ double MusicModel::volume() const
 
 bool MusicModel::busy() const
 {
-    return coasting() || m_due || m_scrolled || m_held || m_volumeAsked;
+    return coasting() || m_due || m_scrolled || m_held || m_volumeAsked || m_easing;
 }
 
 // ---- The ring ----
@@ -285,10 +469,13 @@ void MusicModel::letGo()
 
 void MusicModel::hover(Point p)
 {
-    const MusicPart part = partAt(p);
+    std::string pill;
+    const MusicPart part = partAt(p, &pill);
+    const bool other = part != m_hover || pill != m_hoverPill || m_stick != MusicPart::None;
     m_stick = MusicPart::None;
-    if (part != m_hover) {
-        m_hover = part;
+    m_hover = part;
+    m_hoverPill = std::move(pill);
+    if (other) {
         notify();
     }
 }
@@ -306,6 +493,8 @@ void MusicModel::press(Point p, double time)
     m_time = std::max(m_time, time);
     hover(p);
     m_pressed = m_hover;
+    m_pressedPill = m_hoverPill;
+    m_pressedAt = p;
     m_inside = m_pressed != MusicPart::None;
     if (m_pressed == MusicPart::Ring && seekable()) {
         const bool stopped = coasting();
@@ -340,9 +529,14 @@ void MusicModel::move(Point p, double time)
         hover(p);
         return;
     }
-    const MusicPart under = partAt(p);
+    std::string pill;
+    const MusicPart under = partAt(p, &pill);
     m_hover = under;
-    m_inside = under == m_pressed;
+    m_hoverPill = pill;
+    m_inside = under == m_pressed && (under != MusicPart::Pill || pill == m_pressedPill);
+    if (m_pressed == MusicPart::Pill && distance(p, m_pressedAt) <= m_metrics.pillSlop * m_zoom) {
+        m_inside = true; // it may have moved from under a pointer that has not
+    }
     if (m_grabbed) {
         const double a = angleAt(p);
         const double d = wrapDelta(a - m_lastAngle);
@@ -376,7 +570,7 @@ MusicModel::Outcome MusicModel::release(Point p, double time)
         }
         finalSeek(time);
     } else if (inside) {
-        out = activate(part);
+        out = part == MusicPart::Pill ? activatePill(m_pressedPill) : activate(part);
     }
     notify();
     return out;
@@ -448,6 +642,9 @@ void MusicModel::aim(double angle, double tilt)
     if (tilt >= 0.5) { // PLACEHOLDER: as ControlHost's other controls
         part = partAt(pointAt(m_center, angle, m_radius * (m_metrics.sliceInner + 1) / 2));
     }
+    if (part == MusicPart::None && m_stick == MusicPart::Pill) {
+        return; // a stick at rest leaves what was stepped to
+    }
     if (part != m_stick) {
         m_stick = part;
         m_hover = MusicPart::None;
@@ -457,7 +654,38 @@ void MusicModel::aim(double angle, double tilt)
 
 MusicModel::Outcome MusicModel::select()
 {
+    if (m_stick == MusicPart::Pill) {
+        // Chosen: the hub has the song again, and the next press plays it.
+        m_stick = MusicPart::None;
+        const Outcome out = activatePill(m_stickPill);
+        notify();
+        return out;
+    }
     return activate(m_stick != MusicPart::None ? m_stick : MusicPart::Cover);
+}
+
+void MusicModel::stepPill(int direction)
+{
+    std::vector<std::string> ids;
+    std::size_t at = 0;
+    bool found = false;
+    for (const MusicPill &k : m_pills) {
+        if (!k.leaving) {
+            // From the one aimed at, else from the one chosen.
+            if (m_stick == MusicPart::Pill ? k.id == m_stickPill : k.chosen) {
+                at = ids.size();
+                found = true;
+            }
+            ids.push_back(k.id);
+        }
+    }
+    if (ids.empty() || direction == 0) {
+        return;
+    }
+    const std::size_t n = ids.size();
+    m_stick = MusicPart::Pill;
+    m_stickPill = ids[found ? (at + (direction > 0 ? 1 : n - 1)) % n : 0];
+    notify();
 }
 
 MusicModel::Outcome MusicModel::activate(MusicPart part)
@@ -485,14 +713,30 @@ MusicModel::Outcome MusicModel::activate(MusicPart part)
     }
     case MusicPart::Volume:
         return Outcome::OpenVolume;
-    case MusicPart::Players:
-        return Outcome::OpenPlayers;
     case MusicPart::Back:
         return Outcome::Back;
+    case MusicPart::Open:
+        return Outcome::OpenPlayer;
     case MusicPart::Ring:
+    case MusicPart::Pill: // activatePill()
     case MusicPart::None:
         break;
     }
+    return Outcome::None;
+}
+
+MusicModel::Outcome MusicModel::activatePill(const std::string &id)
+{
+    const auto pill = std::find_if(m_pills.cbegin(), m_pills.cend(), [&id](const MusicPill &k) {
+        return k.id == id && !k.leaving;
+    });
+    if (pill == m_pills.cend()) {
+        return Outcome::None;
+    }
+    if (pill->more) {
+        return Outcome::MorePlayers;
+    }
+    m_player.choose(id);
     return Outcome::None;
 }
 
@@ -579,6 +823,10 @@ bool MusicModel::advance(double time)
         m_volumeAsked.reset();
         moved = true;
     }
+    if (m_easing) {
+        easePills(time);
+        moved = true;
+    }
     if (moved) {
         notify();
     }
@@ -591,6 +839,14 @@ void MusicModel::playerChanged(double time)
     const MusicPlayer::State before = std::exchange(m_state, m_player.state());
     if (before.track != m_state.track || !seekable()) {
         letGo();
+    }
+    if (before.sources != m_state.sources) {
+        layPills(m_time, true);
+        if (m_stick == MusicPart::Pill && std::none_of(m_pills.cbegin(), m_pills.cend(), [this](const MusicPill &k) {
+                return k.id == m_stickPill && !k.leaving;
+            })) {
+            m_stick = MusicPart::None;
+        }
     }
     if (m_grabbed || coasting() || m_scrolled) {
         m_place = std::min(m_place, limit()); // its length may have come late

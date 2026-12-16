@@ -60,7 +60,7 @@ private Q_SLOTS:
         c.setGeometry({400, 300}, 150, 1);
         QCOMPARE(c.song(), u"Song of alpha"_s);
         QVERIFY(c.timeText().endsWith(u" / 3:20"_s));
-        QSignalSpy volume(&c, &MusicController::volumeRequested), back(&c, &MusicController::backRequested), players(&c, &MusicController::playersRequested);
+        QSignalSpy volume(&c, &MusicController::volumeRequested), back(&c, &MusicController::backRequested);
 
         click(c, {400, 300});
         QTRY_VERIFY(!c.playing());
@@ -78,16 +78,67 @@ private Q_SLOTS:
         QCOMPARE(a.calls, (QStringList{u"Pause"_s, u"Play"_s, u"Next"_s, u"Previous"_s, u"Next"_s, u"Shuffle=true"_s, u"LoopStatus=Playlist"_s, u"LoopStatus=Track"_s}));
         click(c, at(0, 120));
         QCOMPARE(volume.count(), 1);
-        click(c, at(180, 120));
-        QCOMPARE(players.count(), 0); // only one
-        QVERIFY(!c.enabled(u"players"_s));
+        // Another player: pills, and a click switches while the control stays.
+        QCOMPARE(c.pills()->rowCount(), 0);
         FakePlayer b(u"beta"_s, u"Paused"_s);
         b.appear();
-        QTRY_VERIFY(c.enabled(u"players"_s));
-        click(c, at(180, 120));
-        QCOMPARE(players.count(), 1);
+        QTRY_COMPARE(c.pills()->rowCount(), 3);
+        QTest::qWait(400);
+        const QPointF third = at(50, c.orbitRadius());
+        click(c, third);
+        QTRY_COMPARE(s.playerId(), b.name);
+        QVERIFY(!s.automatic());
+        QCOMPARE(c.song(), u"Song of beta"_s);
+        QCOMPARE(c.hubTitle(), u"BETA"_s);
+        QCOMPARE(c.hubStatus(), u"Paused"_s);
+        click(c, at(-50, c.orbitRadius()));
+        QTRY_VERIFY(s.automatic());
+        QCOMPARE(c.hubTitle(), u"Automatic"_s);
+        QCOMPARE(c.hubLine(), u"Follows ALPHA"_s);
+        c.pointerMoved(0, 0);
+        c.stepPill(1);
+        c.stepPill(1);
+        c.select();
+        QTRY_COMPARE(s.playerId(), b.name);
+        b.leave(); // the chosen one goes: no pills, automatic again
+        QTRY_COMPARE(c.pills()->rowCount(), 0);
+        QCOMPARE(s.playerId(), a.name);
         click(c, c.backCenter());
         QCOMPARE(back.count(), 1);
+    }
+
+    void theBeadOpensThePlayerItShows()
+    {
+        FakePlayer a(u"alpha"_s), b(u"beta"_s, u"Paused"_s);
+        a.appear();
+        b.appear();
+        MediaPlayerSource s;
+        QTRY_COMPARE(s.players().size(), 3);
+        QTRY_COMPARE(s.playerId(), a.name);
+        MusicController c(&s, u"Music"_s);
+        c.setGeometry({400, 300}, 150, 1);
+        QSignalSpy close(&c, &MusicController::closeRequested), back(&c, &MusicController::backRequested);
+        c.pointerMoved(c.openCenter().x(), c.openCenter().y());
+        QCOMPARE(c.aimed(), u"open"_s);
+        QCOMPARE(c.hubTitle(), u"Open ALPHA"_s); // automatic: the one it follows
+        click(c, c.openCenter());
+        QCOMPARE(close.count(), 0); // only once it has been asked
+        QTRY_COMPARE(close.count(), 1);
+        QCOMPARE(a.calls, QStringList{u"Raise"_s});
+        // The chosen one; it refuses, so the control stays and says so.
+        s.choose(b.name);
+        QTRY_COMPARE(c.openLabel(), u"Open BETA"_s);
+        b.refuses = true;
+        c.openPlayer();
+        QTRY_COMPARE(c.notice(), u"BETA did not open"_s);
+        QCOMPARE(c.hubTitle(), u"BETA did not open"_s);
+        QVERIFY(c.hubLine().isEmpty() && c.hubStatus().isEmpty());
+        QCOMPARE(close.count(), 1);
+        QCOMPARE(back.count(), 0);
+        b.refuses = false;
+        c.openPlayer(); // and again
+        QVERIFY(c.notice().isEmpty());
+        QTRY_COMPARE(close.count(), 2);
     }
 
     void aFlickOnTheRing()

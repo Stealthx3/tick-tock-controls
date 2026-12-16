@@ -869,6 +869,7 @@ private Q_SLOTS:
         show(u"slow"_s, u"Two"_s);
         QTRY_COMPARE(s.title(), u"slow"_s);
         QVERIFY(s.cover().isEmpty());
+        QTRY_COMPARE(web.asked.count(u"/slow"_s), 1); // on its way, before the next track cuts it off
         show(u"blue"_s, u"Three"_s);
         QTRY_VERIFY(!s.cover().isEmpty());
         QCOMPARE(colorOf(s.cover()), QColor(Qt::blue));
@@ -928,6 +929,65 @@ private Q_SLOTS:
             QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 10000);
             QCOMPARE(failed.at(0).at(0).toString(), u"openDefaultApp"_s);
         }
+    }
+
+    void openingThePlayer()
+    {
+        MediaPlayerSource s;
+        QSignalSpy opened(&s, &MediaPlayerSource::playerOpened), failed(&s, &MediaPlayerSource::requestFailed);
+        QVERIFY(!s.canOpenPlayer() && !s.openPlayer());
+        FakePlayer a(u"alpha"_s);
+        a.appear();
+        QTRY_VERIFY(s.canOpenPlayer());
+        QVERIFY(s.openPlayer());
+        QVERIFY(!s.openPlayer()); // once at a time
+        QCOMPARE(opened.count(), 0); // not before it has answered
+        QTRY_COMPARE(opened.count(), 1);
+        QCOMPARE(a.calls, QStringList{u"Raise"_s});
+        // It says no; then it can be asked again.
+        a.refuses = true;
+        QVERIFY(s.openPlayer());
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.at(0).at(0).toString(), u"openPlayer"_s);
+        // It goes away while asked.
+        a.refuses = false;
+        a.hangs = true;
+        QVERIFY(s.openPlayer());
+        QTest::qWait(100);
+        a.leave();
+        QTRY_COMPARE(failed.count(), 2);
+        QCOMPARE(failed.at(1).at(0).toString(), u"openPlayer"_s);
+        QCOMPARE(opened.count(), 1);
+
+        // Without CanRaise: its app, if there is one.
+        const QString mark = m_home.filePath(u"brought-forward"_s);
+        installApp(u"three"_s, u"/usr/bin/touch "_s + mark);
+        rebuildSycoca();
+        FakePlayer b(u"beta"_s);
+        b.root.insert(u"CanRaise"_s, false);
+        b.appear();
+        QTRY_VERIFY(s.available());
+        QVERIFY(!s.canOpenPlayer() && !s.openPlayer());
+        b.leave();
+        QTRY_VERIFY(!s.available());
+        FakePlayer c(u"gamma"_s);
+        c.root.insert(u"CanRaise"_s, false);
+        c.root.insert(u"DesktopEntry"_s, u"three"_s);
+        c.appear();
+        QTRY_VERIFY_WITH_TIMEOUT(s.canOpenPlayer(), 10000); // once KDE has noticed the new app
+        QVERIFY(s.openPlayer());
+        QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 2, 10000);
+        QTRY_VERIFY(QFile::exists(mark));
+        QVERIFY(c.calls.isEmpty());
+        c.leave();
+        QTRY_VERIFY(!s.available());
+        // A phone's player names KDE Connect's app, which is not the player.
+        FakePlayer phone(u"kdeconnect.mpris_000001"_s);
+        phone.root.insert(u"CanRaise"_s, false);
+        phone.root.insert(u"DesktopEntry"_s, u"three"_s);
+        phone.appear();
+        QTRY_VERIFY(s.available());
+        QVERIFY(!s.canOpenPlayer() && !s.openPlayer());
     }
 
     void inQml()

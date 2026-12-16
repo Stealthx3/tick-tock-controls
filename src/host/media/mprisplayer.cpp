@@ -153,6 +153,8 @@ void MprisPlayer::finished(const QString &action, bool failed)
     }
     if (failed) {
         Q_EMIT requestFailed(action);
+    } else {
+        Q_EMIT requestDone(action);
     }
 }
 
@@ -487,9 +489,9 @@ bool MprisPlayer::previous()
     return canGoPrevious() && send(u"previous"_s, method(playerInterface, u"Previous"_s));
 }
 
-bool MprisPlayer::raise()
+bool MprisPlayer::raise(const QString &action)
 {
-    return m_canRaise && send(u"raise"_s, method(rootInterface, u"Raise"_s));
+    return m_canRaise && send(action, method(rootInterface, u"Raise"_s));
 }
 
 bool MprisPlayer::seekBy(qint64 ms)

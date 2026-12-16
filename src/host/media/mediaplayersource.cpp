@@ -7,14 +7,22 @@
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
 #include <KSycoca>
+#include <KWaylandExtras>
+#include <KWindowSystem>
+#include <kwindowsystem_version.h>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QGuiApplication>
 #include <QLoggingCategory>
+#include <QTimer>
+#include <QWindow>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 
 using namespace Qt::StringLiterals;
 using namespace ticktock::media;
@@ -23,6 +31,50 @@ Q_LOGGING_CATEGORY(lcMedia, "org.ticktock.controls.mediaplayers", QtWarningMsg)
 
 namespace
 {
+const QString openAction = u"openPlayer"_s;
+constexpr int tokenMs = 500; ///< KWin answers in a few; a press must not hang on it.
+
+/// Has KWin note `appId` as the app the person is opening now, from the window
+/// they pressed in, then calls `then`, once. Without Wayland, a window or an
+/// answer, `then` all the same: the player is asked, and KWin decides.
+void askForToken(QObject *context, const QString &appId, const std::function<void()> &then)
+{
+    QWindow *window = QGuiApplication::focusWindow();
+    if (!window) {
+        const QWindowList all = QGuiApplication::topLevelWindows();
+        const auto seen = std::find_if(all.cbegin(), all.cend(), [](const QWindow *w) {
+            return w->isVisible();
+        });
+        window = seen == all.cend() ? nullptr : *seen;
+    }
+    if (!KWindowSystem::isPlatformWayland() || !window || appId.isEmpty()) {
+        then();
+        return;
+    }
+    auto *wait = new QTimer(context);
+    wait->setSingleShot(true);
+    const auto once = [wait, then] {
+        if (wait->isActive()) {
+            wait->stop();
+            wait->deleteLater();
+            then();
+        }
+    };
+    QObject::connect(wait, &QTimer::timeout, context, [wait, then] {
+        wait->deleteLater();
+        then();
+    });
+    wait->start(tokenMs);
+#if KWINDOWSYSTEM_VERSION >= QT_VERSION_CHECK(6, 19, 0)
+    KWaylandExtras::xdgActivationToken(window, appId).then(wait, [once](const QString &) {
+        once();
+    });
+#else
+    QObject::connect(KWaylandExtras::self(), &KWaylandExtras::xdgActivationTokenArrived, wait, once);
+    KWaylandExtras::requestXdgActivationToken(window, KWaylandExtras::lastInputSerial(window), appId);
+#endif
+}
+
 const QString prefix = u"org.mpris.MediaPlayer2."_s;
 const QString busDaemon = u"org.freedesktop.DBus"_s;
 
@@ -64,6 +116,16 @@ MediaPlayerSource::MediaPlayerSource(QObject *parent)
         if (m_current && m_current->track().artUrl == artUrl && m_cover != file) {
             m_cover = file;
             Q_EMIT coverChanged();
+        }
+    });
+
+    // An app installed or removed since: its icon, and whether it can be opened.
+    connect(KSycoca::self(), &KSycoca::databaseChanged, this, [this] {
+        for (Entry &e : m_players) {
+            e.iconFor.clear();
+            if (e.player->ready()) {
+                onPlayerChanged(e.player);
+            }
         }
     });
 
@@ -145,7 +207,16 @@ void MediaPlayerSource::add(const QString &name, const QString &owner)
             Q_EMIT positionChanged();
         }
     });
-    connect(p, &MprisPlayer::requestFailed, this, &MediaPlayerSource::requestFailed);
+    connect(p, &MprisPlayer::requestFailed, this, [this](const QString &action) {
+        m_opening = m_opening && action != openAction;
+        Q_EMIT requestFailed(action);
+    });
+    connect(p, &MprisPlayer::requestDone, this, [this](const QString &action) {
+        if (action == openAction) {
+            m_opening = false;
+            Q_EMIT playerOpened();
+        }
+    });
 }
 
 void MediaPlayerSource::remove(const QString &name, const QString &owner)
@@ -200,11 +271,16 @@ void MediaPlayerSource::describe(Entry &entry)
     }
     entry.iconFor = iconFor;
     entry.icon = u"emblem-music-symbolic"_s; // as Plasma's
+    entry.app.clear();
     for (QString id : {p->desktopEntry(), p->flatpakApp()}) {
         if (id.endsWith(".desktop"_L1)) {
             id.chop(8);
         }
-        if (const KService::Ptr app = id.isEmpty() ? KService::Ptr() : KService::serviceByDesktopName(id); app && !app->icon().isEmpty()) {
+        const KService::Ptr app = id.isEmpty() ? KService::Ptr() : KService::serviceByDesktopName(id);
+        if (app && entry.app.isEmpty()) {
+            entry.app = app->desktopEntryName();
+        }
+        if (app && !app->icon().isEmpty()) {
             entry.icon = app->icon();
             return;
         }
@@ -483,6 +559,66 @@ bool MediaPlayerSource::setLoop(const QString &loop)
         : loop == "list"_L1                                     ? std::optional(MprisPlayer::Loop::List)
                                                                 : std::nullopt;
     return m_current && l && m_current->setLoop(*l);
+}
+
+// ---- Bringing the player forward ----
+
+QString MediaPlayerSource::appOf(const MprisPlayer *player) const
+{
+    // A phone's player names KDE Connect's app, which is not the player.
+    const bool remote = player && std::any_of(player->busNames.cbegin(), player->busNames.cend(), [](const QString &name) {
+        return name.startsWith("org.mpris.MediaPlayer2.kdeconnect."_L1);
+    });
+    const auto it = std::find_if(m_players.cbegin(), m_players.cend(), [player](const Entry &e) {
+        return e.player == player;
+    });
+    return remote || it == m_players.cend() ? QString() : it->app;
+}
+
+bool MediaPlayerSource::canOpenPlayer() const
+{
+    return m_current && (m_current->canRaise() || !appOf(m_current).isEmpty());
+}
+
+bool MediaPlayerSource::openPlayer()
+{
+    if (m_opening || !canOpenPlayer()) {
+        return false;
+    }
+    if (!m_current->canRaise()) {
+        const KService::Ptr app = KService::serviceByDesktopName(appOf(m_current));
+        if (!app) {
+            return false; // removed since
+        }
+        m_opening = true;
+        auto *job = new KIO::ApplicationLauncherJob(app, this); // brings its own token
+        connect(job, &KJob::result, this, [this, job] {
+            m_opening = false;
+            if (job->error()) {
+                qCWarning(lcMedia) << "the player's app did not start:" << job->errorString();
+                Q_EMIT requestFailed(openAction);
+            } else {
+                Q_EMIT playerOpened();
+            }
+        });
+        job->start();
+        return true;
+    }
+    // Raise() has no room for a token. But KWin also lets a window come
+    // forward whose app the last token was asked for (Workspace::mayActivate,
+    // Plasma 6.6 and later): so ask for one in the player's name first.
+    m_opening = true;
+    QString appId = m_current->desktopEntry().isEmpty() ? m_current->flatpakApp() : m_current->desktopEntry();
+    if (appId.endsWith(".desktop"_L1)) {
+        appId.chop(8);
+    }
+    askForToken(this, appId, [this, player = QPointer<MprisPlayer>(m_current)] {
+        if (!player || !player->raise(openAction)) {
+            m_opening = false;
+            Q_EMIT requestFailed(openAction);
+        }
+    });
+    return true;
 }
 
 // ---- Nothing open: the default music app ----

@@ -3,8 +3,9 @@
 //
 // The music control (musiccontroller.h), as the maintainer's version A draws
 // it (2026-12-16): the cover as the hub, with the song, the artist and the
-// time on it; six slices round it; the tick ring as the song's progress; and
-// Back as every control has it, a gap outside the ring.
+// time on it; five slices round it; the tick ring as the song's progress; and
+// Back as every control has it, a gap outside the ring. With two players or
+// more, curved pills on Back's orbit choose one (MusicPill).
 //
 // Sizes are the drawing's, for a radius of 150 at zoom 1. Colors, timings and
 // glyphs are the theme's. The ring covers the look's own tick ring, at the
@@ -49,6 +50,7 @@ Item {
     readonly property real shownFraction: music.fraction
 
     Binding { view.music.coasts: view.motionScale > 0 }
+    Binding { view.music.pillsEase: (ActiveTheme.theme.animation?.controlIn?.duration ?? 280) * view.motionScale }
     // After the binding settles: the control's change would re-enter it.
     function passRingOuter() { view.music.setRingOuter(view.ringOuter + view.edge / 2) }
     onRingOuterChanged: Qt.callLater(passRingOuter)
@@ -71,6 +73,11 @@ Item {
                 for (let i = 0; i < slices.count; ++i)
                     if (slices.itemAt(i).modelData.part === part)
                         slices.itemAt(i).flash()
+        }
+        function onPillActivated(id) {
+            for (let i = 0; i < pills.count; ++i)
+                if (pills.itemAt(i).pillId === id)
+                    pills.itemAt(i).flash()
         }
     }
 
@@ -161,10 +168,9 @@ Item {
         case "volume": return { glyph: "tt-volume", size: 26, label: qsTr("Volume"), caption: Math.round(m.volume * 100) + "%" }
         case "next": return { glyph: "tt-next", size: 28, label: qsTr("Next song"), fallback: "»" }
         case "previous": return { glyph: "tt-previous", size: 28, label: qsTr("Previous song"), fallback: "«" }
-        case "shuffle": return { glyph: "tt-shuffle", size: 20, label: qsTr("Shuffle"), on: m.shuffle, checkable: true }
-        case "repeat": return { glyph: m.loop === "track" ? "tt-repeat-one" : "tt-repeat", size: 20, fallback: m.loop === "track" ? "↻1" : "↻", on: m.loop !== "off", checkable: true,
+        case "shuffle": return { glyph: "tt-shuffle", size: 22, label: qsTr("Shuffle"), on: m.shuffle, checkable: true }
+        case "repeat": return { glyph: m.loop === "track" ? "tt-repeat-one" : "tt-repeat", size: 22, fallback: m.loop === "track" ? "↻1" : "↻", on: m.loop !== "off", checkable: true,
                                 label: m.loop === "track" ? qsTr("Repeat this song") : m.loop === "list" ? qsTr("Repeat all") : qsTr("Repeat") }
-        case "players": return { glyph: "tt-players", size: 20, fallback: "▣", label: qsTr("Players") }
         }
         return {}
     }
@@ -197,6 +203,40 @@ Item {
             motionScale: view.motionScale
             Accessible.ignored: !view.active
             onRequested: view.music.activate(part)
+        }
+    }
+
+    // ---- The pills ----
+    Repeater {
+        id: pills
+        model: view.music.pills
+        delegate: MusicPill {
+            id: one
+            required property string pillId
+            required property bool automatic
+            required property bool leaving
+            // Named here to come from the model.
+            required name
+            required shortName
+            required iconName
+            required grown
+            required chosen
+            required playing
+            required more
+            objectName: "musicPill"
+            music: view.music
+            anchors.fill: parent
+            center: view.c
+            orbit: view.music.orbitRadius
+            thickness: view.music.backRadius * 2
+            zoom: view.zf
+            iconFallback: automatic ? "A" : more ? "…" : "♪"
+            aimed: view.music.aimed === "pill" && view.music.aimedPill === pillId && !leaving
+            pressed: view.music.pressed === "pill" && view.music.pressedPill === pillId && !leaving
+            motionScale: view.motionScale
+            status: playing && !chosen ? qsTr("Playing") : ""
+            Accessible.ignored: !view.active || leaving
+            onRequested: view.music.activatePill(pillId)
         }
     }
 
@@ -314,14 +354,14 @@ Item {
             objectName: "musicTitle"
             at: 30
             room: 148
-            text: view.music.song.length > 0 ? view.music.song : view.music.available ? view.music.playerName : qsTr("Nothing is playing") // PLACEHOLDER words
+            text: view.music.hubTitle.length > 0 ? view.music.hubTitle : view.music.song.length > 0 ? view.music.song : view.music.available ? view.music.playerName : qsTr("Nothing is playing") // PLACEHOLDER words
             font.pixelSize: 15 * view.zf
             font.bold: true
         }
         Line {
             at: 48
             room: 130
-            text: view.music.artist
+            text: view.music.hubTitle.length > 0 ? view.music.hubLine : view.music.artist
             font.pixelSize: 11.5 * view.zf
             opacity: 0.8
         }
@@ -329,7 +369,7 @@ Item {
             objectName: "musicTime"
             at: 65
             room: 108
-            text: view.music.timeText
+            text: view.music.hubTitle.length > 0 ? view.music.hubStatus : view.music.timeText
             font.pixelSize: 10.5 * view.zf
             font.features: { "tnum": 1 }
             opacity: 0.72
@@ -345,5 +385,31 @@ Item {
         aimed: view.backAimed
         pressed: view.backPressed
         onActivated: view.music.activate("back")
+    }
+    ControlBack { // opens the player: opposite Back, as the reel's More
+        id: opener
+        objectName: "musicOpen"
+        readonly property bool usable: view.music.changes >= 0 && view.music.enabled("open")
+        from: view.c
+        origin: view.backOrigin
+        to: view.music.openCenter
+        radiusOfButton: view.music.backRadius
+        motionScale: view.motionScale
+        aimed: view.music.aimed === "open"
+        pressed: view.music.pressed === "open"
+        glyph: "tt-open"
+        fallback: "↗"
+        label: view.music.openLabel
+        opacity: usable ? 1 : (ActiveTheme.theme.shape?.dimmedOpacity ?? 0.34)
+        enabled: usable // so a screen reader hears that it can do nothing
+        Accessible.ignored: !view.active
+        onActivated: view.music.activate("open")
+    }
+    Connections {
+        target: view.music
+        function onNoticeChanged() {
+            if (view.active && view.music.notice.length > 0)
+                view.Accessible.announce(view.music.notice)
+        }
     }
 }
