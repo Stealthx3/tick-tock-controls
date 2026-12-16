@@ -417,6 +417,40 @@ Item {
                 ]
             }
         }
+        Repeater {
+            model: root.shown(root.host.music, "music")
+            delegate: MusicView {
+                id: musicView
+                required property var modelData
+                width: root.width
+                height: root.height
+                music: modelData
+                motionScale: root.motionScale
+                backOrigin: root.host.backOrigin
+                active: musicView.modelData !== root.host.closing // it is its own group for screen readers
+                opacity: 1 - musicFold.progress
+                transform: [
+                    ControlFold {
+                        id: musicFold
+                        control: musicView.modelData
+                        folding: musicView.modelData === root.host.closing
+                        authoredMs: 180
+                        motionScale: root.motionScale
+                        onDone: root.host.folded()
+                    },
+                    ControlShift {
+                        from: musicView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
+                        folding: musicView.modelData === root.host.closing
+                        foldProgress: musicFold.progress
+                        motionScale: root.motionScale
+                    },
+                    ControlPlace {
+                        scale: musicView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
+                        offset: musicView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
+                    }
+                ]
+            }
+        }
         // A slice pulled past the rim (rule 2.14): over the pie, which stays.
         Repeater {
             model: root.host.pullSlice ? [root.host.pullSlice] : []
@@ -448,7 +482,7 @@ Item {
             readonly property var pie: root.host.pie
             // The levels are read only while an unknown control is up: they
             // change on every move of a turning pie.
-            readonly property bool unknown: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null
+            readonly property bool unknown: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null && root.host.music === null
             readonly property var lv: unknown && pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
             visible: unknown && lv !== null
             x: lv ? lv.x + root.host.origin.x - width / 2 : 0

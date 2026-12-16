@@ -35,6 +35,7 @@
 #include "colorwheelcontroller.h"
 #include "dialcontroller.h"
 #include "hubpadcontroller.h"
+#include "musiccontroller.h"
 #include "objectbinding.h"
 #include "pullcontroller.h"
 #include "reelcontroller.h"
@@ -61,6 +62,11 @@ class ControlHost : public QObject
     Q_PROPERTY(QQmlListProperty<QObject> bindings READ bindingsList)
     Q_CLASSINFO("DefaultProperty", "bindings")
 
+    /// Whatever is playing (the desktop's MediaPlayerSource): what a slice
+    /// with the control type "music" controls. The music control's volume dial
+    /// turns the binding "media-volume".
+    Q_PROPERTY(QObject *mediaSource READ mediaSource WRITE setMediaSource NOTIFY mediaSourceChanged)
+
     // As PieController, for the input layer.
     Q_PROPERTY(bool open READ isOpen NOTIFY changed)
     Q_PROPERTY(int mode READ mode WRITE setMode NOTIFY changed)
@@ -74,6 +80,9 @@ class ControlHost : public QObject
     Q_PROPERTY(ReelController *reel READ reel NOTIFY changed)
     Q_PROPERTY(ColorWheelController *colorWheel READ colorWheel NOTIFY changed)
     Q_PROPERTY(HubPadController *hubPad READ hubPad NOTIFY changed)
+    /// The music control. Null while its volume dial (`dial`) or the reel of
+    /// its further players (`reel`) is up in its place; Back there returns.
+    Q_PROPERTY(MusicController *music READ music NOTIFY changed)
     /// A pull slice being pulled past the rim, or springing back (rule 2.14).
     /// Unlike the other controls it is not in the pie's place: the pie stays.
     /// (Named pullSlice so that pull(amount), the input layer's intent, is free.)
@@ -164,6 +173,9 @@ public:
     ReelController *reel() const;
     ColorWheelController *colorWheel() const;
     HubPadController *hubPad() const;
+    MusicController *music() const;
+    QObject *mediaSource() const;
+    void setMediaSource(QObject *source);
     PullController *pullSlice() const;
     bool pullAimed() const;
     QPointF origin() const;
@@ -254,6 +266,15 @@ public:
     /// A step on an open control's second axis (Right and Left): the hub
     /// pad's second value, the color wheel's softness; a step elsewhere.
     Q_INVOKABLE void step2(int delta);
+    /// Tab and Shift+Tab: the next stop of a control that has some (the music
+    /// control's pills, bead and Back). Nothing on any other.
+    Q_INVOKABLE void stepStop(int delta);
+    /// Space: the control's own main action (the music control's play and
+    /// pause, whatever is aimed). Nothing on any other.
+    Q_INVOKABLE void primaryAction();
+    /// Ctrl+Enter: its second action (the music control's player comes to the
+    /// front). Nothing on any other.
+    Q_INVOKABLE void secondaryAction();
     /// An activation that selects on release (a gamepad's A, Enter) went down
     /// or came up: lights the reel's hub while held.
     Q_INVOKABLE void activationHeld(bool held);
@@ -274,6 +295,7 @@ public:
 Q_SIGNALS:
     void pieChanged();
     void inputChanged();
+    void mediaSourceChanged();
     void changed();
     void closingChanged();
     /// One per step of a dial or name crossing a reel's marker: the haptic
@@ -328,6 +350,17 @@ private:
     void applyFlingInput();
 
     ObjectBinding *find(const QString &id) const;
+    void openDial(const QString &type, const QString &bindingId, const QString &title);
+    void openReel(const QList<ReelController::Entry> &entries, const QString &title);
+    void openMusic();
+    /// The volume dial, or the reel of the players behind More, in the music
+    /// control's place; closeInner() returns to it.
+    void openMusicVolume();
+    void openMorePlayers();
+    void placeInner(const QVariant &backOrigin);
+    void closeInner();
+    /// The pie keeps the music control's orbits on screen (its controlRoom).
+    void askForRoom();
     ObjectBinding *toggleBinding(const QString &id, bool *viaToggle) const;
     /// Close the open control. `fold`: keep it as closing() for its view to
     /// fold away; else delete it at once, with any closing one (this host
@@ -365,6 +398,10 @@ private:
     QPointer<ReelController> m_reel;
     QPointer<ColorWheelController> m_color;
     QPointer<HubPadController> m_pad;
+    QPointer<MusicController> m_music; ///< Open, or under its dial or reel.
+    QPointer<QObject> m_mediaSource;
+    QStringList m_morePlayers; ///< The ids in the reel over the music control.
+    QPointF m_musicShift; ///< shift(), for when it closes.
     QPointer<QObject> m_closing;
     QString m_closingType;
     QPointF m_shift;

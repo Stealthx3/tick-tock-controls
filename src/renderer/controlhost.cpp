@@ -96,6 +96,7 @@ ControlHost::~ControlHost()
     qDeleteAll(findChildren<ReelController *>(Qt::FindDirectChildrenOnly));
     qDeleteAll(findChildren<ColorWheelController *>(Qt::FindDirectChildrenOnly));
     qDeleteAll(findChildren<HubPadController *>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<MusicController *>(Qt::FindDirectChildrenOnly));
 }
 
 QObject *ControlHost::pie() const
@@ -157,6 +158,9 @@ void ControlHost::applyFlingInput()
     }
     if (m_dial) {
         m_dial->model().setPointerInput(pointer);
+    }
+    if (m_music) {
+        m_music->setInput(m_input);
     }
 }
 
@@ -304,6 +308,28 @@ ColorWheelController *ControlHost::colorWheel() const
 HubPadController *ControlHost::hubPad() const
 {
     return m_pad;
+}
+
+MusicController *ControlHost::music() const
+{
+    return m_dial || m_reel ? nullptr : m_music.data();
+}
+
+QObject *ControlHost::mediaSource() const
+{
+    return m_mediaSource;
+}
+
+void ControlHost::setMediaSource(QObject *source)
+{
+    if (source == m_mediaSource) {
+        return;
+    }
+    m_mediaSource = source;
+    if (m_music) {
+        m_music->setSource(source);
+    }
+    Q_EMIT mediaSourceChanged();
 }
 
 PullController *ControlHost::pullSlice() const
@@ -477,10 +503,25 @@ void ControlHost::clearControl(bool fold)
     QObject *open = m_dial ? static_cast<QObject *>(m_dial.data())
         : m_reel           ? static_cast<QObject *>(m_reel.data())
         : m_color          ? static_cast<QObject *>(m_color.data())
-                           : static_cast<QObject *>(m_pad.data());
+        : m_pad            ? static_cast<QObject *>(m_pad.data())
+                           : static_cast<QObject *>(m_music.data());
     const QString type = m_type;
-    const QPointF shift = m_shift;
+    const QPointF shift = m_music ? m_musicShift : m_shift;
     m_shift = {};
+    m_musicShift = {};
+    if (m_music) {
+        m_music->disconnect(this); // it may still hear from its player while it folds
+        m_music->finish();
+        if (open != m_music) { // under its dial or reel, which folds
+            if (fold) {
+                m_music->deleteLater();
+            } else {
+                delete m_music.data();
+            }
+        }
+        m_music = nullptr;
+        m_morePlayers.clear();
+    }
     m_zoomAnim.stop();
     m_zoomSettle.stop();
     m_key.clear();
@@ -600,32 +641,21 @@ void ControlHost::syncFromPie()
                     entries << ReelController::Entry{s.value(QStringLiteral("label")).toString(), s.value(QStringLiteral("icon")).toString(),
                                                      s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt()};
                 }
-                m_reel = new ReelController(entries, m_title, this);
-                applyFlingInput();
+                openReel(entries, m_title);
                 m_reel->setHasMore(m_moreEnabled);
-                connect(m_reel, &ReelController::ticked, this, [this](int d) {
-                    ++m_ticks;
-                    Q_EMIT ticked(QStringLiteral("reel"), d);
-                });
                 // Back from a submenu returns to its name (rule 2.7).
                 if (const int aimed = lv.value(QStringLiteral("aimedIndex")).toInt(); aimed >= 0) {
                     m_reel->model().showMenuIndex(std::size_t(aimed));
                 }
-                m_type = QStringLiteral("reel");
                 m_aimAngle.reset(); // the stick's last angle was the pie's (audit CT-32)
             } else if (form == formControl) {
                 m_type = control.value(QStringLiteral("type")).toString();
                 m_aimAngle.reset(); // the stick's last angle was the pie's (audit CT-32)
                 if (m_type == QLatin1String("dial") || m_type == QLatin1String("detent-dial")) {
-                    // The detent dial (rule 2.11) is the dial in detent mode.
-                    const QString id = control.value(QStringLiteral("binding")).toString();
-                    const QString type = m_type;
-                    m_dial = new DialController(find(id), id, m_title, m_type == QLatin1String("detent-dial"), this);
-                    applyFlingInput();
-                    connect(m_dial, &DialController::ticked, this, [this, type](int d) {
-                        ++m_ticks;
-                        Q_EMIT ticked(type, d);
-                    });
+                    openDial(m_type, control.value(QStringLiteral("binding")).toString(), m_title);
+                }
+                if (m_type == QLatin1String("music")) {
+                    openMusic();
                 }
                 if (m_type == QLatin1String("color-wheel")) {
                     m_color = new ColorWheelController(find(control.value(QStringLiteral("binding")).toString()), m_title, this);
@@ -647,7 +677,13 @@ void ControlHost::syncFromPie()
             qCDebug(lcControls) << "control opened" << m_type << m_title;
             folded(); // one control in the pie's place: the last one stops folding
         }
-        const Placed placed = pieGeometry(lv);
+        Placed placed = pieGeometry(lv);
+        if (opening && m_music) {
+            // It says what its orbits need before it is placed.
+            m_music->setGeometry(placed.center, placed.radius, placed.zoom);
+            askForRoom();
+            placed = pieGeometry(lv);
+        }
         const QPointF c = placed.center;
         place(placed, opening);
         if (opening) {
@@ -663,6 +699,7 @@ void ControlHost::syncFromPie()
             // control off its place, so it stays whole (open point 11).
             const QVariantMap from = levels.at(levels.size() - 2).toMap();
             m_shift = QPointF(from.value(QStringLiteral("x")).toDouble() + m_origin.x() - c.x(), from.value(QStringLiteral("y")).toDouble() + m_origin.y() - c.y());
+            m_musicShift = m_shift;
         }
     }
     if (!levels.isEmpty()) {
@@ -670,6 +707,147 @@ void ControlHost::syncFromPie()
     }
     m_syncing = false;
     Q_EMIT changed();
+}
+
+void ControlHost::openDial(const QString &type, const QString &bindingId, const QString &title)
+{
+    // The detent dial (rule 2.11) is the dial in detent mode.
+    m_type = type;
+    m_dial = new DialController(find(bindingId), bindingId, title, type == QLatin1String("detent-dial"), this);
+    applyFlingInput();
+    connect(m_dial, &DialController::ticked, this, [this, type](int d) {
+        ++m_ticks;
+        Q_EMIT ticked(type, d);
+    });
+}
+
+void ControlHost::openReel(const QList<ReelController::Entry> &entries, const QString &title)
+{
+    m_type = QStringLiteral("reel");
+    m_reel = new ReelController(entries, title, this);
+    applyFlingInput();
+    connect(m_reel, &ReelController::ticked, this, [this](int d) {
+        ++m_ticks;
+        Q_EMIT ticked(QStringLiteral("reel"), d);
+    });
+}
+
+void ControlHost::openMusic()
+{
+    m_music = new MusicController(m_mediaSource, m_title, this);
+    applyFlingInput();
+    connect(m_music, &MusicController::ticked, this, [this](int d) {
+        ++m_ticks;
+        Q_EMIT ticked(QStringLiteral("music"), d);
+    });
+    // Back, or the last player has gone: from its dial or reel too.
+    connect(m_music, &MusicController::backRequested, this, [this] {
+        invokePie("back");
+    });
+    connect(m_music, &MusicController::closeRequested, this, [this] {
+        invokePie("done");
+    });
+    connect(m_music, &MusicController::volumeRequested, this, &ControlHost::openMusicVolume);
+    connect(m_music, &MusicController::morePlayersRequested, this, &ControlHost::openMorePlayers);
+    connect(m_music, &MusicController::roomChanged, this, &ControlHost::askForRoom);
+    connect(m_music, &MusicController::changed, this, [this] {
+        if (m_reel && !m_syncing) {
+            openMorePlayers(); // a player came or went
+        }
+    });
+}
+
+void ControlHost::askForRoom()
+{
+    if (!m_music || !m_pie || m_music->zoom() <= 0 || m_pie->metaObject()->indexOfProperty("controlRoom") < 0) {
+        return;
+    }
+    // At zoom 1, in quarters of a pixel: a zoom alone asks for nothing new.
+    const QRectF r = m_music->room();
+    const auto up = [z = m_music->zoom()](double v) {
+        return std::ceil(v / z * 4 - 1e-6) / 4;
+    };
+    m_pie->setProperty("controlRoom", QRectF(QPointF(-up(-r.left()), -up(-r.top())), QPointF(up(r.right()), up(r.bottom()))));
+}
+
+void ControlHost::openMusicVolume()
+{
+    if (!music()) {
+        return;
+    }
+    m_music->pointerCancelled();
+    const ticktock::controls::Point from = ticktock::controls::pointAt(m_music->model().center(), 0, (m_music->coverRadius() + m_music->radius()) / 2);
+    m_title = tr("Volume");
+    openDial(QStringLiteral("dial"), QStringLiteral("media-volume"), m_title);
+    placeInner(QPointF(from.x, from.y));
+}
+
+void ControlHost::openMorePlayers()
+{
+    if (!m_music || m_dial) {
+        return;
+    }
+    const QVariantList players = m_music->morePlayers();
+    QList<ReelController::Entry> entries;
+    QStringList ids;
+    int chosen = -1;
+    for (const QVariant &p : players) {
+        const QVariantMap m = p.toMap();
+        chosen = m.value(QStringLiteral("current")).toBool() ? int(ids.size()) : chosen;
+        entries << ReelController::Entry{m.value(QStringLiteral("name")).toString(), m.value(QStringLiteral("icon")).toString(), true, int(ids.size())};
+        ids << m.value(QStringLiteral("id")).toString();
+    }
+    if (m_reel && ids == m_morePlayers) {
+        return;
+    }
+    if (entries.isEmpty()) {
+        closeInner(); // they all have a pill again
+        return;
+    }
+    if (m_reel) {
+        m_reel->deleteLater();
+    } else {
+        m_music->pointerCancelled();
+    }
+    m_morePlayers = ids;
+    m_title = tr("More players");
+    openReel(entries, m_title);
+    if (chosen >= 0) {
+        m_reel->model().showMenuIndex(std::size_t(chosen));
+    }
+    placeInner(QVariant());
+}
+
+void ControlHost::placeInner(const QVariant &backOrigin)
+{
+    m_pointerDown = false;
+    m_aimAngle.reset();
+    m_shift = {}; // it is where the music control is: nothing glides in
+    m_backOrigin = backOrigin;
+    settleZoom(true);
+    Q_EMIT changed();
+}
+
+void ControlHost::closeInner()
+{
+    if (m_dial) {
+        m_dial->stop();
+        m_dial->deleteLater();
+        m_dial = nullptr;
+    }
+    if (m_reel) {
+        m_reel->deleteLater();
+        m_reel = nullptr;
+    }
+    m_morePlayers.clear();
+    m_pressedOnBack = false;
+    if (m_backAimed || m_backPressed) {
+        m_backAimed = m_backPressed = false;
+        Q_EMIT backHighlightChanged();
+    }
+    m_type = QStringLiteral("music");
+    m_title = m_music->title();
+    placeInner(QVariant());
 }
 
 bool ControlHost::pieHasControlZoom() const
@@ -690,7 +868,7 @@ ControlHost::Placed ControlHost::pieGeometry(const QVariantMap &level) const
 
 void ControlHost::syncControlGeometry()
 {
-    if (m_syncing || !m_pie || (!m_dial && !m_reel && !m_color && !m_pad)) {
+    if (m_syncing || !m_pie || (!m_dial && !m_reel && !m_color && !m_pad && !m_music)) {
         return;
     }
     // With the control closed the pie says no size, before changed() says it
@@ -741,6 +919,9 @@ void ControlHost::settleZoom(bool opening)
     }
     if (m_pad) {
         m_pad->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
+    }
+    if (m_music) { // under its dial or reel too
+        m_music->setGeometry(m_laid.center, m_laid.radius, m_laid.zoom);
     }
     Q_EMIT shownChanged();
 }
@@ -905,6 +1086,9 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         } else {
             m_reel->model().hover(laid(x, y)); // aims a letter on the band
         }
+    } else if (m_music) {
+        const ticktock::controls::Point p = laid(x, y);
+        m_music->pointerMoved(p.x, p.y);
     } else if (!controlActive() && m_pie) {
         if (m_triggerPull) {
             return; // the trigger is pulling: the pointer waits
@@ -948,6 +1132,10 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_reel->setHubHeld(overReelHub(x, y));
         m_reel->model().press(laid(x, y), m_reel->now());
         m_reel->animate(); // a hold on the letters' band runs on the frame clock
+    } else if (m_music) {
+        m_pointerDown = true;
+        const ticktock::controls::Point p = laid(x, y);
+        m_music->pointerPressed(p.x, p.y);
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
         watchPull(QPointF(x, y));
@@ -1021,6 +1209,15 @@ void ControlHost::pointerReleased(qreal x, qreal y)
         }
         return;
     }
+    if (m_music) {
+        const bool wasDown = m_pointerDown;
+        m_pointerDown = false;
+        if (wasDown) { // else the release of the press that opened it
+            const ticktock::controls::Point p = laid(x, y);
+            m_music->pointerReleased(p.x, p.y); // may open its dial or reel, or close it
+        }
+        return;
+    }
     if (m_triggerPull) {
         return; // the trigger is pulling
     }
@@ -1067,6 +1264,12 @@ void ControlHost::pointerCancelled()
         }
         return;
     }
+    if (m_music) {
+        if (wasDown) {
+            m_music->pointerCancelled();
+        }
+        return;
+    }
     if (m_triggerPull) {
         return; // the trigger is pulling
     }
@@ -1091,6 +1294,8 @@ void ControlHost::step(int delta)
     } else if (m_reel) {
         m_reel->model().step(delta);
         m_reel->animate();
+    } else if (m_music) {
+        m_music->step(delta);
     } else if (!controlActive() && m_pie) {
         QMetaObject::invokeMethod(m_pie, "step", Q_ARG(int, delta));
     }
@@ -1108,9 +1313,15 @@ void ControlHost::select()
         if (m_reel->model().stopSpin()) {
             return;
         }
-        if (const auto index = m_reel->model().pick()) {
+        if (const auto index = m_reel->model().pick(); index && m_music) {
+            const QString player = m_morePlayers.value(qsizetype(*index));
+            closeInner(); // first: the choice may change the pills
+            m_music->choose(player);
+        } else if (index) {
             QMetaObject::invokeMethod(m_pie, "chooseItem", Q_ARG(int, int(*index)));
         }
+    } else if (m_music) {
+        m_music->select();
     } else if (!controlActive()) {
         invokePie("select");
     }
@@ -1119,13 +1330,18 @@ void ControlHost::select()
 void ControlHost::back()
 {
     // Back closes the control and restores the previous pie (rule 2.7); on a
-    // pie it goes back a level or closes (rule 1.12).
+    // pie it goes back a level or closes (rule 1.12). From the music control's
+    // dial or reel, back to it.
+    if (m_music && !music()) {
+        closeInner();
+        return;
+    }
     invokePie("back");
 }
 
 void ControlHost::more()
 {
-    if (!m_reel || !m_moreEnabled) {
+    if (!m_reel || !m_moreEnabled || m_music) {
         return;
     }
     const int index = m_reel->markerMenuIndex();
@@ -1141,7 +1357,7 @@ void ControlHost::setMoreEnabled(bool enabled)
         return;
     }
     m_moreEnabled = enabled;
-    if (m_reel) {
+    if (m_reel && !m_music) {
         m_reel->setHasMore(enabled);
     }
     Q_EMIT moreEnabledChanged();
@@ -1186,6 +1402,8 @@ void ControlHost::turn(qreal notches)
     } else if (m_reel) {
         m_reel->model().turn(notches);
         m_reel->animate();
+    } else if (m_music) {
+        m_music->turn(notches);
     }
 }
 
@@ -1200,6 +1418,8 @@ void ControlHost::twist(qreal degrees)
     } else if (m_reel) {
         m_reel->model().twist(degrees);
         m_reel->animate();
+    } else if (m_music) {
+        m_music->twist(degrees);
     }
 }
 
@@ -1228,11 +1448,17 @@ void ControlHost::jump(int delta)
     } else if (m_reel) {
         m_reel->model().jump(delta);
         m_reel->animate();
+    } else if (m_music) {
+        m_music->jump(delta);
     }
 }
 
 void ControlHost::aim(qreal angle, qreal tilt)
 {
+    if (MusicController *m = music()) {
+        m->aim(angle, tilt); // at a slice
+        return;
+    }
     if (tilt < aimTilt) {
         m_aimAngle.reset(); // let go, or springing back to the middle
         return;
@@ -1296,7 +1522,30 @@ void ControlHost::step2(int delta)
         m_pad->model().step2(delta);
     } else if (m_color) {
         m_color->model().step2(delta);
+    } else if (MusicController *m = music()) {
+        m->step2(delta); // the next or the previous song
     } else {
         step(delta); // one axis: a step (matrix format version 3)
+    }
+}
+
+void ControlHost::stepStop(int delta)
+{
+    if (MusicController *m = music()) {
+        m->stepStop(delta);
+    }
+}
+
+void ControlHost::primaryAction()
+{
+    if (MusicController *m = music()) {
+        m->activate(QStringLiteral("cover"));
+    }
+}
+
+void ControlHost::secondaryAction()
+{
+    if (MusicController *m = music()) {
+        m->openPlayer();
     }
 }
