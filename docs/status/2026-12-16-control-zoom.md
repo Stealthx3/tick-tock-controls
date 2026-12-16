@@ -4,7 +4,7 @@
 
 **Found.** The reel took the pie's zoom directly: one jump a notch, where the pie eases to its new size. Each notch also laid the control out again: every control's controller took the new geometry, and with it the views' shapes and words.
 
-MEASUREMENTS
+Measurements on the real home (the Apps reel of 240, Ember, 3440×1440 at scale 1.25 and 120 Hz, on the Dell's GPU) are queued there and come in a follow-up entry.
 
 **Done.**
 - **One eased value, in ControlHost:** `shownZoom`, `shownRadius` and `shownCenter` ease to what the pie says, with the theme's `zoom` motion (240 ms ease-out in Ember) at the effects' speed, as the pie's own zoom. One signal, `shownChanged()`, once a frame while easing. A quick notch takes over from wherever the last one is.
