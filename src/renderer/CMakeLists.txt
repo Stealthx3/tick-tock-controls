@@ -29,6 +29,7 @@ target_sources(TickTockControlsQml PRIVATE
     coverimage.cpp coverimage.h
     musicpills.cpp musicpills.h
     controlhost.cpp controlhost.h
+    frameclock.h
     framegate.cpp framegate.h
 )
 ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml ControlBack.qml ControlOrbit.qml ControlGlyph.qml ControlStage.qml ControlMorph.qml ControlPiece.qml ControlSweep.qml MorphPart.qml MorphSwing.qml ControlPlace.qml ControlAccess.qml DialView.qml ReelView.qml PullView.qml DetentDialView.qml ColorWheelView.qml HubPadView.qml MusicView.qml MusicSlice.qml MusicPill.qml)

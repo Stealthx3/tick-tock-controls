@@ -10,7 +10,6 @@
 
 #pragma once
 
-#include <QBasicTimer>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
@@ -21,6 +20,8 @@
 #include <QUrl>
 #include <QVariantList>
 #include <qqmlregistration.h>
+
+#include "frameclock.h"
 
 #include <music.h>
 
@@ -230,7 +231,8 @@ Q_SIGNALS:
     void activated(const QString &part);
 
 protected:
-    void timerEvent(QTimerEvent *event) override;
+    /// One frame of a motion the model works out (FrameClock).
+    void frame(double ms);
 
 private Q_SLOTS:
     void sourceMoved();
@@ -255,7 +257,9 @@ private:
     int m_changes = 0;
     QElapsedTimer m_clock;
     double m_ahead = 0; ///< By advance().
-    QBasicTimer m_frames;
+    FrameClock m_frames{[this](double ms) {
+        frame(ms);
+    }};
     MusicPills m_pills;
     double m_pillsEase = ticktock::controls::MusicMetrics().pillsEase;
     QRectF m_room;

@@ -85,6 +85,21 @@ if(TICKTOCK_BUILD_RENDERER)
             add_test(NAME tick-tock-controls.renderer.${_test} COMMAND controls_${_test}_test)
             set_tests_properties(tick-tock-controls.renderer.${_test} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
         endforeach()
+        # A spin moves the reel in every frame: on Qt's null graphics backend
+        # with a real render thread, at a pace of its own (no GPU).
+        add_executable(controls_spinframes_test "${PROJECT_SOURCE_DIR}/tests/spinframes_test.cpp")
+        target_link_libraries(controls_spinframes_test PRIVATE Qt6::Quick Qt6::Test)
+        target_compile_definitions(controls_spinframes_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}"
+            HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/Harness.qml")
+        add_dependencies(controls_spinframes_test TickTockControlsQml)
+        foreach(_module TickTockThemesQml TickTockPieEngineQml)
+            if(TARGET ${_module})
+                add_dependencies(controls_spinframes_test ${_module})
+            endif()
+        endforeach()
+        add_test(NAME tick-tock-controls.renderer.spinframes COMMAND controls_spinframes_test)
+        set_tests_properties(tick-tock-controls.renderer.spinframes PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=null;QSG_RENDER_LOOP=threaded")
         # The morph from a pie to each control and back, in the theme's look: with
         # the pie's ring, on Qt's null graphics backend with a real render thread
         # (no GPU), and on the software renderer, where it is a cross-fade.

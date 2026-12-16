@@ -4,7 +4,6 @@
 #include "reelcontroller.h"
 
 #include <QLoggingCategory>
-#include <QTimerEvent>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -12,10 +11,6 @@
 
 using namespace ticktock::controls;
 
-namespace
-{
-constexpr int frameMs = 16;
-}
 Q_LOGGING_CATEGORY(lcReel, "org.ticktock.controls.reel", QtWarningMsg)
 
 ReelController::ReelController(const QList<Entry> &entries, const QString &title, QObject *parent)
@@ -60,33 +55,26 @@ double ReelController::now() const
 
 void ReelController::animate()
 {
-    if (m_model->busy() && !m_frames.isActive()) {
-        m_lastFrame = m_clock.elapsed();
-        m_frames.start(frameMs, this);
+    if (m_model->busy()) {
+        m_frames.run();
     }
 }
 
 void ReelController::advance(double ms)
 {
-    m_frames.stop();
+    m_frames.halt();
     m_model->advance(ms);
 }
 
-void ReelController::timerEvent(QTimerEvent *event)
+void ReelController::frame(double ms)
 {
-    if (event->timerId() != m_frames.timerId()) {
-        QObject::timerEvent(event);
-        return;
-    }
-    const qint64 t = m_clock.elapsed();
     const bool wasScrubbing = m_model->scrubbing();
-    const bool still = !m_model->advance(double(t - m_lastFrame));
+    const bool still = !m_model->advance(ms);
     if (m_model->scrubbing() && !wasScrubbing) {
         qCDebug(lcReel) << "reel scrub starts at" << aimedLetterText();
     }
-    m_lastFrame = t;
     if (still) {
-        m_frames.stop();
+        m_frames.halt();
     }
 }
 

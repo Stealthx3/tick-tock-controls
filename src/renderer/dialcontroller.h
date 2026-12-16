@@ -7,13 +7,14 @@
 
 #pragma once
 
-#include <QBasicTimer>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
 #include <QString>
 #include <QVariantList>
 #include <qqmlregistration.h>
+
+#include "frameclock.h"
 
 #include <dial.h>
 
@@ -125,7 +126,8 @@ Q_SIGNALS:
     void ticked(int direction);
 
 protected:
-    void timerEvent(QTimerEvent *event) override;
+    /// One frame of a motion the model works out (FrameClock).
+    void frame(double ms);
 
 private:
     std::unique_ptr<ticktock::controls::MemoryBinding> m_missing; ///< Stands in for a binding no host has.
@@ -134,6 +136,7 @@ private:
     QString m_bindingId;
     QString m_title;
     QElapsedTimer m_clock;
-    QBasicTimer m_frames;
-    qint64 m_lastFrame = 0;
+    FrameClock m_frames{[this](double ms) {
+        frame(ms);
+    }};
 };
