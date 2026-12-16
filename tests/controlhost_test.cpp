@@ -39,7 +39,6 @@
 #include <cmath>
 #include <functional>
 #include <memory>
-#include <vector>
 
 namespace
 {
@@ -728,11 +727,11 @@ private Q_SLOTS:
         return layer ? find(layer) : nullptr;
     }
 
-    /// Opens a reel of 240 names in the harness's pie, with motion on.
-    void openLongReel()
+    /// Opens a reel of this many names in the harness's pie, with motion on.
+    void openLongReel(int names)
     {
         QString items;
-        for (int i = 0; i < 240; ++i) {
+        for (int i = 0; i < names; ++i) {
             items += QStringLiteral("%1{\"id\":\"a%2\",\"label\":\"%3%2\",\"action\":{\"type\":\"run\"}}").arg(i ? QStringLiteral(",") : QString()).arg(i).arg(QChar(u'A' + i % 26));
         }
         const QString json = QStringLiteral(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"home","label":"Home","items":[{"id":"apps","label":"Apps","items":[%1]},{"id":"b","label":"B","action":{"type":"run"}}]}})").arg(items);
@@ -742,7 +741,7 @@ private Q_SLOTS:
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
         click(sliceCentre(pie, 0));
         QVERIFY(reel());
-        QCOMPARE(reel()->property("count").toInt(), 240);
+        QCOMPARE(reel()->property("count").toInt(), names);
         root->property("controlLayer").value<QObject *>()->setProperty("motionScale", 1);
         QVERIFY(host->property("zoomMs").toInt() > 0);
         QTest::qWait(700); // Back and More have orbited out, the pie's swap is over
@@ -750,17 +749,17 @@ private Q_SLOTS:
 
     /// Spies on everything a rebuild would touch in the control layer: shapes'
     /// paths, texts' fonts, words and layout, and every item's size and place.
-    std::vector<std::unique_ptr<QSignalSpy>> watchLayout()
+    QList<QSharedPointer<QSignalSpy>> watchLayout(const QString &root)
     {
-        std::vector<std::unique_ptr<QSignalSpy>> spies;
+        QList<QSharedPointer<QSignalSpy>> spies;
         const std::function<void(QObject *)> watch = [&](QObject *o) {
             for (const char *signal : {"shapePathChanged()", "contentSizeChanged()", "implicitWidthChanged()", "widthChanged()", "heightChanged()", "xChanged()", "yChanged()"}) {
                 if (const int i = o->metaObject()->indexOfSignal(signal); i >= 0) {
-                    spies.push_back(std::make_unique<QSignalSpy>(o, o->metaObject()->method(i)));
+                    spies.append(QSharedPointer<QSignalSpy>::create(o, o->metaObject()->method(i)));
                 }
             }
             if (const int i = o->metaObject()->indexOfSignal("changed()"); i >= 0 && QByteArray(o->metaObject()->className()).startsWith("QQuickPath")) {
-                spies.push_back(std::make_unique<QSignalSpy>(o, o->metaObject()->method(i)));
+                spies.append(QSharedPointer<QSignalSpy>::create(o, o->metaObject()->method(i)));
             }
             QSet<QObject *> seen;
             if (auto *item = qobject_cast<QQuickItem *>(o)) {
@@ -775,7 +774,7 @@ private Q_SLOTS:
                 }
             }
         };
-        watch(inLayer(QStringLiteral("reelZoomed")));
+        watch(inLayer(root));
         return spies;
     }
 
@@ -784,8 +783,8 @@ private Q_SLOTS:
         // The maintainer, 2026-12-16: "A-Z reel zoom is still incredibly
         // laggy". A notch eases the reel as the pie eases, by one transform:
         // no shape is built again and no name laid out, with 240 names.
-        openLongReel();
-        const auto spies = watchLayout();
+        openLongReel(240);
+        const auto spies = watchLayout(QStringLiteral("reelZoomed"));
         QVERIFY2(spies.size() > 200, qPrintable(QString::number(spies.size())));
         QQuickItem *band = inLayer(QStringLiteral("reelLetterBand"));
         const auto drawn = [band] {
@@ -817,7 +816,7 @@ private Q_SLOTS:
 
     void inTheMiddleOfAZoomWhatIsDrawnIsHit()
     {
-        openLongReel();
+        openLongReel(240);
         QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 4));
         // Wherever the ease is when this runs, the controller still has the
         // size it opened with.
