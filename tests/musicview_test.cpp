@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 
 using namespace Qt::StringLiterals;
@@ -90,11 +91,15 @@ class MusicViewTest : public QObject
     QList<QQuickItem *> pills()
     {
         QList<QQuickItem *> out;
-        for (QQuickItem *c : m_window->rootObject()->property("view").value<QQuickItem *>()->childItems()) {
-            if (c->objectName() == "musicPill"_L1) {
-                out << c;
+        const std::function<void(QQuickItem *)> look = [&](QQuickItem *item) {
+            for (QQuickItem *c : item->childItems()) {
+                if (c->objectName() == "musicPill"_L1) {
+                    out << c;
+                }
+                look(c);
             }
-        }
+        };
+        look(m_window->rootObject()->property("view").value<QQuickItem *>());
         std::sort(out.begin(), out.end(), [](QQuickItem *a, QQuickItem *b) {
             return a->property("from").toDouble() < b->property("from").toDouble();
         });

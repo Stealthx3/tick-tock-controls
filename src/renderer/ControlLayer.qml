@@ -129,13 +129,23 @@ Item {
         when: root.host !== null
     }
 
-    /// The model for one control type's view: the open control, else the
-    /// one of that type folding away, else nothing.
-    function shown(open: var, type: string): var {
-        if (open) {
-            return [open];
-        }
-        return root.host.closing && root.host.closingType === type ? [root.host.closing] : [];
+    // The pie turns into the control (ControlStage): an engine that can wait
+    // for it does, while this layer is here to say when it is ready.
+    Binding {
+        target: root.host ? root.host.pie : null
+        property: "controlMorph"
+        value: true
+        when: root.host && root.host.pie !== null && "controlMorph" in root.host.pie
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    // And the pie's tick ring stays round a reel opened from within another
+    // control, the music control's players.
+    Binding {
+        target: root.pieLook
+        property: "controlRingShown"
+        value: root.host && root.host.reel !== null
+        when: root.pieLook !== null && "controlRingShown" in root.pieLook
+        restoreMode: Binding.RestoreNone
     }
 
     // The controls work in the intents' coordinates; draw them on the pie's screen.
@@ -145,128 +155,92 @@ Item {
         width: root.width
         height: root.height
 
-        // A model of the one open control: its view goes with it. A control
-        // that has just closed stays as host.closing while its view folds
-        // into the hub (ControlFold), then goes too.
-        Repeater {
-            model: root.shown(root.host.dial && !root.host.dial.detent ? root.host.dial : null, "dial")
-            delegate: DialView {
-                id: dialView
-                required property var modelData
-                width: root.width
-                height: root.height
-                dial: modelData
+        // Each kind of control: its model in the host, its view, and what a
+        // screen reader gets. ControlStage does the rest; with the view gone
+        // before its model, nothing here reads a control that is not there.
+        // A control that another one is opened from comes before that one.
+        ControlStage {
+            id: musicStage
+            stack: root
+            open: root.host.music
+            view: MusicView {
+                music: musicStage.control
                 motionScale: root.motionScale
-                backOrigin: root.host.backOrigin
+                morph: musicStage.morph
+                active: !musicStage.leaving // it is its own group for screen readers
+            }
+        }
+        ControlStage {
+            id: dialStage
+            stack: root
+            open: root.host.dial && !root.host.dial.detent ? root.host.dial : null
+            view: DialView {
+                dial: dialStage.control
+                motionScale: root.motionScale
+                morph: dialStage.morph
                 backAimed: root.host.backAimed
                 backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
-                onMuteRequested: dialView.modelData.toggleMute()
+                onMuteRequested: dialStage.control.toggleMute()
                 ControlAccess {
-                    control: dialView.modelData
-                    active: dialView.modelData !== root.host.closing
-                    label: dialView.modelData.title
-                    text: dialView.modelData.valueText
-                    value: dialView.modelData.fraction * 100
-                    stepSize: dialView.modelData.stepPercent
+                    control: dialStage.control
+                    active: !dialStage.leaving
+                    label: dialStage.control.title
+                    text: dialStage.control.valueText
+                    value: dialStage.control.fraction * 100
+                    stepSize: dialStage.control.stepPercent
                     onIncrease: root.host.step(1)
                     onDecrease: root.host.step(-1)
                 }
-                opacity: 1 - dialFold.progress
-                transform: [
-                    ControlFold {
-                        id: dialFold
-                        control: dialView.modelData
-                        folding: dialView.modelData === root.host.closing
-                        authoredMs: 180
-                        motionScale: root.motionScale
-                        onDone: root.host.folded()
-                    },
-                    ControlShift {
-                        from: dialView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
-                        folding: dialView.modelData === root.host.closing
-                        foldProgress: dialFold.progress
-                        motionScale: root.motionScale
-                    },
-                    ControlPlace {
-                        scale: dialView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
-                        offset: dialView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
-                    }
-                ]
             }
         }
-        Repeater {
-            model: root.shown(root.host.dial && root.host.dial.detent ? root.host.dial : null, "detent-dial")
-            delegate: DetentDialView {
-                id: detentView
-                required property var modelData
-                width: root.width
-                height: root.height
-                dial: modelData
+        ControlStage {
+            id: detentStage
+            stack: root
+            open: root.host.dial && root.host.dial.detent ? root.host.dial : null
+            view: DetentDialView {
+                dial: detentStage.control
                 motionScale: root.motionScale
-                backOrigin: root.host.backOrigin
+                morph: detentStage.morph
                 backAimed: root.host.backAimed
                 backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 ControlAccess {
-                    control: detentView.modelData
-                    active: detentView.modelData !== root.host.closing
-                    label: detentView.modelData.title
-                    text: detentView.modelData.valueText
-                    value: detentView.modelData.fraction * 100
-                    stepSize: 100 / Math.max(1, detentView.modelData.stopCount - 1)
+                    control: detentStage.control
+                    active: !detentStage.leaving
+                    label: detentStage.control.title
+                    text: detentStage.control.valueText
+                    value: detentStage.control.fraction * 100
+                    stepSize: 100 / Math.max(1, detentStage.control.stopCount - 1)
                     onIncrease: root.host.step(1)
                     onDecrease: root.host.step(-1)
                 }
-                opacity: 1 - detentFold.progress
-                transform: [
-                    ControlFold {
-                        id: detentFold
-                        control: detentView.modelData
-                        folding: detentView.modelData === root.host.closing
-                        authoredMs: 180
-                        motionScale: root.motionScale
-                        onDone: root.host.folded()
-                    },
-                    ControlShift {
-                        from: detentView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
-                        folding: detentView.modelData === root.host.closing
-                        foldProgress: detentFold.progress
-                        motionScale: root.motionScale
-                    },
-                    ControlPlace {
-                        scale: detentView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
-                        offset: detentView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
-                    }
-                ]
             }
         }
-        Repeater {
-            model: root.shown(root.host.colorWheel, "color-wheel")
-            delegate: ColorWheelView {
-                id: wheelView
-                required property var modelData
-                width: root.width
-                height: root.height
-                wheel: modelData
+        ControlStage {
+            id: wheelStage
+            stack: root
+            open: root.host.colorWheel
+            view: ColorWheelView {
+                wheel: wheelStage.control
                 motionScale: root.motionScale
-                backOrigin: root.host.backOrigin
+                morph: wheelStage.morph
                 backAimed: root.host.backAimed
                 backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 ControlAccess { // two values: hue and softness (rule 2.13)
-                    control: wheelView.modelData
-                    active: wheelView.modelData !== root.host.closing
+                    control: wheelStage.control
+                    active: !wheelStage.leaving
                     role: Accessible.Grouping
-                    label: wheelView.modelData.title
+                    label: wheelStage.control.title
                     ControlAccess {
                         nested: true
-                        control: wheelView.modelData
-                        active: wheelView.modelData !== root.host.closing
+                        control: wheelStage.control
+                        active: !wheelStage.leaving
                         role: Accessible.Slider
                         label: qsTr("Hue")
-                        text: Math.round(wheelView.modelData.hue) + "°"
-                        value: wheelView.modelData.hue
+                        text: Math.round(wheelStage.control.hue) + "°"
+                        value: wheelStage.control.hue
                         maximumValue: 360
                         stepSize: 5
                         onIncrease: root.host.step(1)
@@ -274,182 +248,82 @@ Item {
                     }
                     ControlAccess {
                         nested: true
-                        control: wheelView.modelData
-                        active: wheelView.modelData !== root.host.closing
+                        control: wheelStage.control
+                        active: !wheelStage.leaving
                         role: Accessible.Slider
                         label: qsTr("Softness")
-                        text: Math.round(wheelView.modelData.saturation * 100) + "%"
-                        value: wheelView.modelData.saturation * 100
+                        text: Math.round(wheelStage.control.saturation * 100) + "%"
+                        value: wheelStage.control.saturation * 100
                         stepSize: 10
                         onIncrease: root.host.step2(1)
                         onDecrease: root.host.step2(-1)
                     }
                 }
-                opacity: 1 - wheelFold.progress
-                transform: [
-                    ControlFold {
-                        id: wheelFold
-                        control: wheelView.modelData
-                        folding: wheelView.modelData === root.host.closing
-                        authoredMs: 180
-                        motionScale: root.motionScale
-                        onDone: root.host.folded()
-                    },
-                    ControlShift {
-                        from: wheelView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
-                        folding: wheelView.modelData === root.host.closing
-                        foldProgress: wheelFold.progress
-                        motionScale: root.motionScale
-                    },
-                    ControlPlace {
-                        scale: wheelView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
-                        offset: wheelView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
-                    }
-                ]
             }
         }
-        Repeater {
-            model: root.shown(root.host.hubPad, "hub-pad")
-            delegate: HubPadView {
-                id: padView
-                required property var modelData
-                width: root.width
-                height: root.height
-                pad: modelData
+        ControlStage {
+            id: padStage
+            stack: root
+            open: root.host.hubPad
+            view: HubPadView {
+                pad: padStage.control
                 motionScale: root.motionScale
-                backOrigin: root.host.backOrigin
+                morph: padStage.morph
                 backAimed: root.host.backAimed
                 backPressed: root.host.backPressed
                 onBackRequested: root.host.back()
                 ControlAccess { // two values (rule 2.16)
-                    control: padView.modelData
-                    active: padView.modelData !== root.host.closing
+                    control: padStage.control
+                    active: !padStage.leaving
                     role: Accessible.Grouping
-                    label: padView.modelData.title
+                    label: padStage.control.title
                     ControlAccess {
                         nested: true
-                        control: padView.modelData
-                        active: padView.modelData !== root.host.closing
+                        control: padStage.control
+                        active: !padStage.leaving
                         role: Accessible.Slider
                         // Named by the direction that raises it (the binding's word).
-                        label: padView.modelData.padTop.length > 0 ? padView.modelData.padTop : qsTr("First value")
-                        text: padView.modelData.valueText
-                        value: padView.modelData.fraction * 100
-                        stepSize: padView.modelData.stepPercent
+                        label: padStage.control.padTop.length > 0 ? padStage.control.padTop : qsTr("First value")
+                        text: padStage.control.valueText
+                        value: padStage.control.fraction * 100
+                        stepSize: padStage.control.stepPercent
                         onIncrease: root.host.step(1)
                         onDecrease: root.host.step(-1)
                     }
                     ControlAccess {
                         nested: true
-                        control: padView.modelData
-                        active: padView.modelData !== root.host.closing
+                        control: padStage.control
+                        active: !padStage.leaving
                         role: Accessible.Slider
-                        label: padView.modelData.padRight.length > 0 ? padView.modelData.padRight : qsTr("Second value")
-                        text: padView.modelData.valueText2
-                        value: padView.modelData.fraction2 * 100
-                        stepSize: padView.modelData.stepPercent2
+                        label: padStage.control.padRight.length > 0 ? padStage.control.padRight : qsTr("Second value")
+                        text: padStage.control.valueText2
+                        value: padStage.control.fraction2 * 100
+                        stepSize: padStage.control.stepPercent2
                         onIncrease: root.host.step2(1)
                         onDecrease: root.host.step2(-1)
                     }
                 }
-                opacity: 1 - padFold.progress
-                transform: [
-                    ControlFold {
-                        id: padFold
-                        control: padView.modelData
-                        folding: padView.modelData === root.host.closing
-                        authoredMs: 180
-                        motionScale: root.motionScale
-                        onDone: root.host.folded()
-                    },
-                    ControlShift {
-                        from: padView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
-                        folding: padView.modelData === root.host.closing
-                        foldProgress: padFold.progress
-                        motionScale: root.motionScale
-                    },
-                    ControlPlace {
-                        scale: padView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
-                        offset: padView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
-                    }
-                ]
             }
         }
-        Repeater {
-            model: root.shown(root.host.reel, "reel")
-            delegate: ReelView {
-                id: reelView
-                required property var modelData
-                width: root.width
-                height: root.height
-                reel: modelData
+        ControlStage {
+            id: reelStage
+            stack: root
+            open: root.host.reel
+            foldMs: 220
+            view: ReelView {
+                reel: reelStage.control
                 motionScale: root.motionScale
-                backOrigin: root.host.backOrigin
+                morph: reelStage.morph
                 onBackRequested: root.host.back()
                 onMoreRequested: root.host.more()
                 onOpenRequested: root.host.select()
                 ControlAccess { // a list; its names are the items (ReelView)
-                    control: reelView.modelData
-                    active: reelView.modelData !== root.host.closing
+                    control: reelStage.control
+                    active: !reelStage.leaving
                     role: Accessible.List
-                    label: reelView.modelData.title
-                    text: reelView.modelData.markerLabel
+                    label: reelStage.control.title
+                    text: reelStage.control.markerLabel
                 }
-                opacity: 1 - reelFold.progress
-                transform: [
-                    ControlFold {
-                        id: reelFold
-                        control: reelView.modelData
-                        folding: reelView.modelData === root.host.closing
-                        authoredMs: 220
-                        motionScale: root.motionScale
-                        onDone: root.host.folded()
-                    },
-                    ControlShift {
-                        from: reelView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
-                        folding: reelView.modelData === root.host.closing
-                        foldProgress: reelFold.progress
-                        motionScale: root.motionScale
-                    },
-                    ControlPlace {
-                        scale: reelView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
-                        offset: reelView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
-                    }
-                ]
-            }
-        }
-        Repeater {
-            model: root.shown(root.host.music, "music")
-            delegate: MusicView {
-                id: musicView
-                required property var modelData
-                width: root.width
-                height: root.height
-                music: modelData
-                motionScale: root.motionScale
-                backOrigin: root.host.backOrigin
-                active: musicView.modelData !== root.host.closing // it is its own group for screen readers
-                opacity: 1 - musicFold.progress
-                transform: [
-                    ControlFold {
-                        id: musicFold
-                        control: musicView.modelData
-                        folding: musicView.modelData === root.host.closing
-                        authoredMs: 180
-                        motionScale: root.motionScale
-                        onDone: root.host.folded()
-                    },
-                    ControlShift {
-                        from: musicView.modelData === root.host.closing ? root.host.closingShift : root.host.shift
-                        folding: musicView.modelData === root.host.closing
-                        foldProgress: musicFold.progress
-                        motionScale: root.motionScale
-                    },
-                    ControlPlace {
-                        scale: musicView.modelData === root.host.closing ? root.host.closingScale : root.host.shownScale
-                        offset: musicView.modelData === root.host.closing ? root.host.closingOffset : root.host.shownOffset
-                    }
-                ]
             }
         }
         // A slice pulled past the rim (rule 2.14): over the pie, which stays.
@@ -486,6 +360,11 @@ Item {
             readonly property bool unknown: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null && root.host.music === null
             readonly property var lv: unknown && pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
             visible: unknown && lv !== null
+            onUnknownChanged: {
+                // Nothing to wait for: no stage is making a view of it.
+                if (unknown && typeof pie.settleControl === "function")
+                    pie.settleControl();
+            }
             x: lv ? lv.x + root.host.origin.x - width / 2 : 0
             y: lv ? lv.y + root.host.origin.y - height / 2 : 0
             width: lv ? lv.radius * 2 : 0

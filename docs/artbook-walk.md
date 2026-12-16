@@ -34,9 +34,9 @@ Standard speed is twice the authored time.
 
 | Motion | Study (authored) | Code | Result |
 | --- | --- | --- | --- |
-| Back orbits out | 220 ms, from the chosen slice | 440 ms, from the chosen slice | fixed (this PR): Back starts at the middle of the slice that opened the control (the engine's `openedFromX/Y`, pie-engine#75), the control's center when no slice did |
+| Back orbits out | 220 ms, from the chosen slice | 440 ms, from the chosen slice | fixed (this PR): Back starts at the middle of the slice that opened the control (the engine's `openedFromX/Y`, pie-engine#75), the control's center when no slice did. Since 2026-12-16 it comes with the morph (`docs/control-views.md`). |
 | Dial step | 6° with a tick | 6°, 120 ms turn (placeholder) | matches |
-| Fold into the hub (dial, detent, color, pad) | 180 ms | 360 ms | matches; the bloom back is the engine's |
+| Fold into the hub (dial, detent, color, pad) | 180 ms | 360 ms | matches; the bloom back is the engine's. Since 2026-12-16 only when the whole pie closes; Back is the morph. |
 | Detent snap | 120 ms, slight overshoot | 240 ms OutBack | matches |
 | Flip card turn, aim outline | 180 ms, 60 ms | engine and themes | not ours |
 | Color knob and hub follow | 25 ms | 50 ms | matches |
