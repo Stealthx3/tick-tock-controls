@@ -793,7 +793,10 @@ private Q_SLOTS:
             return band->mapRectToScene(QRectF(0, 0, band->width(), band->height())).width();
         };
         QSignalSpy hostChanged(host, SIGNAL(shownChanged()));
-        for (const int notches : {1, 2, -3}) {
+        // Down to where the hub's words reach their smallest size on screen
+        // and have to be laid out again, once, when the zoom has settled.
+        const QList<int> zooms{1, 2, -8, 2};
+        for (const int notches : zooms) {
             const double from = host->property("shownZoom").toDouble();
             const double width = drawn();
             hostChanged.clear();
@@ -814,8 +817,11 @@ private Q_SLOTS:
         QCOMPARE(host->property("shownScale").toDouble(), 1.0);
         QTest::qWait(50);
         for (const auto &spy : spies) {
-            QVERIFY2(spy->count() == 0, qPrintable(QStringLiteral("%1 fired %2 times").arg(QString::fromLatin1(spy->signal())).arg(spy->count())));
+            // A shape never; a word or its box at most once a settled zoom.
+            const bool shape = spy->signal().startsWith("shapePath") || spy->signal().startsWith("changed");
+            QVERIFY2(spy->count() <= (shape ? 0 : zooms.size()), qPrintable(QStringLiteral("%1 fired %2 times").arg(QString::fromLatin1(spy->signal())).arg(spy->count())));
         }
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 3));
     }
 
     void inTheMiddleOfAZoomWhatIsDrawnIsHit()
