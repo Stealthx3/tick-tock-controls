@@ -43,6 +43,9 @@ void MusicModel::notify() const
 
 void MusicModel::setGeometry(Point center, double radius, double zoom)
 {
+    if (m_ringOuter > 0 && m_radius > 0 && radius > 0) {
+        m_ringOuter *= radius / m_radius; // the theme's ring grows with the control, before the view says so
+    }
     m_center = center;
     m_radius = radius;
     m_zoom = zoom > 0 ? zoom : 1;
@@ -642,7 +645,7 @@ void MusicModel::aim(double angle, double tilt)
     if (tilt >= 0.5) { // PLACEHOLDER: as ControlHost's other controls
         part = partAt(pointAt(m_center, angle, m_radius * (m_metrics.sliceInner + 1) / 2));
     }
-    if (part == MusicPart::None && m_stick == MusicPart::Pill) {
+    if (part == MusicPart::None && atStop()) {
         return; // a stick at rest leaves what was stepped to
     }
     if (part != m_stick) {
@@ -654,37 +657,50 @@ void MusicModel::aim(double angle, double tilt)
 
 MusicModel::Outcome MusicModel::select()
 {
-    if (m_stick == MusicPart::Pill) {
-        // Chosen: the hub has the song again, and the next press plays it.
-        m_stick = MusicPart::None;
-        const Outcome out = activatePill(m_stickPill);
+    MusicPart part = aimed();
+    const std::string pill = aimedPill();
+    if (atStop()) {
+        m_stick = MusicPart::None; // chosen: the hub has the song again
         notify();
-        return out;
     }
-    return activate(m_stick != MusicPart::None ? m_stick : MusicPart::Cover);
+    if (part == MusicPart::Pill) {
+        return activatePill(pill);
+    }
+    return activate(part == MusicPart::None || part == MusicPart::Ring ? MusicPart::Cover : part);
 }
 
-void MusicModel::stepPill(int direction)
+void MusicModel::stepStop(int direction)
 {
-    std::vector<std::string> ids;
-    std::size_t at = 0;
-    bool found = false;
-    for (const MusicPill &k : m_pills) {
-        if (!k.leaving) {
-            // From the one aimed at, else from the one chosen.
-            if (m_stick == MusicPart::Pill ? k.id == m_stickPill : k.chosen) {
-                at = ids.size();
-                found = true;
-            }
-            ids.push_back(k.id);
-        }
-    }
-    if (ids.empty() || direction == 0) {
+    if (direction == 0) {
         return;
     }
-    const std::size_t n = ids.size();
-    m_stick = MusicPart::Pill;
-    m_stickPill = ids[found ? (at + (direction > 0 ? 1 : n - 1)) % n : 0];
+    struct Stop {
+        MusicPart part;
+        std::string pill;
+    };
+    std::vector<Stop> stops;
+    std::optional<std::size_t> at;
+    for (const MusicPill &k : m_pills) {
+        if (!k.leaving) {
+            if (atStop() ? m_stick == MusicPart::Pill && k.id == m_stickPill : k.chosen) {
+                at = stops.size();
+            }
+            stops.push_back({MusicPart::Pill, k.id});
+        }
+    }
+    for (const MusicPart part : {MusicPart::Open, MusicPart::Back}) { // clockwise
+        if (enabled(part)) {
+            if (m_stick == part) {
+                at = stops.size();
+            }
+            stops.push_back({part, {}});
+        }
+    }
+    const std::size_t n = stops.size(); // Back is always one
+    const std::size_t to = direction > 0 ? (at ? (*at + 1) % n : 0) : (at ? (*at + n - 1) % n : n - 1);
+    m_stick = stops[to].part;
+    m_stickPill = stops[to].pill;
+    m_hover = MusicPart::None; // the pointer takes over again as it moves
     notify();
 }
 

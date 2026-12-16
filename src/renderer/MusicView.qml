@@ -62,6 +62,9 @@ Item {
     Accessible.description: view.songText
     Accessible.ignored: !view.active
     readonly property string songText: [view.music.song, view.music.artist].filter(s => s.length > 0).join(", ")
+    // Tab aims without moving any focus: say what at.
+    readonly property string stopText: view.music.stopText
+    onStopTextChanged: if (view.active && view.stopText.length > 0) Accessible.announce(view.stopText)
     onSongTextChanged: if (view.active && view.songText.length > 0) Accessible.announce(view.songText)
 
     Connections {

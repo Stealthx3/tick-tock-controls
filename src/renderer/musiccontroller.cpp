@@ -386,19 +386,32 @@ void MusicController::jump(int delta)
 
 void MusicController::select()
 {
-    const QString stick = aimed();
+    const QString part = aimed();
     const QString pill = aimedPill();
-    const bool onPill = m_model->stickAims() && stick == QLatin1String("pill");
     const auto outcome = m_model->select();
-    if (onPill) {
+    if (part == QLatin1String("pill")) {
         Q_EMIT pillActivated(pill);
-        act(outcome);
-        return;
-    }
-    if (outcome == MusicModel::Outcome::None) {
-        Q_EMIT activated(m_model->stickAims() ? stick : QStringLiteral("cover"));
+    } else {
+        Q_EMIT activated(part.isEmpty() || part == QLatin1String("ring") ? QStringLiteral("cover") : part);
     }
     act(outcome);
+}
+
+void MusicController::choose(const QString &id)
+{
+    m_player->choose(id.toStdString());
+}
+
+QString MusicController::stopText() const
+{
+    if (!m_model->atStop()) {
+        return {};
+    }
+    if (aimed() == QLatin1String("back")) {
+        return tr("Back");
+    }
+    const QString status = hubStatus();
+    return status.isEmpty() ? hubTitle() : hubTitle() + QStringLiteral(", ") + status;
 }
 
 void MusicController::activate(const QString &part)
@@ -412,9 +425,9 @@ void MusicController::activate(const QString &part)
     act(outcome);
 }
 
-void MusicController::stepPill(int delta)
+void MusicController::stepStop(int delta)
 {
-    m_model->stepPill(delta);
+    m_model->stepStop(delta);
 }
 
 void MusicController::activatePill(const QString &id)

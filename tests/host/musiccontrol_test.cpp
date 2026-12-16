@@ -96,8 +96,8 @@ private Q_SLOTS:
         QCOMPARE(c.hubTitle(), u"Automatic"_s);
         QCOMPARE(c.hubLine(), u"Follows ALPHA"_s);
         c.pointerMoved(0, 0);
-        c.stepPill(1);
-        c.stepPill(1);
+        c.stepStop(1);
+        c.stepStop(1);
         c.select();
         QTRY_COMPARE(s.playerId(), b.name);
         b.leave(); // the chosen one goes: no pills, automatic again
