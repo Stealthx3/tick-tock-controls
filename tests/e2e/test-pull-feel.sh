@@ -6,8 +6,9 @@
 # a headless nested KWin (kwin_wayland --virtual) at 3440x1440 (maintainer,
 # 2026-12-10 and 2026-12-13): before the notch the drawn pull lags the
 # pointer more and more (resistance) and the red highlight shakes harder;
-# at the notch it snaps, and snapped it follows the pointer with no shake;
-# brought back out it unsnaps, and let go there nothing happens; let go
+# at the notch it snaps, and snapped it is drawn at the notch, however far out
+# the pointer goes, with no shake (the maintainer, 2026-12-16); brought back
+# in it comes with the pointer, and let go there nothing happens; let go
 # snapped, the action runs. The demo logs every frame of the pull
 # (TICKTOCK_PULL_LOG): the pointer's stretch, the drawn stretch, snapped,
 # and the highlight's sideways offset as shown.
@@ -55,15 +56,16 @@ path() {
     }'
 }
 at() { path "$1" "$1" 1 0; }
-# One: out past the notch slowly (60 px a second), held snapped, further out
-# and back, then brought back out of the snap to the rim and let go: nothing.
+# One: out past the notch (110 px) slowly (60 px a second), held snapped, then
+# twice as far out, brought back in to 30 px, out again to 80 and let go
+# there: nothing.
 "$TT_FAKE" $(at $((R * 6 / 10))) sleep 200 down left sleep 150 \
-    $(path $((R * 6 / 10)) $((R + 110)) 1 16) sleep 400 $(path $((R + 110)) $((R + 130)) 1 16) \
-    $(path $((R + 130)) $((R + 20)) 2 16) sleep 300 up left sleep 1200
+    $(path $((R * 6 / 10)) $((R + 150)) 1 16) sleep 400 $(path $((R + 150)) $((R + 220)) 1 16) \
+    $(path $((R + 220)) $((R + 30)) 2 16) $(path $((R + 30)) $((R + 80)) 1 16) sleep 300 up left sleep 1200
 grep -c "TT activated" "$log" | sed 's/^/activated_after_backing_out=/' >>"$r"
 # Two: out past the notch and let go snapped: the action runs.
 "$TT_FAKE" $(at $((R * 6 / 10))) sleep 200 down left sleep 150 \
-    $(path $((R * 6 / 10)) $((R + 100)) 3 16) sleep 200 up left sleep 800
+    $(path $((R * 6 / 10)) $((R + 150)) 3 16) sleep 200 up left sleep 800
 grep -c "TT activated" "$log" | sed 's/^/activated_after_snapped_release=/' >>"$r"
 exit 0
 SESSION
@@ -99,19 +101,27 @@ awk '
     !snapped && k == 0 && s >= 0.6 * n && s < n { nearN++; nearSum += o; if (o > nearMax) nearMax = o; if (p > nearPeak) nearPeak = p }
     !snapped && k == 0 && s > 0 && s < 0.3 * n { farN++; farSum += o; if (o > farMax) farMax = o; if (p > farPeak) farPeak = p }
     k == 1 && !snapped { snapped = 1; snapAt = t }
-    # Snapped: no shake (once the last pulse has settled), and past the
-    # notch it follows the pointer (once the 280 ms snap has played).
+    # Snapped: no shake (once the last pulse has settled). The stretch ends
+    # at the notch: no frame is drawn past it, and once there it stays, however
+    # far out the pointer is (no clock: a slow runner plays the snap late).
     snapped && k == 1 && t - snapAt > 120 { held++; still += (o < 0.05) }
-    snapped && k == 1 && t - snapAt > 350 && s >= n { past++; follows += (d - s < 1 && s - d < 1) }
-    snapped && k == 0 && s > 0 { after++; lagAgain += (d < s - 1) }
+    snapped && d > most { most = d }
+    snapped && k == 1 && s >= n { if (d > n - 0.05) there = 1; if (there) { past++; clamped += (d > n - 0.05 && d < n + 0.05); if (s > far) far = s } }
+    # Brought back inside the notch, it is at the pointer on every frame.
+    snapped && !out && s < ps { if (s < n) { back++; with += (d - s < 0.5 && s - d < 0.5) } }
+    # Out again from part way: it goes on from there, moving no further than
+    # the pointer does from one frame to the next, and falls behind it.
+    snapped && k == 0 && s > ps + 0.01 { out = 1 }
+    out && k == 0 && s > ps { again++; leaps += (d - pd > s - ps + 0.1 || d < pd - 0.1); behind = s - d }
+    { ps = s; pd = d }
     END {
         printf "notch=%s frames=%d\n", n0, NR
         printf "lagged=%d/%d\n", lagged, half
         nearMean = nearN ? nearSum / nearN : 0; farMean = farN ? farSum / farN : 0
         printf "shake: near max=%.2f mean=%.2f peak=%.2f (%d frames), far max=%.2f mean=%.2f peak=%.2f (%d frames)\n", nearMax, nearMean, nearPeak, nearN, farMax, farMean, farPeak, farN
-        printf "snapped frames=%d still=%d; past the notch=%d following=%d\n", held, still, past, follows
-        printf "unsnapped frames=%d lagging again=%d\n", after, lagAgain
-        ok = half > 5 && lagged == half && nearPeak >= 2.2 && nearPeak > farPeak && nearMax > 0.5 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && follows == past && after > 3 && lagAgain > 3
+        printf "snapped frames=%d still=%d; at the notch=%d/%d (pointer to %.0f), furthest drawn=%.2f\n", held, still, clamped, past, far, most
+        printf "brought back: with the pointer=%d/%d; out again: frames=%d leaps=%d, %.1f px behind at the end\n", with, back, again, leaps, behind
+        ok = half > 5 && lagged == half && nearPeak >= 2.2 && nearPeak > farPeak && nearMax > 0.5 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && clamped == past && far > 1.7 * n && most < n + 0.05 && back > 5 && with == back && again > 3 && leaps == 0 && behind > 10
         print (ok ? "feel=ok" : "feel=bad")
     }' "$home/frames" | tee "$home/feel"
 
@@ -121,7 +131,7 @@ check '^feel=ok' "$home/feel" "the pull's resistance, shake or snap is not as de
 check '^activated_after_backing_out=0' "$home/result" "let go after coming back out of the snap, the action ran"
 check '^activated_after_snapped_release=1' "$home/result" "let go snapped, the action did not run"
 if [ "$ok" = 1 ]; then
-    echo "ok: under the active look the pull lags the pointer, shakes harder toward the notch, snaps and follows without shaking, unsnaps when brought back, and runs only when let go snapped"
+    echo "ok: under the active look the pull lags the pointer, shakes harder toward the notch, snaps and stops at the notch without shaking, comes back in with the pointer, and runs only when let go snapped"
     exit 0
 fi
 echo "--- app"; grep -v "TT pullframe\|QSoundEffect" "$home/app.log" 2>/dev/null | tail -n 30

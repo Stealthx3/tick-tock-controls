@@ -29,7 +29,17 @@ PullModel::PullModel(Point center, double angle, double rim, double zoom, Point 
 
 void PullModel::move(Point p)
 {
+    const double before = m_stretch;
     m_stretch = std::max(0.0, distance(m_center, p) - m_grab);
+    if (m_stretch <= 0) {
+        m_caughtUp = 0; // back at the grab: a fresh pull
+    } else if (!m_locked && m_caughtUp > 0 && m_stretch > before) {
+        // Out again after a snap: what the slice is drawn past the curve stays
+        // the same length, so it gains only what the curve gains. Inward the
+        // share stays, which brings it in with the pointer to the rim.
+        const double lead = m_stretch - resisted(m_stretch);
+        m_caughtUp = lead > 0 ? std::clamp(m_caughtUp * (before - resisted(before)) / lead, 0.0, 1.0) : 0;
+    }
     if (m_stretch > 0) {
         m_direction = angleOf(m_center, p); // inside the grab it keeps the last
     }
@@ -37,6 +47,7 @@ void PullModel::move(Point p)
     // short of it, by float error (audit CT-35).
     if (!m_locked && m_stretch >= m_notch - 1e-6 * m_zoom) {
         m_locked = true;
+        m_caughtUp = 1;
         m_sincePulse = 0;
         if (lockChanged) {
             lockChanged(true);
@@ -61,6 +72,7 @@ PullModel::Outcome PullModel::release()
     const Outcome o = m_locked ? Outcome::Confirm : Outcome::Cancel;
     m_locked = false;
     m_stretch = 0;
+    m_caughtUp = 0;
     return o;
 }
 
@@ -72,16 +84,27 @@ double PullModel::progress() const
     return m_notch > 0 ? std::clamp(m_stretch / m_notch, 0.0, 1.0) : 0;
 }
 
-double PullModel::drawn() const
+double PullModel::resisted(double stretch) const
 {
-    if (m_locked) {
-        return std::max(m_notch, m_stretch); // snapped: no resistance
-    }
     if (m_notch <= 0) {
         return 0;
     }
-    const double s = m_stretch / m_notch;
-    return m_notch * s / (1 + std::max(0.0, m_settings.resistance) * s);
+    const double s = stretch / m_notch;
+    return stretch / (1 + std::max(0.0, m_settings.resistance) * s);
+}
+
+double PullModel::drawn() const
+{
+    if (m_notch <= 0) {
+        return 0;
+    }
+    if (m_locked) {
+        // At the notch, and no further; within the hysteresis just inside it,
+        // already in with the pointer.
+        return std::min(m_notch, m_stretch);
+    }
+    const double curve = resisted(m_stretch);
+    return curve + m_caughtUp * (m_stretch - curve);
 }
 
 double PullModel::tension() const

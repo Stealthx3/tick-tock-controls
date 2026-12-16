@@ -13,10 +13,14 @@
 // it locks with one strong click.
 //
 // The snap (maintainer, 2026-12-13): once snapped, the resistance and the
-// vibration stop and the pull follows the pointer freely, armed. Only a
-// release while snapped runs the action. Brought back out of the snap range
-// while held, it unsnaps and the resistance and vibration resume; let go
-// there, nothing happens.
+// vibration stop, armed. Only a release while snapped runs the action.
+// Brought back out of the snap range while held, it unsnaps and the resistance
+// and vibration resume; let go there, nothing happens.
+//
+// The stretch ends at the snap (the maintainer, 2026-12-16): snapped, the
+// slice is drawn at the notch however far out the pointer goes. Brought back
+// inside the notch it comes in with the pointer, all the way to the rim; pulled
+// out again from part way, it goes on from where it is, against the resistance.
 //
 // The rotating pull (maintainer, 2026-12-10, refining decision 17): the pull
 // is measured radially from the pie's center, in any direction, and the pie
@@ -39,7 +43,7 @@ struct PullSettings {
     /// PLACEHOLDER (open point, decision log "Controls": how far a slice must
     /// be pulled past the rim). Logical pixels at zoom 1; scaled with the pie
     /// (case study p. 28: "scale the notch distance with pie zoom").
-    double notchDistance = 72;
+    double notchDistance = 110;
     /// PLACEHOLDER: back out of the snap range by this much inside the notch,
     /// it unsnaps (a hysteresis, so a pointer resting on the notch does not
     /// flicker). Was 25 px of give (motion studies GUESS), which let a release
@@ -52,7 +56,7 @@ struct PullSettings {
     double fastPulseMs = 24;
     /// PLACEHOLDER: a notch that would lie past the screen edge moves inward
     /// so it stays reachable, but never closer than this to the grab (px at zoom 1).
-    double minNotchDistance = 32;
+    double minNotchDistance = 48;
     /// PLACEHOLDER (motion studies, the pull's resistance): with s the
     /// pointer's share of the way to the notch, drawn = notch * s / (1 +
     /// resistance * s). It keeps up with the pointer at first and lags it
@@ -108,8 +112,10 @@ public:
         return m_stretch;
     }
     /// How far the slice is drawn pulled: the stretch through the resistance
-    /// curve; once snapped, the pointer's own stretch, freely (at least the
-    /// notch).
+    /// curve; once snapped, the notch, and no further. Back inside the notch
+    /// it is the pointer's own stretch, and from there out again it gains what
+    /// the curve gains. Never ahead of the pointer, and never moving further
+    /// than the pointer moves, but for the snap itself.
     double drawn() const;
     /// `drawn` as a share of the notch, at most 1: 0 at the grab, 1 once
     /// snapped. The haptic hook follows it.
@@ -160,7 +166,11 @@ private:
     double m_grab;
     double m_notch;
     PullSettings m_settings;
+    double resisted(double stretch) const; ///< The resistance curve.
     double m_stretch = 0;
+    /// How much of the pointer's lead over the curve the slice has made up:
+    /// 0 on the curve, 1 at the pointer (from the snap on the way back).
+    double m_caughtUp = 0;
     bool m_locked = false;
     double m_sincePulse = 0;
     double m_direction;
