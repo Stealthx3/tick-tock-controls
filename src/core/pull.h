@@ -60,9 +60,10 @@ struct PullSettings {
     /// PLACEHOLDER (motion studies, the pull's resistance): with s the
     /// pointer's share of the way to the notch, drawn = notch * s / (1 +
     /// resistance * s). It keeps up with the pointer at first and lags it
-    /// more and more after; at 1.5 it is 40% of the way at the notch, and
-    /// snaps the rest. 0 is no resistance.
-    double resistance = 1.5;
+    /// more and more after; at 1 it is half way at the notch, and snaps the
+    /// rest. (1.5 at a 72 px notch; over 110 px that left a 66 px jump, and 1
+    /// still lags further at half way than it did.) 0 is no resistance.
+    double resistance = 1;
 };
 
 class PullModel
