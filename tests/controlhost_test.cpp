@@ -901,11 +901,25 @@ Item {
         QVERIFY(!ring->property("controlRingCenter").isValid()); // the pie's own again
     }
 
-    void emberRingZoomsWithTheReel()
+    void whatIsDrawnZoomsTogether_data()
     {
-        // The same with the real engine and tick-tock-themes' own look, as a
-        // host puts them together: on the way the ring round the reel is as
-        // large as the reel, not already at the size it zooms to.
+        QTest::addColumn<int>("slice");
+        QTest::addColumn<QPointF>("at");
+        QTest::newRow("reel, middle") << 0 << QPointF(640, 400);
+        // Where the engine moves a control as it grows, to keep it on screen.
+        QTest::newRow("reel, near an edge") << 0 << QPointF(1080, 600);
+        QTest::newRow("music, middle") << 1 << QPointF(640, 400);
+        QTest::newRow("music, near an edge") << 1 << QPointF(1080, 600);
+    }
+    void whatIsDrawnZoomsTogether()
+    {
+        // The real engine and tick-tock-themes' own look, as a host puts them
+        // together, measured as drawn in every frame of a zoom's ease: the
+        // tick ring's inner edge is the reel's rim and their centres are one
+        // (with #90 the ring stood at the size it was going to). The music
+        // control draws its own ring: at ControlHost's eased size and place.
+        QFETCH(int, slice);
+        QFETCH(QPointF, at);
         QQmlComponent c(&engine);
         c.setData(R"(
 import QtQuick
@@ -917,7 +931,7 @@ Item {
     property alias host: host
     property alias view: view
     width: 1280; height: 800
-    function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+    function summon(json, x, y) { return pie.summonJson(json, x, y, PieController.NodeChain, false, false) }
     PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
     ControlHost { id: host; pie: pie }
     PieView { id: view; anchors.fill: parent; controller: pie; look: ActiveTheme.look }
@@ -927,48 +941,111 @@ Item {
         if (!scene) {
             QSKIP(qPrintable(QStringLiteral("no themes module to draw with: %1").arg(c.errorString())));
         }
+        auto *stage = qobject_cast<QQuickItem *>(scene.get());
         QObject *thePie = scene->property("pie").value<QObject *>();
         QObject *theHost = scene->property("host").value<QObject *>();
-        QVariant ok;
-        QVERIFY(QMetaObject::invokeMethod(scene.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(menu))));
-        QVERIFY(ok.toBool());
-        const QPointF slice = sliceCentre(thePie, 3);
-        for (const char *method : {"pointerMoved", "pointerPressed", "pointerReleased"}) {
-            QMetaObject::invokeMethod(theHost, method, Q_ARG(qreal, slice.x()), Q_ARG(qreal, slice.y()));
+        if (!thePie->property("controlZoom").isValid()) {
+            QSKIP("needs tick-tock-pie-engine#124");
         }
-        QCOMPARE(theHost->property("activeType").toString(), QStringLiteral("reel"));
-        auto *look = scene->property("view").value<QObject *>()->property("lookItem").value<QQuickItem *>();
-        QVERIFY(look);
-        QQuickItem *ring = nullptr;
-        const std::function<void(QQuickItem *)> find = [&](QQuickItem *item) {
-            ring = item->objectName() == QLatin1String("reelRing") ? item : ring;
-            for (QQuickItem *child : item->childItems()) {
-                find(child);
+        QString names;
+        for (int i = 0; i < 40; ++i) {
+            names += QStringLiteral("%1{\"id\":\"n%2\",\"label\":\"%3%2\",\"action\":{\"type\":\"run\"}}").arg(i ? QStringLiteral(",") : QString()).arg(i).arg(QChar(u'A' + i % 26));
+        }
+        const QString json = QStringLiteral(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"home","label":"Home","items":[
+            {"id":"apps","label":"Apps","items":[%1]},{"id":"music","label":"Music","control":{"type":"music"}},{"id":"b","label":"B","action":{"type":"run"}}]}})").arg(names);
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(scene.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, at.x()), Q_ARG(QVariant, at.y())));
+        if (!ok.toBool()) {
+            QSKIP(qPrintable(QStringLiteral("this engine does not take the menu: %1").arg(thePie->property("lastError").toString())));
+        }
+        const QPointF p = sliceCentre(thePie, slice);
+        for (const char *method : {"pointerMoved", "pointerPressed", "pointerReleased"}) {
+            QMetaObject::invokeMethod(theHost, method, Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y()));
+        }
+        QCOMPARE(theHost->property("activeType").toString(), slice == 0 ? QStringLiteral("reel") : QStringLiteral("music"));
+        const std::function<QQuickItem *(QQuickItem *, const std::function<bool(QQuickItem *)> &)> find = [&find](QQuickItem *item, const std::function<bool(QQuickItem *)> &is) -> QQuickItem * {
+            if (is(item)) {
+                return item;
             }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = find(child, is)) {
+                    return found;
+                }
+            }
+            return nullptr;
         };
-        find(look);
-        if (!ring || !ring->property("drawnRadius").isValid() || !thePie->property("controlZoom").isValid()) {
-            QSKIP("needs tick-tock-themes#150 and tick-tock-pie-engine#124");
+        const auto named = [](const QString &name) {
+            return [name](QQuickItem *item) {
+                return item->objectName() == name;
+            };
+        };
+        struct Circle {
+            QPointF centre;
+            double radius;
+        };
+        const auto drawn = [stage](QQuickItem *item, QPointF centre, double radius) -> Circle {
+            const QPointF there = item->mapToItem(stage, centre);
+            return {there, QLineF(there, item->mapToItem(stage, centre + QPointF(radius, 0))).length()};
+        };
+        const auto host = [theHost]() -> Circle {
+            return {theHost->property("shownCenter").toPointF(), theHost->property("shownRadius").toDouble()};
+        };
+        std::function<Circle()> control; // the control's own disc
+        std::function<Circle()> ring; // what must lie round it
+        double ringShare = 1;
+        if (slice == 0) {
+            QQuickItem *zoomed = find(stage, named(QStringLiteral("reelZoomed")));
+            QVERIFY(zoomed);
+            QQuickItem *disc = zoomed->childItems().constFirst();
+            control = [=] {
+                return drawn(disc, QPointF(disc->width() / 2, disc->height() / 2), disc->width() / 2);
+            };
+            QQuickItem *shape = find(stage, named(QStringLiteral("reelRingShape")));
+            if (!shape) {
+                QSKIP("needs tick-tock-themes#150");
+            }
+            ring = [=] {
+                return drawn(shape, QPointF(0, 0), shape->property("r0").toDouble());
+            };
+        } else {
+            QQuickItem *view = find(stage, [](QQuickItem *item) {
+                return item->property("music").isValid() && item->property("ringOuter").isValid();
+            });
+            QVERIFY(view);
+            control = host;
+            QObject *music = theHost->property("music").value<QObject *>();
+            ring = [=] {
+                return drawn(view, music->property("center").toPointF(), music->property("ringOuter").toDouble());
+            };
+            QTest::qWait(700); // it has glided to its place
+            ringShare = ring().radius / control().radius;
+            QVERIFY(ringShare >= 1);
         }
         const auto apart = [&] {
-            return std::abs(ring->property("drawnRadius").toDouble() - theHost->property("shownRadius").toDouble());
+            const Circle a = control(), b = ring(), h = host();
+            return std::max({QLineF(a.centre, b.centre).length(), std::abs(a.radius * ringShare - b.radius), QLineF(a.centre, h.centre).length(), std::abs(a.radius - h.radius)});
         };
-        QTRY_VERIFY(apart() < 0.01);
-        const double from = theHost->property("shownZoom").toDouble();
-        QMetaObject::invokeMethod(theHost, "zoomBy", Q_ARG(int, 3));
+        QTRY_VERIFY2(apart() < 0.1, qPrintable(QString::number(apart())));
+        const Circle before = host();
+        QMetaObject::invokeMethod(theHost, "zoomBy", Q_ARG(int, 4));
         const double to = thePie->property("controlZoom").toDouble();
-        QVERIFY(to > from * 1.1);
+        QVERIFY(to > theHost->property("shownZoom").toDouble() * 1.1);
         int eased = 0;
         QElapsedTimer t;
         t.start();
         while (t.elapsed() < 5000 && theHost->property("shownZoom").toDouble() != to) {
-            QVERIFY2(apart() < 0.01, qPrintable(QStringLiteral("the ring at %1, the reel at %2").arg(ring->property("drawnRadius").toDouble()).arg(theHost->property("shownRadius").toDouble())));
+            const Circle a = control(), b = ring();
+            QVERIFY2(apart() < 0.1, qPrintable(QStringLiteral("frame %1: control %2 at %3,%4; ring %5 at %6,%7").arg(eased).arg(a.radius).arg(a.centre.x()).arg(a.centre.y()).arg(b.radius).arg(b.centre.x()).arg(b.centre.y())));
             ++eased;
             QTest::qWait(1);
         }
         QVERIFY(eased > 2);
-        QVERIFY(apart() < 0.01);
-        QMetaObject::invokeMethod(theHost, "zoomBy", Q_ARG(int, -3)); // the engine remembers it
+        if (slice == 0 && at.x() > 1000) {
+            QVERIFY2(QLineF(before.centre, host().centre).length() > 1, "near the edge it should have moved as it grew");
+        }
+        QTest::qWait(250); // settled: laid out at the new size
+        QVERIFY2(apart() < 0.1, qPrintable(QString::number(apart())));
+        QMetaObject::invokeMethod(theHost, "zoomBy", Q_ARG(int, -4)); // the engine remembers it
     }
 
     void aControlsOwnZoomReadsNoLevels()
