@@ -54,6 +54,12 @@ bool setChannels(double left, double right)
     const QString props = QStringLiteral("{ channelVolumes: [ %1, %2 ] }").arg(left).arg(right);
     return QProcess::execute(QStringLiteral("pw-cli"), {QStringLiteral("set-param"), sink, QStringLiteral("Props"), props}) == 0;
 }
+/// The test microphone, as outputvolume-real.sh makes it.
+bool createMicrophone()
+{
+    const QString props = qEnvironmentVariable("TT_TEST_SOURCE");
+    return !props.isEmpty() && QProcess::execute(QStringLiteral("pw-cli"), {QStringLiteral("create-node"), QStringLiteral("adapter"), props}) == 0;
+}
 } // namespace
 
 class OutputVolumeTest : public QObject
@@ -172,6 +178,30 @@ private Q_SLOTS:
         OutputVolumeBinding out;
         QTRY_VERIFY_WITH_TIMEOUT(out.available(), 10000);
         QVERIFY(out.labelText() != mic.labelText());
+    }
+
+    void withoutAMicrophoneTheSpeakersStayAlone()
+    {
+        // With no microphone, WirePlumber's default source is the speakers'
+        // monitor: the input binding must be unavailable, not turn them up
+        // and down (found on WirePlumber 0.5.8, 2026-12-15).
+        InputVolumeBinding mic;
+        OutputVolumeBinding out;
+        QTRY_VERIFY_WITH_TIMEOUT(mic.available(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(out.available(), 10000);
+        out.requestExact(0.5);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(out.value() - 0.5) < 0.001, 5000);
+        QCOMPARE(QProcess::execute(QStringLiteral("pw-cli"), {QStringLiteral("destroy"), QStringLiteral("tt-test-source")}), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!mic.available(), 10000);
+        mic.requestExact(0.9);
+        mic.requestToggled(true);
+        QTest::qWait(500);
+        QVERIFY2(std::abs(out.value() - 0.5) < 0.001, qPrintable(QString::number(out.value())));
+        QVERIFY(!out.toggled());
+        // One plugged in later is picked up.
+        QVERIFY(createMicrophone());
+        QTRY_VERIFY_WITH_TIMEOUT(mic.available(), 10000);
+        QCOMPARE(mic.labelText(), QStringLiteral("Test microphone"));
     }
 };
 
