@@ -263,6 +263,35 @@ private Q_SLOTS:
         QVERIFY(music());
     }
 
+    void itFoldsAwayWithoutAWord()
+    {
+        // With its motions: the controllers outlive their views, whose
+        // bindings would complain (init() fails on that).
+        m_window->property("layer").value<QObject *>()->setProperty("motionScale", 0.3);
+        open({640, 400}, 9);
+        click(polar(0, 110)); // the dial and back
+        QTest::qWait(150);
+        call("back");
+        QTest::qWait(150);
+        click(polar(55, orbit())); // the reel, another reel, and back
+        m_player->open(8);
+        Q_EMIT m_player->playersChanged();
+        QTest::qWait(150);
+        call("back");
+        QTest::qWait(150);
+        call("back"); // folds into the pie
+        QVERIFY(!controlsOpen());
+        QTRY_VERIFY(!get("closing"));
+        QTest::qWait(50);
+        // Opened again while the last one still folds.
+        open();
+        call("back");
+        QVERIFY(QMetaObject::invokeMethod(m_pie, "chooseItem", Q_ARG(int, 0)));
+        call("dismiss");
+        QTRY_VERIFY(!get("closing"));
+        QTest::qWait(50);
+    }
+
     void itsOrbitsStayOnScreen()
     {
         // At the top edge: one player, then pills.

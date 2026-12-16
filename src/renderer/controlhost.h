@@ -366,6 +366,8 @@ private:
     /// fold away; else delete it at once, with any closing one (this host
     /// is going, and the adapters with it).
     void clearControl(bool fold = true);
+    /// Deletes a closed control.
+    void drop(QObject *control);
     void syncFlips(const QVariantMap &level);
     void invokePie(const char *method);
     /// After the pie took a press or a move: a held press or stroke aiming a

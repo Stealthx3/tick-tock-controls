@@ -34,6 +34,7 @@ constexpr double aimTilt = 0.5;
 // back more slowly, the pull unlocks as a pointer dragged back does (motion
 // studies, gamepad row: "pulled to the notch, eased back, let go").
 constexpr int triggerLetGoMs = 120;
+constexpr int dropMs = 200; ///< The music control outlives its view by this (drop()).
 
 ticktock::controls::Point pt(qreal x, qreal y)
 {
@@ -540,7 +541,7 @@ void ControlHost::clearControl(bool fold)
         // Kept for its view to fold away; the one before, if still folding,
         // goes now. Deleted later: the call that closed it may be on the stack.
         if (m_closing) {
-            m_closing->deleteLater();
+            drop(m_closing);
         }
         m_closing = open;
         m_closingType = type;
@@ -557,7 +558,7 @@ void ControlHost::clearControl(bool fold)
     }
     if (m_closing) {
         if (fold) {
-            m_closing->deleteLater();
+            drop(m_closing);
         } else {
             delete m_closing.data();
         }
@@ -568,12 +569,24 @@ void ControlHost::clearControl(bool fold)
     }
 }
 
+void ControlHost::drop(QObject *control)
+{
+    if (qobject_cast<MusicController *>(control)) {
+        // Its view reads it to the end, and goes in the next turns of the
+        // event loop: this one a moment after (or with this host). The other
+        // views read theirs null-safe.
+        QTimer::singleShot(dropMs, control, &QObject::deleteLater);
+        return;
+    }
+    control->deleteLater();
+}
+
 void ControlHost::folded()
 {
     if (!m_closing) {
         return;
     }
-    m_closing->deleteLater();
+    drop(m_closing);
     m_closing = nullptr;
     m_closingType.clear();
     m_foldTimeout.stop();
