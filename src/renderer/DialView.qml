@@ -124,7 +124,7 @@ Item {
             ControlGlyph { // what the value is (plates pp. 38 to 40)
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: view.dial.hubRadius * 0.3
-                visible: view.dial.bindingId === "output-volume"
+                visible: view.dial.bindingId === "output-volume" || view.dial.bindingId === "media-volume"
                 name: "tt-volume"
                 color: themePalette.windowText
             }

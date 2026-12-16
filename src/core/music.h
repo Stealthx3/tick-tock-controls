@@ -197,7 +197,7 @@ public:
     // What it shows.
     bool enabled(MusicPart part) const; ///< False: drawn dimmed.
     bool on(MusicPart part) const; ///< Shuffle, and Repeat other than off.
-    /// The stick points at a slice, or Tab at a pill: select() is for that one.
+    /// The stick points at a slice, or Tab at a stop: select() is for that one.
     bool stickAims() const { return m_stick != MusicPart::None; }
     MusicPart aimed() const; ///< Under the pointer or the stick; None when it can do nothing.
     MusicPart pressed() const; ///< Held, the pointer still on it.
@@ -227,8 +227,13 @@ public:
     void scroll(double notches, double time); ///< Where the pointer is: the ring seeks, Volume turns.
     void twist(double degrees, double time); ///< Two fingers turn the ring.
     void aim(double angle, double tilt); ///< A stick.
-    void stepPill(int direction); ///< Tab and Shift+Tab: aims at the next pill, round and round.
-    Outcome select(); ///< Space, Enter, A: what the stick or Tab aims at, else play and pause.
+    /// Tab and Shift+Tab: aims at the next stop, round and round: the pills,
+    /// the bead that opens the player, Back. From the chosen pill, when none is
+    /// aimed at.
+    void stepStop(int direction);
+    /// A stop is aimed at by stepStop().
+    bool atStop() const { return m_stick == MusicPart::Pill || m_stick == MusicPart::Open || m_stick == MusicPart::Back; }
+    Outcome select(); ///< Enter, A: what is aimed at, else play and pause.
     Outcome activatePill(const std::string &id);
     Outcome activate(MusicPart part);
     void stepVolume(int steps, double time);

@@ -523,7 +523,7 @@ private Q_SLOTS:
     {
         Rig r;
         r.model.hover(r.slice(90)); // Space is for the cover, wherever the pointer is
-        r.model.select();
+        r.model.activate(MusicPart::Cover);
         r.model.stepSong(1);
         r.model.stepSong(-1);
         QCOMPARE(r.player.calls, (QStringList{QStringLiteral("playPause"), QStringLiteral("next"), QStringLiteral("previous")}));
@@ -692,35 +692,57 @@ private Q_SLOTS:
         QVERIFY(!r.model.pills().back().more && r.model.moreSources().empty());
     }
 
-    void tabStepsThroughThePills()
+    void tabStepsThroughTheStops()
     {
         Rig r;
-        r.model.stepPill(1); // none there
-        QVERIFY(!r.model.stickAims());
+        const auto stop = [&r] {
+            const MusicPart part = r.model.aimed();
+            return part == MusicPart::Pill ? QStringLiteral("pill ") + QString::fromStdString(r.model.aimedPill())
+                : part == MusicPart::Open  ? QStringLiteral("open")
+                : part == MusicPart::Back  ? QStringLiteral("back")
+                                           : QStringLiteral("none");
+        };
+        // One player and nothing to open: only Back.
+        r.model.stepStop(1);
+        QCOMPARE(stop(), QStringLiteral("back"));
+        QCOMPARE(r.model.select(), MusicModel::Outcome::Back);
+        r.player.s.canOpen = true;
         r.player.open({"elisa", "firefox"});
         r.model.playerChanged(r.t);
         r.run(400);
+        // From the chosen one, round and round: the pills, the bead, Back.
         QStringList seen;
-        for (int i = 0; i < 4; ++i) {
-            r.model.stepPill(1);
-            QCOMPARE(r.model.aimed(), MusicPart::Pill);
-            seen << QString::fromStdString(r.model.aimedPill());
+        for (int i = 0; i < 6; ++i) {
+            r.model.stepStop(1);
+            seen << stop();
         }
-        QCOMPARE(seen, (QStringList{QStringLiteral("elisa"), QStringLiteral("firefox"), QString(), QStringLiteral("elisa")})); // from the chosen one, round
-        r.model.stepPill(-1);
-        QCOMPARE(r.model.aimedPill(), std::string());
-        r.model.stepPill(-1);
-        r.model.aim(0, 0); // the stick at rest leaves it
+        QCOMPARE(seen, (QStringList{QStringLiteral("pill elisa"), QStringLiteral("pill firefox"), QStringLiteral("open"), QStringLiteral("back"),
+                                    QStringLiteral("pill "), QStringLiteral("pill elisa")}));
+        r.model.stepStop(-1);
+        r.model.stepStop(-1);
+        QCOMPARE(stop(), QStringLiteral("back"));
+        r.model.stepStop(-1);
+        r.model.aim(0, 0); // a stick at rest leaves it
+        QCOMPARE(stop(), QStringLiteral("open"));
+        QCOMPARE(r.model.select(), MusicModel::Outcome::OpenPlayer);
+        QVERIFY(!r.model.atStop());
+        r.model.stepStop(1);
         r.model.select();
-        QCOMPARE(r.player.calls, QStringList{QStringLiteral("choose firefox")});
-        QVERIFY(!r.model.stickAims()); // the next press plays and pauses
+        QCOMPARE(r.player.calls, QStringList{QStringLiteral("choose elisa")});
+        // Chosen: Enter then plays and pauses again.
         r.model.select();
         QCOMPARE(r.player.calls.constLast(), QStringLiteral("playPause"));
-        r.player.calls.clear();
-        r.model.stepPill(1);
-        r.model.hover({400, 300}); // the pointer takes over
+        // The pointer takes over, and Enter is for what it aims at.
+        r.model.stepStop(1);
+        r.model.hover(pointAt({400, 300}, 90, 120));
+        QVERIFY(!r.model.atStop());
         r.model.select();
-        QCOMPARE(r.player.calls.constLast(), QStringLiteral("playPause"));
+        QCOMPARE(r.player.calls.constLast(), QStringLiteral("next"));
+        r.model.hover(pointAt({400, 300}, 50, r.model.orbitRadius()));
+        r.model.select();
+        QCOMPARE(r.player.calls.constLast(), QStringLiteral("choose firefox"));
+        r.model.stepStop(1); // and the keys from the chosen one
+        QCOMPARE(stop(), QStringLiteral("pill elisa"));
     }
 
     void theBeadThatOpensThePlayer()

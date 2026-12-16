@@ -11,19 +11,19 @@ The home pie's Music (artbook rule 1.5), as the maintainer's version A of 2026-1
 | The player | `MediaPlayerSource`, [media-player.md](media-player.md) |
 | The volume dial's value | the binding `media-volume`: `MediaVolume`, `src/host/bindings/mediavolume.h` |
 
-**Not hooked in yet.** `ControlHost` and `ControlLayer` don't know the type "music"; that waits for the zoom and `ControlStage` work (integration, 2026-12-16).
+**In the shell:** a menu slice with `"control": {"type": "music"}` opens it (tick-tock-pie-engine#127 or later). The host gives `ControlHost.mediaSource` a `MediaPlayerSource`, and a `MediaVolume` among the bindings. What opens in its place, its volume dial and the reel of the players behind More, is `ControlHost`'s own: Back there returns to the music control, and the pie engine sees one control all along, with one zoom (`control/music`).
 
 ## Using it
 
 | | Mouse, touch, pen | Keys | Stick |
 |---|---|---|---|
-| Play, pause | the cover | Space, Enter | A, with the stick at rest |
+| Play, pause | the cover | Space; Enter with nothing aimed | A, with nothing aimed |
 | Next, previous | the sides | Right, Left | aim, A |
 | Volume | press the slice for the dial; scroll over it | Up, Down | aim, A |
 | Shuffle, repeat (off, all, one) | their slices | | aim, A |
-| Player | its pill | Tab, Shift+Tab, then Space or Enter (needs the matrix, below) | needs the matrix, below |
+| Player | its pill | Tab, Shift+Tab, then Enter | release 2 |
 | Seek | drag, scroll over or fling the ring | Page Up, Page Down (10 s) | |
-| Open the player | the bead at half past four | Ctrl+Enter (proposal, needs the matrix) | needs the matrix |
+| Open the player | the bead at half past four | Ctrl+Enter, or Tab to it and Enter | release 2 |
 | Back | the orbit | Esc | B |
 
 A part that the player can't do is dimmed and never aimed. While the player doesn't answer, everything but the pills and Back is.
@@ -69,17 +69,15 @@ A part that the player can't do is dimmed and never aimed. While the player does
 
 All these numbers are PLACEHOLDERS in `MusicMetrics`.
 
-## For the host (`ControlHost`)
+## How `ControlHost` drives it
 
-- Make `MusicController(source, title)`, then `setGeometry(center, radius, zoom)`, and feed it the intents: they have `ControlHost`'s names.
-- Open it only while the source is `available`. `backRequested()`: back to the pie; it also comes when the last player goes away. `volumeRequested()`: open the dial on `media-volume` in its place; its Back returns here. `morePlayersRequested()`: the More pill; open `morePlayers()` as a reel and give the choice to the source's `choose(id)`.
-- `room` is what the control covers round its centre, pills and Back included (a rect about 0, 0), with `roomChanged()`. **The engine has no way to take it yet:** it keeps 21 px past the rim on screen (`Metrics::rimOverhang`), and the pills reach about 57.
-- `openPlayer()` is the bead's, for a key. `closeRequested()`: close the control and its pie.
-- `stepPill(±1)` aims at the next pill, and `select()` chooses it. tick-tock-input's matrix sends neither Tab nor a controller's button for it to an open control yet.
-- `ticked(direction)`: the sound and the haptic tick.
-- `MusicView` takes `music`, `motionScale`, `backOrigin`, `active`. `accent` is the amber part for the morph: the progress on the ring, as `angle`, `halfSpan`, `inner`, `outer`.
-- The glyphs `tt-repeat`, `tt-repeat-one` and `tt-players` come with tick-tock-themes#149. Automatic's, as drawn, is in no theme yet (PLACEHOLDER name `tt-auto`). Without its glyph a part shows a character.
+- **The intents** go to it by their own names. `stepStop(±1)` (Tab) aims at the next stop: the pills, the bead, Back. `select()` (Enter, A) chooses what is aimed. `primaryAction()` (Space) plays or pauses whatever is aimed. `secondaryAction()` (Ctrl+Enter) opens the player. The last three calls do nothing on any other control.
+- **Room:** `MusicController.room` goes to the engine's `controlRoom`, at zoom 1 and in quarters of a pixel, when it opens and whenever the pills come or go. The control then eases to its new place. An engine without it keeps 21 px past the rim.
+- **Zoom:** as every control, one eased transform; the theme's ring in the model grows with it, so a zoom asks for no new room.
+- **It closes** to the pie on `backRequested()` (Back, or the last player went away, from the dial or the reel too), and with the pie on `closeRequested()` (the player was asked to come forward).
+- **`MusicView`**: `accent` is the amber part for the morph: the progress on the ring, as `angle`, `halfSpan`, `inner`, `outer`.
+- Glyphs: `tt-repeat`, `tt-repeat-one` and `tt-players` come with tick-tock-themes#149. Automatic's, as drawn, is `tt-auto` (tick-tock-themes adds it). Without its glyph a part shows a character.
 
 ## For screen readers
 
-A group named by the slice ("Music") with the song as its description, announced when it changes. In it: a slider "Position" with the time as its description (steps of 10 s); buttons "Play" or "Pause", "Volume" (with its percentage), "Next song", "Previous song", "Shuffle" and "Repeat" (checkable; "Repeat all", "Repeat this song") and "Back". Each pill is a radio button with the full name, checked when chosen, and "Playing" as its description when it plays and isn't; More is a button. The bead is a button, "Open Elisa", disabled when dimmed.
+What Tab aims at is announced: "Firefox, Paused", "Open Elisa", "Back". A group named by the slice ("Music") with the song as its description, announced when it changes. In it: a slider "Position" with the time as its description (steps of 10 s); buttons "Play" or "Pause", "Volume" (with its percentage), "Next song", "Previous song", "Shuffle" and "Repeat" (checkable; "Repeat all", "Repeat this song") and "Back". Each pill is a radio button with the full name, checked when chosen, and "Playing" as its description when it plays and isn't; More is a button. The bead is a button, "Open Elisa", disabled when dimmed.

@@ -86,6 +86,8 @@ class MusicController : public QObject
     /// and "Open Elisa".
     Q_PROPERTY(QPointF openCenter READ openCenter NOTIFY changed)
     Q_PROPERTY(QString openLabel READ openLabel NOTIFY changed)
+    /// The stop Tab aims at, in words for a screen reader; empty without one.
+    Q_PROPERTY(QString stopText READ stopText NOTIFY changed)
     /// "Elisa did not open", for a while after it did not; else empty.
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     /// How long the pills take to find new places, in ms; set by the view
@@ -160,6 +162,7 @@ public:
     QString hubStatus() const;
     QPointF openCenter() const;
     QString openLabel() const;
+    QString stopText() const;
     QString notice() const { return m_notice; }
     double pillsEase() const { return m_pillsEase; }
     void setPillsEase(double ms);
@@ -191,8 +194,11 @@ public:
     /// Brings the player the control shows to the front (the bead). Then
     /// closeRequested(), or `notice` if it did not open.
     Q_INVOKABLE void openPlayer();
-    Q_INVOKABLE void stepPill(int delta); ///< Tab and Shift+Tab: aims at the next pill.
-    Q_INVOKABLE void select(); ///< Space, Enter, A.
+    /// Tab and Shift+Tab: aims at the next stop, the pills, then the bead that
+    /// opens the player, then Back.
+    Q_INVOKABLE void stepStop(int delta);
+    Q_INVOKABLE void select(); ///< Enter, A: what is aimed at; nothing: play or pause. (Space is activate("cover").)
+    Q_INVOKABLE void choose(const QString &id); ///< A player by its id, as from More's reel.
     /// A part pressed by a screen reader, or its number key.
     Q_INVOKABLE void activate(const QString &part);
     Q_INVOKABLE void activatePill(const QString &id);
