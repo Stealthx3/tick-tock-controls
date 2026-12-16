@@ -23,6 +23,16 @@ Approved by the maintainer on 2026-12-16 ("Build the morph now actually."), as t
 - New, `renderer.morph` and `renderer.morph_software`: every control there and back, each input at 0, 100 and 250 ms, leaving at four moments, one control taking over from another, effects off, the music control's inner ones. With the ring it runs on Qt's null graphics backend with a real render thread; on the software renderer all of it is a cross-fade.
 - `renderer.controlhost`: `aControlNearAnEdgeSaysWhereThePieIs` takes the place of the test that followed the old glide on this thread; `theHostSaysWhichPieAControlCameFrom` that of `backOrigin`'s.
 
+**Measured** (the Dell's GPU, the real home pie with 233 apps, 3440x1440 at 1.25 and 120 Hz, medians of three runs):
+
+| All apps, from the click | First frame | Longest gap | Frames dropped |
+|---|---|---|---|
+| 16 December, morning | 1153 ms | not comparable | 7 |
+| with tick-tock-themes#155 | 641 ms | 10 ms | 0 |
+| with this, and tick-tock-home-search#111 | **34 ms** | 21 ms | 2 |
+
+Without tick-tock-home-search#111 the first frame still takes 589 ms: the home program makes a hidden copy of every app's icon in the step of the choice itself, before anything can move. The two dropped frames are the view being drawn for the first time. Back: first frame 45 ms, none dropped.
+
 **PLACEHOLDER:** the music control and the detent dial are not in the study; they follow the dial's and the reel's. The frame gate gives up after 250 ms in a window that draws nothing.
 
 **Interface needs:** tick-tock-themes with `MorphSweep` and `MorphPiece`; without them this module does not load.
