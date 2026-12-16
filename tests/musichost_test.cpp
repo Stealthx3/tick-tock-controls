@@ -235,6 +235,7 @@ private Q_SLOTS:
         QVERIFY(reel && !music());
         QCOMPARE(m_host->property("activeType").toString(), u"reel"_s);
         QCOMPARE(reel->property("markerLabel").toString(), u"Cloud"_s); // Automatic and six have pills
+        QCOMPARE(layerItem(u"reelHubText"_s)->property("text").toString(), qEnvironmentVariableIsSet("TICKTOCK_TEST_ICONS") ? u"Choose"_s : u"Cloud"_s); // its name without its icon
         shoot(u"hosted-more"_s);
         call("step", -1);
         QTRY_VERIFY(reel->property("markerLabel").toString().startsWith(u"Extra"_s)); // it glides there
@@ -261,6 +262,35 @@ private Q_SLOTS:
         QVERIFY(get("reel"));
         call("back");
         QVERIFY(music());
+    }
+
+    void itFoldsAwayWithoutAWord()
+    {
+        // With its motions: the controllers outlive their views, whose
+        // bindings would complain (init() fails on that).
+        m_window->property("layer").value<QObject *>()->setProperty("motionScale", 0.3);
+        open({640, 400}, 9);
+        click(polar(0, 110)); // the dial and back
+        QTest::qWait(150);
+        call("back");
+        QTest::qWait(150);
+        click(polar(55, orbit())); // the reel, another reel, and back
+        m_player->open(8);
+        Q_EMIT m_player->playersChanged();
+        QTest::qWait(150);
+        call("back");
+        QTest::qWait(150);
+        call("back"); // folds into the pie
+        QVERIFY(!controlsOpen());
+        QTRY_VERIFY(!get("closing"));
+        QTest::qWait(50);
+        // Opened again while the last one still folds.
+        open();
+        call("back");
+        QVERIFY(QMetaObject::invokeMethod(m_pie, "chooseItem", Q_ARG(int, 0)));
+        call("dismiss");
+        QTRY_VERIFY(!get("closing"));
+        QTest::qWait(50);
     }
 
     void itsOrbitsStayOnScreen()

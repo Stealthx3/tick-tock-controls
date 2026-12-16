@@ -27,6 +27,8 @@ Item {
     signal backRequested
     /// More: the context pie of the item at the marker (ControlHost::more).
     signal moreRequested
+    /// What picking the marked name does, in the hub.
+    readonly property string pickWord: view.reel?.chooses ? qsTr("Choose") : qsTr("Open")
     /// Where Back's orbit starts (a point), or null: the control's center.
     property var backOrigin: null
     signal openRequested
@@ -489,7 +491,7 @@ Item {
             objectName: "reelHub"
             // The hub opens the marked entry (rule 2.15): a button for screen readers.
             Accessible.role: Accessible.Button
-            Accessible.name: view.reel.markerLabel.length > 0 ? qsTr("Open %1").arg(view.reel.markerLabel) : qsTr("Open")
+            Accessible.name: view.reel.markerLabel.length === 0 ? view.pickWord : view.reel.chooses ? qsTr("Choose %1").arg(view.reel.markerLabel) : qsTr("Open %1").arg(view.reel.markerLabel)
             Accessible.onPressAction: view.openRequested()
             x: view.c.x - width / 2
             y: view.c.y - height / 2
@@ -580,7 +582,7 @@ Item {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    text: hub.hasIcon ? qsTr("Open") : view.reel.markerLabel
+                    text: hub.hasIcon ? view.pickWord : view.reel.markerLabel
                     font.bold: true
                     font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.27) // scales with zoom (audit CT-22)
                     color: themePalette.windowText
