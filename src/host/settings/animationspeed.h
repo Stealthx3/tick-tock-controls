@@ -11,7 +11,8 @@
 //
 // Speeds (tick-tock-themes' ticktockrc conventions; maintainer, 2026-12-01):
 // standard is the default half-speed look, motionScale 1. Off 0 (instant),
-// faster 0.5, fast 0.75, slow 1.5, slower 2. The reel's and the dial's
+// faster 0.5, fast 2/3, slower 2; slow is no longer offered, and an old stored
+// one is half speed, as slower (2026-12-16). The reel's and the dial's
 // momentum follow the finger and have no speed.
 //
 //     ControlLayer { host: controls; motionScale: AnimationSpeed.motionScale }
