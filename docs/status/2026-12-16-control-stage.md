@@ -29,9 +29,9 @@ Approved by the maintainer on 2026-12-16 ("Build the morph now actually."), as t
 |---|---|---|---|
 | 16 December, morning | 1153 ms | not comparable | 7 |
 | with tick-tock-themes#155 | 641 ms | 10 ms | 0 |
-| with this, and tick-tock-home-search#111 | **34 ms** | 21 ms | 2 |
+| with this, and tick-tock-home-search#111 | **29 ms** | 20 ms | 1 |
 
-Without tick-tock-home-search#111 the first frame still takes 589 ms: the home program makes a hidden copy of every app's icon in the step of the choice itself, before anything can move. The two dropped frames are the view being drawn for the first time. Back: first frame 45 ms, none dropped.
+Without tick-tock-home-search#111 the first frame still takes 589 ms: the home program makes a hidden copy of every app's icon in the step of the choice itself, before anything can move. The dropped frame is the view being drawn for the first time. Back: first frame 14 ms, none dropped.
 
 **PLACEHOLDER:** the music control and the detent dial are not in the study; they follow the dial's and the reel's. The frame gate gives up after 250 ms in a window that draws nothing.
 
