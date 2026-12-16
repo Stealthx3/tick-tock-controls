@@ -3,7 +3,6 @@
 
 #include "dialcontroller.h"
 
-#include <QTimerEvent>
 #include <QVariantMap>
 
 namespace
@@ -20,11 +19,6 @@ double stepPercent(const ticktock::controls::BindingDescription &d, bool second)
 } // namespace
 
 using namespace ticktock::controls;
-
-namespace
-{
-constexpr int frameMs = 16;
-}
 
 DialController::DialController(Binding *binding, const QString &bindingId, const QString &title, bool detent, QObject *parent)
     : QObject(parent)
@@ -59,21 +53,20 @@ double DialController::now() const
 
 void DialController::animate()
 {
-    if (m_model->moving() && !m_frames.isActive()) {
-        m_lastFrame = m_clock.elapsed();
-        m_frames.start(frameMs, this);
+    if (m_model->moving()) {
+        m_frames.run();
     }
 }
 
 void DialController::advance(double ms)
 {
-    m_frames.stop();
+    m_frames.halt();
     m_model->advance(ms);
 }
 
 void DialController::stop()
 {
-    m_frames.stop();
+    m_frames.halt();
     if (m_model->moving()) {
         m_model->stop();
         Q_EMIT changed();
@@ -87,17 +80,10 @@ void DialController::toggleMute()
     }
 }
 
-void DialController::timerEvent(QTimerEvent *event)
+void DialController::frame(double ms)
 {
-    if (event->timerId() != m_frames.timerId()) {
-        QObject::timerEvent(event);
-        return;
-    }
-    const qint64 t = m_clock.elapsed();
-    const bool still = !m_model->advance(double(t - m_lastFrame));
-    m_lastFrame = t;
-    if (still) {
-        m_frames.stop();
+    if (!m_model->advance(ms)) {
+        m_frames.halt();
     }
 }
 

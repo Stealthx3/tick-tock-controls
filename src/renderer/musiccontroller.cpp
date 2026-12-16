@@ -4,7 +4,6 @@
 #include "musiccontroller.h"
 
 #include <QMetaObject>
-#include <QTimerEvent>
 #include <QVariantMap>
 
 #include <algorithm>
@@ -14,7 +13,6 @@ using namespace ticktock::controls;
 
 namespace
 {
-constexpr int frameMs = 16;
 constexpr int noticeMs = 4000; ///< PLACEHOLDER.
 constexpr int secondMs = 250; // PLACEHOLDER: how often the place is drawn anew while it plays
 
@@ -275,25 +273,21 @@ double MusicController::now() const
 
 void MusicController::animate()
 {
-    if (m_model->busy() && !m_frames.isActive()) {
-        m_frames.start(frameMs, this);
+    if (m_model->busy()) {
+        m_frames.run();
     }
 }
 
-void MusicController::timerEvent(QTimerEvent *event)
+void MusicController::frame(double)
 {
-    if (event->timerId() != m_frames.timerId()) {
-        QObject::timerEvent(event);
-        return;
-    }
     if (!m_model->advance(now())) {
-        m_frames.stop();
+        m_frames.halt();
     }
 }
 
 void MusicController::advance(double ms)
 {
-    m_frames.stop();
+    m_frames.halt();
     m_ahead += ms;
     m_model->advance(now());
 }

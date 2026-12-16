@@ -3,11 +3,10 @@
 //
 // The A to Z reel (core reel.h) for QML: what ReelView draws. ControlHost
 // makes one when a level of more than eight items, or a reel slice, opens.
-// It runs the reel's spin on a frame timer.
+// It runs the reel's spin on the frame clock.
 
 #pragma once
 
-#include <QBasicTimer>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
@@ -16,6 +15,8 @@
 #include <QPointF>
 #include <QVariantList>
 #include <qqmlregistration.h>
+
+#include "frameclock.h"
 
 #include <reel.h>
 
@@ -239,7 +240,8 @@ Q_SIGNALS:
     void hubLitChanged();
 
 protected:
-    void timerEvent(QTimerEvent *event) override;
+    /// One frame of a motion the model works out (FrameClock).
+    void frame(double ms);
 
 private:
     bool m_chooses = false;
@@ -250,8 +252,9 @@ private:
     std::unique_ptr<ticktock::controls::ReelModel> m_model;
     QString m_title;
     QElapsedTimer m_clock;
-    QBasicTimer m_frames;
-    qint64 m_lastFrame = 0;
+    FrameClock m_frames{[this](double ms) {
+        frame(ms);
+    }};
     bool m_hubHovered = false;
     bool m_hubHeld = false;
 
