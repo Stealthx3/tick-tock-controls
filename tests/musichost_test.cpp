@@ -7,7 +7,9 @@
 
 #include <QAccessible>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QIcon>
+#include <QLineF>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -74,6 +76,27 @@ class MusicHostTest : public QObject
             }
         }
         return nullptr;
+    }
+    static QQuickItem *find(QQuickItem *from, const QString &name)
+    {
+        if (from->objectName() == name) {
+            return from;
+        }
+        for (QQuickItem *c : from->childItems()) {
+            if (QQuickItem *found = find(c, name)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+    /// How see-through an item is, with all it is in.
+    static double shown(QQuickItem *item)
+    {
+        double o = 1;
+        for (; item; item = item->parentItem()) {
+            o *= item->isVisible() ? item->opacity() : 0;
+        }
+        return o;
     }
     void shoot(const QString &name)
     {
@@ -262,6 +285,83 @@ private Q_SLOTS:
         QVERIFY(get("reel"));
         call("back");
         QVERIFY(music());
+    }
+
+    void morePlayersHaveTheTickRing()
+    {
+        // The reel of the players without a pill has the tick ring of every
+        // reel: the look's own (ThemedLook's reelRing, the Apps reel's too),
+        // its inner edge on the reel's rim and its centre the reel's, in
+        // every frame of a zoom. The music control draws its own ring, so the
+        // look's shows only while that reel is open.
+        open({640, 400}, 9);
+        auto *window = qobject_cast<QQuickWindow *>(m_window.get());
+        QQuickItem *ring = find(window->contentItem(), u"reelRing"_s);
+        QQuickItem *shape = find(window->contentItem(), u"reelRingShape"_s);
+        QQuickItem *look = ring;
+        while (look && !look->property("controlRingShown").isValid()) {
+            look = look->parentItem();
+        }
+        if (!shape || !look) {
+            QSKIP("needs tick-tock-themes with controlRingShown");
+        }
+        QVERIFY(!ring->isVisible());
+        click(polar(55, orbit())); // More
+        QVERIFY(get("reel") && !music());
+        QVERIFY(ring->isVisible() && shape->isVisible());
+        QQuickItem *disc = layerItem(u"reelDisc"_s);
+        QVERIFY(disc);
+        const auto apart = [&] {
+            QQuickItem *stage = window->contentItem();
+            const QPointF centre = disc->mapToItem(stage, QPointF(disc->width() / 2, disc->height() / 2));
+            const double rim = QLineF(centre, disc->mapToItem(stage, QPointF(disc->width(), disc->height() / 2))).length();
+            const QPointF ringCentre = shape->mapToItem(stage, QPointF(0, 0));
+            const double inner = QLineF(ringCentre, shape->mapToItem(stage, QPointF(shape->property("r0").toDouble(), 0))).length();
+            return std::max(QLineF(centre, ringCentre).length(), std::abs(rim - inner));
+        };
+        QTRY_VERIFY2(apart() < 0.1, qPrintable(QString::number(apart())));
+        shoot(u"hosted-more-ring"_s);
+        // A zoom: they grow as one.
+        m_host->setProperty("zoomMs", 300);
+        call("zoomBy", 4);
+        const double to = m_pie->property("controlZoom").toDouble();
+        int frames = 0;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 5000 && m_host->property("shownZoom").toDouble() != to) {
+            QVERIFY2(apart() < 0.1, qPrintable(u"frame %1: %2"_s.arg(frames).arg(apart())));
+            ++frames;
+            QTest::qWait(1);
+        }
+        QVERIFY(frames > 2);
+        QTRY_VERIFY2(apart() < 0.1, qPrintable(QString::number(apart())));
+        m_host->setProperty("zoomMs", 0);
+        call("zoomBy", -4);
+        // Back to the music control: the ring stays while the reel fades
+        // out, under the music control's own ring fading in; then that alone.
+        call("back");
+        QVERIFY(music());
+        QVERIFY(ring->isVisible());
+        QTRY_VERIFY(!ring->isVisible());
+        // A player chosen there: the same.
+        click(polar(55, orbit()));
+        QTest::qWait(200); // the music control has faded out
+        QVERIFY(get("reel") && ring->isVisible());
+        call("select");
+        QVERIFY(music() && ring->isVisible());
+        QTRY_VERIFY(!ring->isVisible());
+        // Back before the music control had faded out: it fades back in,
+        // and the ring goes once it is there.
+        click(polar(55, orbit()));
+        call("back");
+        QVERIFY(music() && ring->isVisible());
+        QTRY_VERIFY(!ring->isVisible());
+        QTRY_COMPARE(layerItem(u"musicTitle"_s) ? shown(layerItem(u"musicTitle"_s)) : 0.0, 1.0);
+        // Closed with the pie from the reel: nothing is left on.
+        click(polar(55, orbit()));
+        call("dismiss");
+        QVERIFY(!ring->isVisible() || !m_pie->property("open").toBool());
+        QTRY_COMPARE(look->property("controlRingShown").toBool(), false);
     }
 
     void itFoldsAwayWithoutAWord()
