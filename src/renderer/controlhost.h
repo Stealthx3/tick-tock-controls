@@ -308,6 +308,9 @@ Q_SIGNALS:
     /// and audible tick (rule 2.9). No haptic route exists yet (docs/status.md,
     /// "Check first"); a host may play a sound here.
     void ticked(const QString &control, int direction);
+    /// The music control's Shuffle or Repeat switched: on, or off (its sound
+    /// is a flip slice's).
+    void flipped(const QString &control, bool on);
     /// A pulse of the vibration that builds as a slice is pulled toward its
     /// notch (rule 2.14), strength 0 to 1. A host may buzz or play it.
     void pulsed(const QString &control, double strength);

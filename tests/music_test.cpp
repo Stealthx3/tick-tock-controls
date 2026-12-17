@@ -147,6 +147,10 @@ private Q_SLOTS:
             r.model.press(p, r.t);
             return r.model.release(p, r.t += 50);
         };
+        QList<bool> flips;
+        r.model.flipped = [&flips](bool on) {
+            flips << on;
+        };
         QCOMPARE(click({400, 300}), MusicModel::Outcome::None);
         click(r.slice(90));
         click(r.slice(270));
@@ -161,6 +165,9 @@ private Q_SLOTS:
         QCOMPARE(r.player.calls,
                  (QStringList{QStringLiteral("playPause"), QStringLiteral("next"), QStringLiteral("previous"), QStringLiteral("shuffle 1"), QStringLiteral("loop 1"),
                               QStringLiteral("loop 2"), QStringLiteral("loop 0")})); // off, all, one, off
+        // Each turns over with a flip slice's sound: Shuffle on, Repeat on,
+        // still on (one), off (maintainer, 2026-12-17).
+        QCOMPARE(flips, (QList<bool>{true, true, true, false}));
         QCOMPARE(click(r.slice(0)), MusicModel::Outcome::OpenVolume);
         QCOMPARE(click(r.model.backCenter()), MusicModel::Outcome::Back);
         // Let go elsewhere: nothing.
@@ -517,6 +524,24 @@ private Q_SLOTS:
         r.run(2100); // no answer at all: the player's again
         QVERIFY(near(r.model.volume(), 0.4, 1e-9));
         QVERIFY(!r.model.busy());
+    }
+
+    // The volume's steps report themselves (the volume's own tick sound,
+    // maintainer 2026-12-17); without that callback they tick as before.
+    void volumeStepsAreTheVolumes()
+    {
+        Rig r;
+        QList<int> volumeTicks;
+        r.model.volumeTicked = [&volumeTicks](int d) {
+            volumeTicks << d;
+        };
+        r.model.stepVolume(1, r.t);
+        r.model.stepVolume(-1, r.t);
+        QCOMPARE(volumeTicks, (QList<int>{1, -1}));
+        QVERIFY(r.ticks.isEmpty());
+        r.model.volumeTicked = nullptr;
+        r.model.stepVolume(1, r.t);
+        QCOMPARE(r.ticks, QList<int>{1});
     }
 
     void keysAndTheStick()

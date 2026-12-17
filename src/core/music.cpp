@@ -721,10 +721,16 @@ MusicModel::Outcome MusicModel::activate(MusicPart part)
         break;
     case MusicPart::Shuffle:
         m_player.setShuffle(!m_state.shuffle);
+        if (flipped) {
+            flipped(!m_state.shuffle);
+        }
         break;
     case MusicPart::Repeat: { // off, all, one
         using Loop = MusicPlayer::Loop;
         m_player.setLoop(m_state.loop == Loop::Off ? Loop::List : m_state.loop == Loop::List ? Loop::Track : Loop::Off);
+        if (flipped) {
+            flipped(m_state.loop != Loop::Track); // off when it was "one"
+        }
         break;
     }
     case MusicPart::Volume:
@@ -771,7 +777,9 @@ void MusicModel::stepVolume(int steps, double time)
     m_volumeAsked = to;
     m_volumeSince = time;
     m_player.setVolume(to);
-    if (ticked) {
+    if (volumeTicked) {
+        volumeTicked(moved > 0 ? 1 : -1);
+    } else if (ticked) {
         ticked(moved > 0 ? 1 : -1);
     }
     notify();

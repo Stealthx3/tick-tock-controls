@@ -2821,10 +2821,12 @@ Item {
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
         QCOMPARE(heard(), QStringList{QStringLiteral("detent")});
         QMetaObject::invokeMethod(host, "back");
-        click(sliceCentre(pie, 0)); // the dial
+        click(sliceCentre(pie, 0)); // the dial, bound to the volume
         QTest::qWait(40);
         QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
-        QCOMPARE(heard(), QStringList{QStringLiteral("tick")});
+        // A volume ticks with the volume's own glass tick, as the wheel over
+        // the Timepiece's volume does (maintainer, 2026-12-17).
+        QCOMPARE(heard(), QStringList{QStringLiteral("detent")});
         QMetaObject::invokeMethod(host, "back");
         QMetaObject::invokeMethod(pie, "dismiss");
         summon();

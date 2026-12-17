@@ -828,6 +828,14 @@ void ControlHost::openMusic()
         ++m_ticks;
         Q_EMIT ticked(QStringLiteral("music"), d);
     });
+    // Its volume steps tick as every volume does (maintainer, 2026-12-17).
+    connect(m_music, &MusicController::volumeTicked, this, [this](int d) {
+        ++m_ticks;
+        Q_EMIT ticked(QStringLiteral("music-volume"), d);
+    });
+    connect(m_music, &MusicController::flipped, this, [this](bool on) {
+        Q_EMIT flipped(QStringLiteral("music"), on);
+    });
     // Back, or the last player has gone: from its dial or reel too.
     connect(m_music, &MusicController::backRequested, this, [this] {
         invokePie("back");
