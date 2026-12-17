@@ -8,7 +8,8 @@
 #   AccentColor       Plasma's accent color (kdeglobals, plasma-apply-colorscheme)
 #   NightLight        brightness (PowerDevil) with KWin's night light, a pair
 #   AnimationSpeed    the animation speed setting in ~/.config/ticktockrc
-#   MediaVolume       the current media player's own volume
+#   MediaVolume       the current media player's volume: its own, else its
+#                     PipeWire streams' (StreamVolume, with WirePlumber)
 #   MediaPlayerSource whatever is playing, over MPRIS (docs/media-player.md)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Network Qml Quick)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config KIO Service WindowSystem)
@@ -30,8 +31,11 @@ target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Network KF6::Servi
 # This component's settings in ~/.config/ticktockrc (KConfigXT, decision 18).
 kconfig_add_kcfg_files(TickTockControlsDesktopQml settings/controlssettings.kcfgc)
 if(WIREPLUMBER_FOUND)
-    target_sources(TickTockControlsDesktopQml PRIVATE bindings/outputvolume.cpp bindings/outputvolume.h)
+    target_sources(TickTockControlsDesktopQml PRIVATE bindings/outputvolume.cpp bindings/outputvolume.h
+        bindings/streamvolume.cpp bindings/streamvolume.h)
     target_link_libraries(TickTockControlsDesktopQml PRIVATE PkgConfig::WIREPLUMBER)
+    # MediaVolume falls back to a player's sound streams (StreamVolume).
+    target_compile_definitions(TickTockControlsDesktopQml PRIVATE TICKTOCK_CONTROLS_STREAM_VOLUME=1)
 else()
     message(STATUS "tick-tock-controls: libwireplumber-0.5 not found; the output volume binding is not built")
 endif()

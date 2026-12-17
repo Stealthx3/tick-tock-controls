@@ -4,7 +4,8 @@
 #
 # The output volume binding against a real PipeWire and WirePlumber, in a
 # private runtime folder on a private session bus, with a two-channel null
-# sink as the default output. Every process started here is killed on exit
+# sink as the default output, and PipeWire's PulseAudio server where it is
+# installed. Every process started here is killed on exit
 # (by PID: dash keeps no job list). Exit 77 skips.
 #   outputvolume-real.sh <output volume test program>
 set -u
@@ -29,6 +30,13 @@ pids="$pids $!"
 sleep 0.5
 wireplumber >"$home/wireplumber.log" 2>&1 &
 pids="$pids $!"
+# PipeWire's PulseAudio server where it is installed, for the media volume's
+# PulseAudio clients (browsers play through it); TT_PULSE says it is up.
+if command -v pipewire-pulse >/dev/null 2>&1; then
+    pipewire-pulse >"$home/pipewire-pulse.log" 2>&1 &
+    pids="$pids $!"
+    export TT_PULSE=1
+fi
 sleep 1
 # node.always-process keeps both running: PipeWire 1.4 (Debian 13) drops a
 # volume set on a suspended null node, so none of the tests' volumes took.

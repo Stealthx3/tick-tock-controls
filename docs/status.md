@@ -466,6 +466,7 @@ The duplicate ids that #20 brought in reached main because CI did not lint (fixe
 - **A live Plasma session**: the screen tint following the night light pad on a real display (the lab checks KWin's values, not gamma on screen), and brightness through a real PowerDevil;
   running apps restyling as the accent color wheel turns (the lab checks kdeglobals and the tool, not apps on screen), and how fast the tool's runs feel while turning.
 - **Real audio hardware**: volume through a device's route (WirePlumber's mixer API handles it; only a null sink is tested).
+- **Real browsers**: the music control's volume for Firefox and Chromium through their PipeWire streams, also as Flatpak and Snap apps (only stand-in players and streams are tested; `docs/status/2026-12-16-music-browser-volume.md`).
 
 ## Decision log
 

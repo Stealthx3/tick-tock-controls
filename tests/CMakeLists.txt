@@ -194,6 +194,24 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
             add_test(NAME tick-tock-controls.host.output-volume
                 COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- sh ${CMAKE_CURRENT_SOURCE_DIR}/host/outputvolume-real.sh $<TARGET_FILE:controls_outputvolume_test>)
             set_tests_properties(tick-tock-controls.host.output-volume PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+
+            # The media volume by a player's PipeWire streams, with fake
+            # players and stand-in streams, in the same private PipeWire.
+            pkg_check_modules(PIPEWIRE_FOR_TESTS IMPORTED_TARGET libpipewire-0.3)
+            if(PIPEWIRE_FOR_TESTS_FOUND)
+                add_executable(controls_streamvolume_test host/streamvolume_test.cpp
+                    ${PROJECT_SOURCE_DIR}/src/host/bindings/streamvolume.cpp ${PROJECT_SOURCE_DIR}/src/host/bindings/mediavolume.cpp)
+                foreach(_source mediaplayersource mprisplayer mprisvalues covercache)
+                    target_sources(controls_streamvolume_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host/media/${_source}.cpp)
+                endforeach()
+                target_include_directories(controls_streamvolume_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host ${PROJECT_SOURCE_DIR}/src/host/media ${PROJECT_SOURCE_DIR}/src/host/bindings)
+                target_compile_definitions(controls_streamvolume_test PRIVATE TICKTOCK_CONTROLS_STREAM_VOLUME=1)
+                target_link_libraries(controls_streamvolume_test PRIVATE Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test
+                    KF6::Service KF6::KIOGui KF6::WindowSystem PkgConfig::WIREPLUMBER PkgConfig::PIPEWIRE_FOR_TESTS tick_tock_controls_valuebinding)
+                add_test(NAME tick-tock-controls.host.media-volume-streams
+                    COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- sh ${CMAKE_CURRENT_SOURCE_DIR}/host/outputvolume-real.sh $<TARGET_FILE:controls_streamvolume_test>)
+                set_tests_properties(tick-tock-controls.host.media-volume-streams PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 90 SKIP_RETURN_CODE 77)
+            endif()
         endif()
 
         # The same binding against a real KWin's night light, where kwin_wayland is installed.
