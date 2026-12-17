@@ -251,6 +251,12 @@ public:
 
     std::function<void()> changed;
     std::function<void(int direction)> ticked; ///< The place passed a tick mark.
+    /// The volume moved a step (unset: ticked instead). Its sound is the
+    /// volume's, as on the Timepiece (maintainer, 2026-12-17).
+    std::function<void(int direction)> volumeTicked;
+    /// Shuffle or Repeat was switched: `on`, or off. Every switch in a pie
+    /// sounds as it turns (maintainer, 2026-12-17).
+    std::function<void(bool on)> flipped;
 
 private:
     double limit() const; ///< The last place the ring goes to, a whole second.

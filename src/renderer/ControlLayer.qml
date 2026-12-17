@@ -55,7 +55,12 @@ Item {
         const s = root.sound
         if (!s)
             return
-        const event = control === "detent-dial" ? "detent" : control === "pull" ? "notch" : ""
+        // A volume ticks with the volume's own fine glass tick wherever it is
+        // turned: the Timepiece's wheel, a dial bound to a volume, the music
+        // control's volume (maintainer, 2026-12-17).
+        const volume = control === "music-volume"
+            || (control === "dial" && root.host && root.host.dial && /-volume$/.test(root.host.dial.bindingId))
+        const event = control === "detent-dial" || volume ? "detent" : control === "pull" ? "notch" : ""
         if (event !== "" && typeof s.play === "function") {
             const now = Date.now()
             if (now - (lastPlayed[event] ?? -1e9) < 28)
@@ -73,6 +78,14 @@ Item {
         target: root.host
         function onTicked(control: string, direction: int) {
             root.soundStep(control)
+        }
+        // Shuffle and Repeat turn over like every switch in a pie, with its
+        // sound (maintainer, 2026-12-17).
+        function onFlipped(control: string, on: bool) {
+            const s = root.sound
+            if (s && typeof s.play === "function")
+                s.play(on || !(ActiveTheme.theme && ActiveTheme.theme.sounds && "flipOff" in ActiveTheme.theme.sounds) ? "flip" : "flipOff",
+                       root.soundCategory)
         }
     }
 

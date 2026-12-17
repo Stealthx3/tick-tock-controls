@@ -147,6 +147,12 @@ MusicController::MusicController(QObject *source, const QString &title, QObject 
     m_model->ticked = [this](int direction) {
         Q_EMIT ticked(direction);
     };
+    m_model->volumeTicked = [this](int direction) {
+        Q_EMIT volumeTicked(direction);
+    };
+    m_model->flipped = [this](bool on) {
+        Q_EMIT flipped(on);
+    };
     m_player->source = nullptr;
     setSource(source);
 }

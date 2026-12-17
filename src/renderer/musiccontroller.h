@@ -214,6 +214,10 @@ Q_SIGNALS:
     void moved(); ///< The place in the song.
     void coastsChanged();
     void ticked(int direction);
+    /// The volume moved a step (the volume's own tick sound).
+    void volumeTicked(int direction);
+    /// Shuffle or Repeat switched: on, or off.
+    void flipped(bool on);
     /// Back was pressed, or the last player went away: the control is only
     /// for a player (integration, 2026-12-16).
     void backRequested();
