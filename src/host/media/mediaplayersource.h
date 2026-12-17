@@ -147,6 +147,11 @@ public:
     double volume() const;
     bool hasVolume() const;
     bool canSetVolume() const;
+    /// The current player's process (the owner of its bus name; a Flatpak
+    /// app's is its D-Bus proxy), 0 without one; and the Flatpak app it runs
+    /// in, or empty. C++ only: MediaVolume finds its sound streams by them.
+    uint playerPid() const;
+    QString playerFlatpakApp() const;
     bool shuffle() const;
     bool hasShuffle() const;
     QString loop() const;

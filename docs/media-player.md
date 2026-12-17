@@ -55,7 +55,7 @@ Everything notifies with `changed()`, except where the table names another signa
 | `hasPosition` | bool | False when the player does not know where it is. |
 | `positionInterval` | ms, writable | How often `positionChanged()` comes while playing. 0, the default: never. Set it while the position is on screen, so nothing wakes up for it otherwise. |
 | `rate` | number | 1 is normal speed. |
-| `volume`, `hasVolume`, `canSetVolume` | number, bool, bool | 0 to 1 (a player may be above 1). `canSetVolume` also turns false when a player ignores the volume it is given, as Chromium does. |
+| `volume`, `hasVolume`, `canSetVolume` | number, bool, bool | 0 to 1 (a player may be above 1). `canSetVolume` also turns false when a player ignores the volume it is given, as Chromium does. Without it, `MediaVolume` uses the player's sound streams: see "Volume without MPRIS". |
 | `shuffle`, `hasShuffle` | bool | |
 | `loop`, `hasLoop` | string, bool | `"off"`, `"track"` or `"list"` |
 | `canControl`, `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek`, `canRaise`, `canQuit`, `canSetFullscreen` | bool | As the player says. The first six are false when `CanControl` is. |
@@ -86,6 +86,19 @@ A request that was sent and then failed gives `requestFailed(action)`, once: the
 
 `position` moves at once on a seek, and goes back if the seek fails. Every other property waits for the player.
 
+## Volume without MPRIS
+
+The volume dial's binding, `MediaVolume` (`media-volume`), sets the player's own MPRIS volume where it works. Browsers' doesn't: Firefox has none, and Chromium says yes and keeps its own. For those it sets the volume of the player's sound streams in PipeWire instead (`StreamVolume`, `src/host/bindings/streamvolume.h`, built with WirePlumber), as Plasma's applications sliders and `wpctl` would.
+
+- **When:** the player has no MPRIS volume, or its volume is read-only (`CanControl` false), or it has ignored one (a set of more than 10% that it kept, seen 1.5 s later). In that last case the value it ignored goes to its streams then. A player whose own volume works keeps using it, streams or not.
+- **Which streams** (`Stream/Output/Audio`): those played by the process that owns the player's bus name, or by any of its children (Chromium plays from a helper; Firefox from itself or a helper). A stream's processes are its `application.process.id` and its client's `pipewire.sec.pid`. For a Flatpak player, whose bus name the D-Bus proxy owns, those of the same Flatpak app: the stream's `pipewire.access.portal.app_id`, or the app its process runs in. Nothing is matched by name.
+- **The value:** WirePlumber's cubic scale, the one Plasma's sliders show; the loudest stream's. A set gives every stream of the player the same volume, and WirePlumber remembers it for the app as for any stream.
+- **Not available,** and the slice dimmed, when neither works: a browser with no stream open (it closes it a while after pausing), for one.
+- **One browser process plays for all its tabs:** this is the browser's volume, not the tab's.
+- `MediaVolume.route` says which is in use: `"player"`, `"stream"` or empty.
+
+Plasma's browser integration has a volume of its own (the page's), so a browser with it never needs this.
+
 ## Bringing the player forward
 
 `openPlayer()` brings the current player to the front, if `canOpenPlayer`; then `playerOpened()`, or `requestFailed("openPlayer")`.
@@ -113,5 +126,7 @@ A request that was sent and then failed gives `requestFailed(action)`, once: the
 A clock keeps the position. It is read over D-Bus when something happens (the player appears; its status, rate or track changes; a seek), and once more a second later, since many players give the old place at first. `Seeked` corrects it. A player that still says 0 after a second of playing does not know, and `hasPosition` turns false.
 
 ## Tests
+
+`tick-tock-controls.host.media-volume-streams`: `MediaVolume` with fake players and stand-in streams (silence into a null sink) in a private PipeWire and WirePlumber: a player without a volume and a stream of its own process (Firefox's way), one that ignores its volume with a stream from a child process (Chromium's), one whose volume works, another app's stream, which is never touched, and, where `pipewire-pulse` and `pacat` are installed, a PulseAudio client's stream, as browsers play. Skipped without PipeWire's tools.
 
 `tick-tock-controls.host.media-player`: fake players on a private bus that leave things out, send wrong types, ignore what they are told, hang, or go away in mid-call. With `TICKTOCK_REAL_PLAYER=1`, the same program only reads a real player on the session bus and compares the clock with the player's own position.

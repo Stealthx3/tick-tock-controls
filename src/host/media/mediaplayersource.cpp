@@ -521,6 +521,8 @@ double MediaPlayerSource::rate() const { return m_current ? m_current->rate() : 
 double MediaPlayerSource::volume() const { return m_current ? m_current->volume().value_or(1) : 1; }
 bool MediaPlayerSource::hasVolume() const { return m_current && m_current->volume(); }
 bool MediaPlayerSource::canSetVolume() const { return m_current && m_current->canSetVolume(); }
+uint MediaPlayerSource::playerPid() const { return m_current ? m_current->pid() : 0; }
+QString MediaPlayerSource::playerFlatpakApp() const { return m_current ? m_current->flatpakApp() : QString(); }
 bool MediaPlayerSource::shuffle() const { return m_current && m_current->shuffle().value_or(false); }
 bool MediaPlayerSource::hasShuffle() const { return m_current && m_current->shuffle(); }
 

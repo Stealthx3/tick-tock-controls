@@ -9,7 +9,7 @@ The home pie's Music (artbook rule 1.5), as the maintainer's version A of 2026-1
 | The view | `MusicView.qml`, `MusicSlice.qml`, `MusicPill.qml`, `CoverImage` |
 | The pills as a list | `MusicPills`, `src/renderer/musicpills.h` |
 | The player | `MediaPlayerSource`, [media-player.md](media-player.md) |
-| The volume dial's value | the binding `media-volume`: `MediaVolume`, `src/host/bindings/mediavolume.h` |
+| The volume dial's value | the binding `media-volume`: `MediaVolume`, `src/host/bindings/mediavolume.h`; for a browser, its sound streams ([media-player.md](media-player.md), "Volume without MPRIS") |
 
 **In the shell:** a menu slice with `"control": {"type": "music"}` opens it (tick-tock-pie-engine#127 or later). The host gives `ControlHost.mediaSource` a `MediaPlayerSource`, and a `MediaVolume` among the bindings. What opens in its place, its volume dial and the reel of the players behind More, is `ControlHost`'s own: Back there returns to the music control, and the pie engine sees one control all along, with one zoom (`control/music`).
 
