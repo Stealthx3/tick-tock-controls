@@ -2222,6 +2222,36 @@ Item {
         QVERIFY(!pie->property("open").toBool());
     }
 
+    void aTriggerPullFollowsAZoom()
+    {
+        // A gamepad's right trigger pulls while its left one zooms the pie
+        // out (controller row): the pull is measured again on the smaller
+        // pie, the trigger as far in as it was, and still confirms.
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        pie->setProperty("rememberZoom", false);
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon();
+        call("pointerMoved", sliceCentre(pie, 5));
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.5));
+        QVERIFY(pull());
+        const double rimBefore = rim();
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, -1));
+        pie->setProperty("rememberZoom", true);
+        QVERIFY(rim() < rimBefore);
+        QVERIFY(pull() && pull()->property("held").toBool());
+        QCOMPARE(pull()->property("rim").toDouble(), rim());
+        QVERIFY(std::abs(pull()->property("notch").toDouble() - notch * pie->property("zoom").toDouble()) < 1e-6);
+        QVERIFY(std::abs(pull()->property("progress").toDouble() - 0.5) < 1e-6);
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 1));
+        QVERIFY(pull()->property("locked").toBool());
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), QStringList{QStringLiteral("trash")});
+    }
+
     void aTriggerPullDoesNotTurnThePie()
     {
         if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
@@ -3147,6 +3177,369 @@ Item {
         QTest::qWait(60);
         QVERIFY(before.first()->property("flash").toDouble() > 0);
         QMetaObject::invokeMethod(host, "back");
+    }
+
+private:
+#ifdef TICKTOCK_INPUT_DATA
+    /// Round 32, item 35: a pie in the middle of a 1366 x 768 screen at zoom
+    /// 2.48 (eight notches), with Edit's child ring opened from the keyboard
+    /// (the desktop's child rings are the keyboard's, input matrix) and the
+    /// real PieInputArea in front. There the ring's rim leaves less than the
+    /// notch's least (48 px x zoom) before the farthest corner, so a pull to
+    /// that corner cannot snap.
+    struct SmallScreenRing {
+        const QRectF screen{0, 0, 1366, 768};
+        std::unique_ptr<QObject> object;
+        QQuickItem *area = nullptr;
+        QQuickWindow window;
+        std::unique_ptr<QPointingDevice> pad{QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad)};
+        QObject *pie = nullptr;
+        ~SmallScreenRing()
+        {
+            if (area) {
+                area->setProperty("controller", QVariant::fromValue<QObject *>(nullptr));
+                area->setParentItem(nullptr);
+            }
+            if (pie) {
+                QMetaObject::invokeMethod(pie, "dismiss");
+                pie->setProperty("screen", QRectF(0, 0, 1280, 800));
+                pie->setProperty("rememberZoom", true);
+            }
+        }
+    };
+
+    void openSmallScreenRing(SmallScreenRing &f)
+    {
+        f.object = inputArea();
+        f.area = qobject_cast<QQuickItem *>(f.object.get());
+        QVERIFY(f.area);
+        f.window.resize(f.screen.size().toSize());
+        f.area->setSize(f.screen.size());
+        f.area->setParentItem(f.window.contentItem());
+        f.pie = pie;
+        QMetaObject::invokeMethod(pie, "dismiss");
+        pie->setProperty("rememberZoom", false); // starts at 1, and saves nothing
+        pie->setProperty("screen", f.screen);
+        const char *json = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"file","label":"File","items":[
+          {"id":"open","label":"Open","action":{"type":"open"}},
+          {"id":"edit","label":"Edit","items":[
+            {"id":"copy","label":"Copy","action":{"type":"copy"}},{"id":"rename","label":"Rename","action":{"type":"rename"}},
+            {"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}},
+            {"id":"share","label":"Share","action":{"type":"share"}}]},
+          {"id":"info","label":"Info","action":{"type":"info"}},
+          {"id":"pin","label":"Pin","action":{"type":"pin"}}]}})";
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summonRingsAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(json)),
+                                          Q_ARG(QVariant, f.screen.center().x()), Q_ARG(QVariant, f.screen.center().y())));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 8)); // 1.12^8: about 2.48
+        const double zoom = pie->property("zoom").toDouble();
+        QVERIFY2(zoom > 2.47 && zoom < 2.5, qPrintable(QString::number(zoom)));
+        for (int steps = 0; newest(pie).value(QStringLiteral("aimedIndex")).toInt() != 1 && steps < 8; ++steps) {
+            key(f.area, Qt::Key_Down);
+        }
+        QCOMPARE(newest(pie).value(QStringLiteral("aimedIndex")).toInt(), 1);
+        key(f.area, Qt::Key_Return);
+        QCOMPARE(pie->property("levels").toList().size(), 2);
+        QCOMPARE(int(newest(pie).value(QStringLiteral("form")).toInt()), 6); // an arc of a child ring
+        QCOMPARE(newest(pie).value(QStringLiteral("slices")).toList().at(2).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Delete"));
+    }
+
+    QString ringState() const
+    {
+        const QVariantMap lv = newest(pie);
+        return QStringLiteral("zoom %1, level at %2,%3, form %4, inner %5, rim %6")
+            .arg(pie->property("zoom").toDouble())
+            .arg(lv.value(QStringLiteral("x")).toDouble())
+            .arg(lv.value(QStringLiteral("y")).toDouble())
+            .arg(lv.value(QStringLiteral("form")).toInt())
+            .arg(lv.value(QStringLiteral("innerRadius")).toDouble())
+            .arg(rim());
+    }
+
+    /// The mouse, through the input area; every point on screen.
+    void mouse(SmallScreenRing &f, QEvent::Type type, QPointF p)
+    {
+        QVERIFY2(p.x() >= 0 && p.y() >= 0 && p.x() <= f.screen.width() - 1 && p.y() <= f.screen.height() - 1,
+                 qPrintable(QStringLiteral("%1,%2 is off screen; %3").arg(p.x()).arg(p.y()).arg(ringState())));
+        QMouseEvent e(type, p, p, p, type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                      Qt::NoModifier, QPointingDevice::primaryPointingDevice());
+        QCoreApplication::sendEvent(f.area, &e);
+    }
+
+    /// The pointer's way into the screen corner nearest Delete's direction:
+    /// `to(d)` is the point d from the newest level's centre toward it, and
+    /// `pixel` the corner's own pixel, as far as a pointer goes.
+    struct CornerWay {
+        QPointF centre;
+        double direction = 0;
+        QPointF pixel;
+        QPointF to(double d) const
+        {
+            const double a = (direction - 90) * M_PI / 180;
+            return centre + QPointF(d * std::cos(a), d * std::sin(a));
+        }
+    };
+    /// The way to the screen corner farthest from the newest level's centre
+    /// (where several are, within a pixel, the nearest way round from `dir`).
+    CornerWay cornerWay(const SmallScreenRing &f, double dir) const
+    {
+        const QVariantMap lv = newest(pie);
+        CornerWay w;
+        w.centre = QPointF(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const QList<QPointF> corners{f.screen.topLeft(), f.screen.topRight(), f.screen.bottomRight(), f.screen.bottomLeft()};
+        double farthest = 0;
+        for (const QPointF &k : corners) {
+            farthest = std::max(farthest, QLineF(w.centre, k).length());
+        }
+        double best = 360;
+        for (const QPointF &k : corners) {
+            if (QLineF(w.centre, k).length() < farthest - 1) {
+                continue;
+            }
+            const double a = std::remainder(std::atan2(k.x() - w.centre.x(), w.centre.y() - k.y()) * 180 / M_PI - dir, 360);
+            if (std::abs(a) < std::abs(best)) {
+                best = a;
+                w.direction = dir + a;
+                w.pixel = QPointF(std::min(k.x(), f.screen.width() - 1), std::min(k.y(), f.screen.height() - 1));
+            }
+        }
+        return w;
+    }
+
+    /// Press on Delete and pull it out past the rim, round toward the
+    /// farthest screen corner and `out` px past the rim that way. Returns
+    /// that way.
+    CornerWay pullTowardTheCorner(SmallScreenRing &f, double out)
+    {
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const double dir = lv.value(QStringLiteral("slices")).toList().at(2).toMap().value(QStringLiteral("center")).toDouble();
+        const double r = rim();
+        const auto around = [&](double angle, double d) {
+            const double a = (angle - 90) * M_PI / 180;
+            return c + QPointF(d * std::cos(a), d * std::sin(a));
+        };
+        const CornerWay way = cornerWay(f, dir);
+        const QPointF press = sliceCentre(pie, 2);
+        mouse(f, QEvent::MouseMove, press);
+        mouse(f, QEvent::MouseButtonPress, press);
+        for (double d = (lv.value(QStringLiteral("innerRadius")).toDouble() + r) / 2; d <= r + 4; d += 6) {
+            mouse(f, QEvent::MouseMove, around(dir, d));
+        }
+        for (int i = 1; i <= 12; ++i) {
+            mouse(f, QEvent::MouseMove, around(dir + (way.direction - dir) * i / 12, r + 4 + i));
+        }
+        for (double d = r + 20; d < r + out; d += 4) {
+            mouse(f, QEvent::MouseMove, way.to(d));
+        }
+        mouse(f, QEvent::MouseMove, way.to(r + out));
+        return way;
+    }
+
+    /// On from where the pointer is, toward the corner and into its pixel.
+    void onIntoTheCorner(SmallScreenRing &f, const CornerWay &way, double from)
+    {
+        for (double d = from; f.screen.adjusted(0, 0, -1, -1).contains(way.to(d + 4)); d += 4) {
+            mouse(f, QEvent::MouseMove, way.to(d));
+        }
+        mouse(f, QEvent::MouseMove, way.pixel);
+    }
+
+    /// One notch out, by `input`, through the input area.
+    void zoomOutBy(SmallScreenRing &f, const QString &input, QPointF at)
+    {
+        const double z = pie->property("zoom").toDouble();
+        if (input == QLatin1String("mouse-wheel") || input == QLatin1String("touchpad-scroll")) {
+            QWheelEvent e(at, at, QPoint(), QPoint(0, -120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false, Qt::MouseEventNotSynthesized,
+                          input == QLatin1String("mouse-wheel") ? QPointingDevice::primaryPointingDevice() : f.pad.get());
+            QCoreApplication::sendEvent(f.area, &e);
+        } else if (input == QLatin1String("keys")) {
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Minus, Qt::ControlModifier, QStringLiteral("-"));
+            QCoreApplication::sendEvent(f.area, &press);
+            QKeyEvent release(QEvent::KeyRelease, Qt::Key_Minus, Qt::ControlModifier, QStringLiteral("-"));
+            QCoreApplication::sendEvent(f.area, &release);
+        } else if (input == QLatin1String("touchpad-pinch")) {
+            for (int i = 0; i < 8 && pie->property("zoom").toDouble() == z; ++i) {
+                QNativeGestureEvent e(Qt::ZoomNativeGesture, f.pad.get(), 2, at, at, at, -0.03, QPointF());
+                QCoreApplication::sendEvent(f.area, &e);
+            }
+        } else if (input == QLatin1String("touch-pinch")) {
+            for (int i = 0; i < 8 && pie->property("zoom").toDouble() == z; ++i) {
+                QMetaObject::invokeMethod(f.area, "touchPinch", Q_ARG(qreal, -0.03));
+            }
+        } else if (input == QLatin1String("gamepad")) {
+            QMetaObject::invokeMethod(f.area, "gamepadTrigger", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 1));
+            QMetaObject::invokeMethod(f.area, "gamepadTrigger", Q_ARG(QString, QStringLiteral("left")), Q_ARG(qreal, 0));
+        }
+        QVERIFY2(pie->property("zoom").toDouble() < z, qPrintable(QStringLiteral("%1 did not zoom out: %2").arg(input, ringState())));
+    }
+
+    /// From the held pointer at `from`: in to just past the rim, round to the
+    /// screen corner farthest from the centre (of those, the nearest way
+    /// round) and into it.
+    void swingIntoTheFarthestCorner(SmallScreenRing &f, QPointF from)
+    {
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const double at = rim() + 20;
+        const double a0 = std::atan2(from.x() - c.x(), c.y() - from.y()) * 180 / M_PI;
+        CornerWay way = cornerWay(f, a0);
+        const auto around = [&](double angle, double d) {
+            const double a = (angle - 90) * M_PI / 180;
+            return c + QPointF(d * std::cos(a), d * std::sin(a));
+        };
+        for (double d = QLineF(c, from).length(); d > at; d -= 4) {
+            mouse(f, QEvent::MouseMove, around(a0, d));
+        }
+        const double turn = std::remainder(way.direction - a0, 360);
+        const int steps = std::max(12, int(std::abs(turn) / 3));
+        for (int i = 1; i <= steps; ++i) {
+            mouse(f, QEvent::MouseMove, around(a0 + turn * i / steps, at));
+        }
+        onIntoTheCorner(f, way, at);
+    }
+#endif
+
+private Q_SLOTS:
+
+    void aChildRingPullWorksAfterZoomingOut_data()
+    {
+        QTest::addColumn<QString>("input");
+        for (const char *row : {"mouse-wheel", "touchpad-scroll", "keys", "touchpad-pinch", "touch-pinch", "gamepad"}) {
+            QTest::newRow(row) << QString::fromLatin1(row);
+        }
+    }
+
+    // Round 32, item 35 (the maintainer, 2026-12-17): where a child ring's
+    // pull cannot reach its notch, zooming the pie out resolves it. A pull
+    // into the farthest corner at zoom 2.48 does not snap; zoomed out a
+    // notch by each input that zooms, the same pull snaps and confirms. The
+    // reach and the notch are taken at the zoom the pull starts at.
+    //
+    // The ring is the keyboard's, and the pull is the mouse's: once the
+    // mouse is used, its layout (node chain) applies at the next zoom (audit
+    // LW-30), so the ring opens again as a pie of its own, smaller and
+    // whole. Only the gamepad's trigger makes the gamepad the input again,
+    // and there the ring stays a ring, smaller.
+    void aChildRingPullWorksAfterZoomingOut()
+    {
+#ifndef TICKTOCK_INPUT_DATA
+        QSKIP("needs tick-tock-input's QML module and data (TICKTOCK_INPUT_QML_DIR and TICKTOCK_INPUT_MATRIX)");
+#else
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        QFETCH(QString, input);
+        SmallScreenRing f;
+        openSmallScreenRing(f);
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        const double ringBefore = rim();
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        CornerWay way = pullTowardTheCorner(f, 20);
+        QVERIFY2(pull() && pull()->property("held").toBool(), qPrintable(ringState()));
+        onIntoTheCorner(f, way, rim() + 20);
+        QVERIFY2(!pull()->property("locked").toBool(), qPrintable(ringState()));
+        mouse(f, QEvent::MouseButtonRelease, way.pixel);
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+        QTRY_VERIFY(!pull());
+
+        zoomOutBy(f, input, f.screen.center());
+        const double zoom = pie->property("zoom").toDouble();
+        QVERIFY2(zoom < 2.44, qPrintable(ringState())); // tables in docs/status/2026-12-17-child-ring-zoom-out.md
+        QVERIFY2(rim() < ringBefore, qPrintable(ringState()));
+        QCOMPARE(int(newest(pie).value(QStringLiteral("form")).toInt()) == 6, input == QLatin1String("gamepad"));
+        way = pullTowardTheCorner(f, 20);
+        QVERIFY2(pull() && pull()->property("held").toBool(), qPrintable(ringState()));
+        QVERIFY2(std::abs(pull()->property("rim").toDouble() - rim()) < 1e-6, qPrintable(ringState()));
+        onIntoTheCorner(f, way, rim() + 20);
+        QVERIFY2(pull()->property("locked").toBool(), qPrintable(ringState()));
+        mouse(f, QEvent::MouseButtonRelease, way.pixel);
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList().last(), QStringLiteral("trash"));
+        QVERIFY(!pie->property("open").toBool());
+#endif
+    }
+
+    void aZoomInTheMiddleOfAPullMeasuresItAgain_data()
+    {
+        QTest::addColumn<QString>("input");
+        QTest::addColumn<bool>("toTheCorner");
+        QTest::newRow("mouse wheel (the ring becomes a pie), on into the corner") << "mouse-wheel" << true;
+        QTest::newRow("mouse wheel (the ring becomes a pie), let go early") << "mouse-wheel" << false;
+        QTest::newRow("gamepad (the ring stays), on into the corner") << "gamepad" << true;
+        QTest::newRow("gamepad (the ring stays), let go early") << "gamepad" << false;
+    }
+
+    // A zoom while a slice is pulled: the pull is measured again at the new
+    // zoom, from the new rim, with the pointer where it is, so it goes on
+    // with the slice still in hand. Before, it kept the old centre, rim and
+    // notch: drawn where the ring no longer was, the pie turned the wrong way
+    // on the next move, and where the ring had become a pie elsewhere, the
+    // release of a pull let go early chose whatever slice of the new pie lay
+    // at the old one's Delete.
+    void aZoomInTheMiddleOfAPullMeasuresItAgain()
+    {
+#ifndef TICKTOCK_INPUT_DATA
+        QSKIP("needs tick-tock-input's QML module and data (TICKTOCK_INPUT_QML_DIR and TICKTOCK_INPUT_MATRIX)");
+#else
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        QFETCH(QString, input);
+        QFETCH(bool, toTheCorner);
+        SmallScreenRing f;
+        openSmallScreenRing(f);
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        const QPointF held = pullTowardTheCorner(f, 60).to(rim() + 60);
+        QVERIFY2(pull() && pull()->property("held").toBool(), qPrintable(ringState()));
+        QVERIFY(pull()->property("stretch").toDouble() > 0);
+        zoomOutBy(f, input, held);
+        // Still in hand, measured at the new zoom from the new centre and rim.
+        QVERIFY2(pull() && pull()->property("held").toBool(), qPrintable(ringState()));
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        QVERIFY2(QLineF(pull()->property("center").toPointF(), c).length() < 1e-6, qPrintable(ringState()));
+        QVERIFY2(std::abs(pull()->property("rim").toDouble() - rim()) < 1e-6, qPrintable(ringState()));
+        QCOMPARE(pull()->property("grab").toDouble(), rim());
+        const double zoom = pie->property("zoom").toDouble();
+        QVERIFY(pull()->property("notch").toDouble() <= 110 * zoom + 1e-6);
+        QVERIFY2(std::abs(pull()->property("stretch").toDouble() - std::max(0.0, QLineF(c, held).length() - rim())) < 1e-6, qPrintable(ringState()));
+        // On the next move the pie turns Delete toward the pointer.
+        const QPointF next = held + QPointF(1, 1);
+        mouse(f, QEvent::MouseMove, next);
+        const double toward = std::atan2(next.x() - c.x(), c.y() - next.y()) * 180 / M_PI;
+        // As drawn: the level's own turn, plus the engine's turn by a
+        // transform where it has one (pie-engine#117; see newestTurn()).
+        double drawn = newest(pie).value(QStringLiteral("slices")).toList().at(2).toMap().value(QStringLiteral("center")).toDouble();
+        if (pie->property("ringTurnTransform").toBool() && pie->property("ringTurnLevel").toInt() == pie->property("levels").toList().size() - 1) {
+            drawn += pie->property("ringTurn").toDouble();
+        }
+        QVERIFY2(std::abs(std::remainder(drawn - toward, 360)) < 1e-3 || pull()->property("stretch").toDouble() <= 0,
+                 qPrintable(QStringLiteral("Delete points %1, the pointer is %2; %3").arg(drawn).arg(toward).arg(ringState())));
+        if (toTheCorner) {
+            swingIntoTheFarthestCorner(f, next);
+            QVERIFY2(pull() && pull()->property("locked").toBool(), qPrintable(ringState()));
+            const QPointF in = cornerWay(f, toward).pixel;
+            mouse(f, QEvent::MouseButtonRelease, in);
+            QCOMPARE(activated.count(), 1);
+            QCOMPARE(activated.first().at(0).toStringList().last(), QStringLiteral("trash"));
+            QVERIFY(!pie->property("open").toBool());
+        } else {
+            mouse(f, QEvent::MouseButtonRelease, next);
+            QCOMPARE(activated.count(), 0);
+            QVERIFY(pie->property("open").toBool());
+            QCOMPARE(newest(pie).value(QStringLiteral("aimedIndex")).toInt(), 2);
+            QTRY_VERIFY(!pull());
+            QCOMPARE(newestTurn(pie), 0.0);
+        }
+#endif
     }
 
     void pieInputPassesThrough()

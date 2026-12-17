@@ -429,10 +429,20 @@ bool ControlHost::watchPull(QPointF p, bool byTrigger)
     // Held on a pull slice: grabbed here (or at the rim, if inside it). It is
     // pulled once the pointer moves outward past the grab. A trigger grabs
     // it at the rim.
-    const QPointF c(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
     if (byTrigger) {
-        p = c;
+        p = QPointF(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
     }
+    if (m_pull) {
+        m_pull->deleteLater();
+    }
+    m_pull = makePull(lv, slice, p);
+    Q_EMIT changed();
+    return true;
+}
+
+PullController *ControlHost::makePull(const QVariantMap &lv, const QVariantMap &slice, QPointF grabbedAt)
+{
+    const QPointF c(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
     // The slice as it lies unturned: a pie still turning back from an earlier
     // pull draws its slices turned (levels[].rotation, pie-engine#104).
     const double turn = lv.value(QStringLiteral("rotation")).toDouble();
@@ -451,23 +461,73 @@ bool ControlHost::watchPull(QPointF p, bool byTrigger)
     if (!screen.isEmpty()) {
         reach = std::hypot(std::max(c.x() - screen.left(), screen.right() - c.x()), std::max(c.y() - screen.top(), screen.bottom() - c.y()));
     }
-    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(p.x(), p.y()), reach);
+    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(grabbedAt.x(), grabbedAt.y()), reach);
     model.setHaptics(m_haptics);
-    if (m_pull) {
-        m_pull->deleteLater();
-    }
-    m_pull = new PullController(aimed, slice.value(QStringLiteral("label")).toString(), slice.value(QStringLiteral("from")).toDouble() - turn,
-                                slice.value(QStringLiteral("to")).toDouble() - turn, lv.value(QStringLiteral("innerRadius")).toDouble(), std::move(model), this);
-    connect(m_pull, &PullController::pulsed, this, [this](double strength) {
+    auto *pull = new PullController(slice.value(QStringLiteral("index")).toInt(), slice.value(QStringLiteral("label")).toString(),
+                                    slice.value(QStringLiteral("from")).toDouble() - turn, slice.value(QStringLiteral("to")).toDouble() - turn,
+                                    lv.value(QStringLiteral("innerRadius")).toDouble(), std::move(model), this);
+    connect(pull, &PullController::pulsed, this, [this](double strength) {
         Q_EMIT pulsed(QStringLiteral("pull"), strength);
     });
-    connect(m_pull, &PullController::clicked, this, [this] {
+    connect(pull, &PullController::clicked, this, [this] {
         ++m_ticks;
         qCDebug(lcControls) << "pull locked";
         Q_EMIT ticked(QStringLiteral("pull"), 1);
     });
+    return pull;
+}
+
+void ControlHost::followPull(const QVariantList &levels)
+{
+    if (!m_pull || !m_pull->held() || levels.isEmpty()) {
+        return;
+    }
+    const QVariantMap lv = levels.last().toMap();
+    const QPointF c(lv.value(QStringLiteral("x")).toDouble() + m_origin.x(), lv.value(QStringLiteral("y")).toDouble() + m_origin.y());
+    const double rim = lv.value(QStringLiteral("radius")).toDouble();
+    if (QLineF(c, m_pull->center()).length() < 1e-6 && std::abs(rim - m_pull->rim()) < 1e-6) {
+        return; // only turned, or nothing changed
+    }
+    QVariantMap slice;
+    if (lv.value(QStringLiteral("form")).toInt() != formList) {
+        for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
+            const QVariantMap s = v.toMap();
+            if (s.value(QStringLiteral("index")).toInt() == m_pull->index()) {
+                if (s.value(QStringLiteral("control")).toString() == QLatin1String("pull") && s.value(QStringLiteral("enabled")).toBool()) {
+                    slice = s;
+                }
+                break;
+            }
+        }
+    }
+    if (slice.isEmpty()) {
+        dropPull(m_pulling); // the slice is gone: it springs back
+        Q_EMIT changed();
+        return;
+    }
+    // Where the pointer is (a pull under way follows it), or how far the
+    // trigger is in, measured on the old level.
+    const ticktock::controls::PullModel &was = m_pull->model();
+    const bool pulled = was.active();
+    const ticktock::controls::Point pointer = ticktock::controls::pointAt(pt(m_pull->center().x(), m_pull->center().y()), was.direction(), was.grab() + was.stretch());
+    const double amount = was.locked() ? 1 : (was.notch() > 0 ? std::min(1.0, was.stretch() / was.notch()) : 0);
+    qCDebug(lcControls) << "pull measured again" << m_pull->label() << "rim" << m_pull->rim() << "to" << rim;
+    m_pull->deleteLater();
+    // Grabbed at the new rim: the reach and the notch are the new zoom's.
+    m_pull = makePull(lv, slice, c);
+    if (m_triggerPull) {
+        moveTriggerPull(amount);
+    } else if (pulled) {
+        m_pull->move(QPointF(pointer.x, pointer.y)); // past the new notch already: it snaps
+        // The new level is turned as the old one was; the pie turns the slice
+        // to the pointer again once this change is through.
+        QTimer::singleShot(0, this, [this, pull = QPointer<PullController>(m_pull)] {
+            if (pull && m_pull == pull) {
+                turnPie();
+            }
+        });
+    }
     Q_EMIT changed();
-    return true;
 }
 
 void ControlHost::finishPull(bool pointer)
@@ -649,6 +709,8 @@ void ControlHost::syncFromPie()
 
     if ((!m_pie || !m_pie->property("open").toBool() || active) && m_pull && m_pull->held()) {
         dropPull(); // the pie closed or changed under the pull
+    } else if (m_pull && m_pull->held()) {
+        followPull(levels); // laid out again under it: a zoom, say
     }
     if (!active) {
         if (!m_type.isEmpty()) {
