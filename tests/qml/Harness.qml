@@ -26,6 +26,10 @@ Item {
     function summonAt(json, x, y) {
         return pie.summonJson(json, x, y, PieController.NodeChain, false, false)
     }
+    // Submenus as child rings round the pie, in place of the node chain.
+    function summonRingsAt(json, x, y) {
+        return pie.summonJson(json, x, y, PieController.ChildRing, false, false)
+    }
     // A hollow ring around content, as a small widget's (rules 2.32, 2.39).
     function summonRing(json, x, y, width, height) {
         return pie.summonRingJson(json, x, y, width, height, false, PieController.NodeChain, false)

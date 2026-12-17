@@ -79,8 +79,11 @@ public:
     /// any direction, past where it was grabbed: `grabbedAt`, or the rim if
     /// that lies inside it. `reach` is how far from the center the pointer
     /// can go (the screen edge), which brings the notch in; 0 for no limit.
-    /// The pie engine keeps room for the whole pull in at least one direction
-    /// (tick-tock-pie-engine#104), so the controls pass 0.
+    /// The pull turns toward the pointer, so ControlHost passes the distance
+    /// to the screen corner farthest from the center. The pie engine keeps
+    /// room for the whole notch in at least one direction round pies, fans
+    /// and hollow rings (tick-tock-pie-engine#104, #123), where it changes
+    /// nothing; a child ring at a high zoom can be too large for that.
     PullModel(Point center, double angle, double rim, double zoom, Point grabbedAt, double reach = 0, PullSettings settings = {});
 
     /// The pointer moved, with the slice held.

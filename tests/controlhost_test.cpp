@@ -2114,6 +2114,114 @@ Item {
         QVERIFY(!pie->property("open").toBool());
     }
 
+    void aChildRingPullReachesItsNotchOnASmallScreen()
+    {
+        // Round 32, item 35: a child ring is centred on its pie, so from
+        // about zoom 2 on a 1366 x 768 screen its rim plus the 110 px notch
+        // (at zoom 1) lies further out than any point on screen. Pulled out
+        // to the farthest corner, the slice never snapped, and a release
+        // there only sprang back. The notch now comes in to that corner.
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        const QRectF screen(0, 0, 1366, 768);
+        struct Restore {
+            QObject *pie;
+            ~Restore()
+            {
+                QMetaObject::invokeMethod(pie, "dismiss");
+                pie->setProperty("screen", QRectF(0, 0, 1280, 800));
+                pie->setProperty("rememberZoom", true);
+            }
+        } restore{pie};
+        QMetaObject::invokeMethod(pie, "dismiss");
+        pie->setProperty("rememberZoom", false); // starts at 1, and saves nothing
+        pie->setProperty("screen", screen);
+        const char *json = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"file","label":"File","items":[
+          {"id":"open","label":"Open","action":{"type":"open"}},
+          {"id":"edit","label":"Edit","items":[
+            {"id":"copy","label":"Copy","action":{"type":"copy"}},{"id":"rename","label":"Rename","action":{"type":"rename"}},
+            {"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}},
+            {"id":"share","label":"Share","action":{"type":"share"}}]},
+          {"id":"info","label":"Info","action":{"type":"info"}},
+          {"id":"pin","label":"Pin","action":{"type":"pin"}}]}})";
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summonRingsAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(json)),
+                                          Q_ARG(QVariant, screen.center().x()), Q_ARG(QVariant, screen.center().y())));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 7)); // 1.12^7: about 2.21
+        const double zoom = pie->property("zoom").toDouble();
+        QVERIFY2(zoom > 2.2 && zoom < 2.25, qPrintable(QString::number(zoom)));
+        click(sliceCentre(pie, 1)); // Edit: its child ring
+        const QVariantMap lv = newest(pie);
+        const QVariantList slices = lv.value(QStringLiteral("slices")).toList();
+        QCOMPARE(slices.size(), 4);
+        const QVariantMap slice = slices.at(2).toMap();
+        QCOMPARE(slice.value(QStringLiteral("label")).toString(), QStringLiteral("Delete"));
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const double corner = std::hypot(std::max(c.x(), screen.width() - c.x()), std::max(c.y(), screen.height() - c.y()));
+        const QString geometry = QStringLiteral("ring at %1,%2, inner %3, rim %4, zoom %5, farthest corner %6")
+                                     .arg(c.x())
+                                     .arg(c.y())
+                                     .arg(lv.value(QStringLiteral("innerRadius")).toDouble())
+                                     .arg(rim())
+                                     .arg(zoom)
+                                     .arg(corner);
+        // The case: a ring outside the pie's rim, whose own rim is on screen,
+        // but not the full notch past it.
+        QVERIFY2(lv.value(QStringLiteral("innerRadius")).toDouble() > 150 * zoom && rim() < corner && rim() + notch * zoom > corner,
+                 qPrintable(geometry));
+        const auto around = [&](double angle, double d) {
+            const double a = (angle - 90) * M_PI / 180;
+            return c + QPointF(d * std::cos(a), d * std::sin(a));
+        };
+        const auto move = [&](const QPointF &p) {
+            QVERIFY2(p.x() >= 0 && p.y() >= 0 && p.x() <= screen.width() - 1 && p.y() <= screen.height() - 1,
+                     qPrintable(QStringLiteral("%1,%2 is off screen; %3").arg(p.x()).arg(p.y()).arg(geometry)));
+            call("pointerMoved", p);
+        };
+        // Pressed on Delete and pulled out past the rim.
+        const double dir = slice.value(QStringLiteral("center")).toDouble();
+        const QPointF press = sliceCentre(pie, 2);
+        call("pointerMoved", press);
+        call("pointerPressed", press);
+        for (double d = (lv.value(QStringLiteral("innerRadius")).toDouble() + rim()) / 2; d <= rim() + 4; d += 6) {
+            move(around(dir, d));
+        }
+        move(around(dir, rim() + 4));
+        QVERIFY2(pull() && pull()->property("held").toBool(), qPrintable(geometry));
+        // The snap stays where it can be reached, and no nearer than it must.
+        const double reached = pull()->property("grab").toDouble() + pull()->property("notch").toDouble();
+        QVERIFY2(reached <= corner - 1 && reached >= corner - 3, qPrintable(QStringLiteral("snaps %1 out; %2").arg(reached).arg(geometry)));
+        // Round the rim to the nearest screen corner, then out into it.
+        double toCorner = 360;
+        QPointF into;
+        for (const QPointF &k : {screen.topLeft(), screen.topRight(), screen.bottomRight(), screen.bottomLeft()}) {
+            const double a = std::remainder(std::atan2(k.x() - c.x(), c.y() - k.y()) * 180 / M_PI - dir, 360);
+            if (std::abs(a) < std::abs(toCorner)) {
+                toCorner = a;
+                into = QPointF(std::min(k.x(), screen.width() - 1), std::min(k.y(), screen.height() - 1)); // the corner's pixel
+            }
+        }
+        for (int i = 1; i <= 12; ++i) {
+            move(around(dir + toCorner * i / 12, rim() + 4 + i));
+        }
+        const double cornerDir = dir + toCorner;
+        double d = rim() + 20;
+        for (; screen.adjusted(0, 0, -1, -1).contains(around(cornerDir, d + 4)); d += 4) {
+            move(around(cornerDir, d));
+            QVERIFY(!pull()->property("locked").toBool() || d >= reached - 1e-6);
+        }
+        // As far as a pointer goes: into the corner.
+        move(into);
+        QVERIFY2(pull()->property("locked").toBool(), qPrintable(QStringLiteral("not snapped in the corner; %1").arg(geometry)));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        call("pointerReleased", into);
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(0).toStringList().last(), QStringLiteral("trash"));
+        QVERIFY(!pie->property("open").toBool());
+    }
+
     void aTriggerPullDoesNotTurnThePie()
     {
         if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {

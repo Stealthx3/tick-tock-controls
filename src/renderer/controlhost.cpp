@@ -439,9 +439,19 @@ bool ControlHost::watchPull(QPointF p, bool byTrigger)
     const double angle = slice.value(QStringLiteral("center")).toDouble() - turn;
     const double rim = lv.value(QStringLiteral("radius")).toDouble();
     const double zoom = m_pie->property("zoom").toDouble();
-    // No reach: the pull goes in any direction, and the engine keeps room for
-    // the whole of it in at least one (pie-engine#104).
-    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(p.x(), p.y()));
+    // The pull goes in any direction (the ring turns the slice toward the
+    // pointer), so the farthest the pointer gets from the centre is the
+    // screen corner farthest from it. The engine keeps room for the whole
+    // notch in at least one direction round pies, fans and hollow rings
+    // (pie-engine#104, #123): there this changes nothing. A child ring is
+    // centred on its pie and from about zoom 2 on a small screen it is too
+    // large for that, so there the notch comes in to that corner.
+    const QRectF screen = m_pie->property("screen").toRectF();
+    double reach = 0;
+    if (!screen.isEmpty()) {
+        reach = std::hypot(std::max(c.x() - screen.left(), screen.right() - c.x()), std::max(c.y() - screen.top(), screen.bottom() - c.y()));
+    }
+    ticktock::controls::PullModel model(pt(c.x(), c.y()), angle, rim, zoom, pt(p.x(), p.y()), reach);
     model.setHaptics(m_haptics);
     if (m_pull) {
         m_pull->deleteLater();
