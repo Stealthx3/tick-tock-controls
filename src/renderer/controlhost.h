@@ -385,6 +385,14 @@ private:
     /// pull slice may start pulling it. `byTrigger`: grab the aimed pull
     /// slice at the rim for a trigger, held or not; returns whether one is held.
     bool watchPull(QPointF p, bool byTrigger = false);
+    /// A pull of `slice` on `level` (levels[] entries), grabbed at
+    /// `grabbedAt` (or the rim, if inside it), with the reach and the notch
+    /// at the pie's zoom now.
+    PullController *makePull(const QVariantMap &level, const QVariantMap &slice, QPointF grabbedAt);
+    /// The pie was laid out again under a held pull (a zoom, a change of
+    /// layout mode): the pull is measured again on the new level, from its
+    /// rim, with the pointer (or the trigger) where it is.
+    void followPull(const QVariantList &levels);
     /// Let go of a pulled slice: at the notch its action runs, else it
     /// springs back. `pointer`: the pie then takes the release on the slice.
     void finishPull(bool pointer);
