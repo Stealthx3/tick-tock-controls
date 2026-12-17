@@ -139,11 +139,37 @@ Item {
         restoreMode: Binding.RestoreBindingOrValue
     }
     // And the pie's tick ring stays round a reel opened from within another
-    // control, the music control's players.
+    // control, the music control's players. Going back to the music control
+    // (Back, or a player chosen) it stays until that control is wholly there
+    // again, as it does coming from there: the music control draws its own
+    // ring over it, fading in.
+    property bool reelWasOpen: false
+    property bool ringHeld: false
+    Connections {
+        target: root.host
+        function onChanged() {
+            const h = root.host
+            if (h.reel !== null) {
+                root.reelWasOpen = true
+                root.ringHeld = false
+            } else {
+                // Only the players' reel gives way to the music control.
+                root.ringHeld = h.music !== null && (root.ringHeld || root.reelWasOpen) && musicStage.phase !== ControlStage.There
+                root.reelWasOpen = false
+            }
+        }
+    }
+    Connections {
+        target: musicStage
+        function onPhaseChanged() {
+            if (musicStage.phase === ControlStage.There)
+                root.ringHeld = false
+        }
+    }
     Binding {
         target: root.pieLook
         property: "controlRingShown"
-        value: root.host && root.host.reel !== null
+        value: root.host !== null && (root.host.reel !== null || root.ringHeld)
         when: root.pieLook !== null && "controlRingShown" in root.pieLook
         restoreMode: Binding.RestoreNone
     }

@@ -71,7 +71,9 @@ Item {
     }
 
     onOpenChanged: {
-        if (open && open !== control)
+        if (open && open === control && leaving && !closes)
+            comeBack(); // back before it had faded out (the music control, under its volume dial or players)
+        else if (open && open !== control)
             arrive();
         else if (!open && control && !leaving)
             leave(); // it is under another one (the music control), not closed
@@ -190,6 +192,18 @@ Item {
             fade.start();
             over.interval = crossFadeMs + 16;
         }
+        over.start();
+    }
+    /// Its control is shown again while it fades out under another one: it
+    /// fades back in from where it is.
+    function comeBack() {
+        halt();
+        phase = ControlStage.Coming;
+        fade.from = content.opacity;
+        fade.to = 1;
+        fade.duration = crossFadeMs;
+        fade.start();
+        over.interval = crossFadeMs + 16;
         over.start();
     }
     /// All there at once, wherever it was.

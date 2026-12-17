@@ -1,6 +1,6 @@
 # Status
 
-Per-PR entries are in docs/status/, newest first by file name.
+Per-PR entries are in docs/status/, newest first by file name. Newest: `2026-12-16-music-player-ticks.md` (the tick ring round the reel of further players, in review).
 
 ## The rotating destructive pull (2026-12-10, in review)
 
