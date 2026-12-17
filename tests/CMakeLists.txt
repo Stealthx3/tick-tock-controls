@@ -197,7 +197,13 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
 
             # The media volume by a player's PipeWire streams, with fake
             # players and stand-in streams, in the same private PipeWire.
-            pkg_check_modules(PIPEWIRE_FOR_TESTS IMPORTED_TARGET libpipewire-0.3)
+            # pkg-config's variables are set in the scope that found it
+            # (src/host): find it here too, or pkg_check_modules fails in the
+            # shell's build, where another project found it first.
+            find_package(PkgConfig QUIET)
+            if(PkgConfig_FOUND)
+                pkg_check_modules(PIPEWIRE_FOR_TESTS IMPORTED_TARGET libpipewire-0.3)
+            endif()
             if(PIPEWIRE_FOR_TESTS_FOUND)
                 add_executable(controls_streamvolume_test host/streamvolume_test.cpp
                     ${PROJECT_SOURCE_DIR}/src/host/bindings/streamvolume.cpp ${PROJECT_SOURCE_DIR}/src/host/bindings/mediavolume.cpp)
