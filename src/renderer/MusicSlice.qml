@@ -94,7 +94,7 @@ Item {
         PathAngleArc { moveToStart: false; centerX: slice.center.x; centerY: slice.center.y; radiusX: r0; radiusY: r0; startAngle: slice.a0 + slice.sweep; sweepAngle: -slice.sweep }
         PathLine { x: slice.center.x + r1 * Math.cos(slice.a0 * Math.PI / 180); y: slice.center.y + r1 * Math.sin(slice.a0 * Math.PI / 180) }
     }
-    Shape {
+    Shape { // lint-aa: allow rendererType defaults to Shape.CurveRenderer; only the musicview test switches it
         anchors.fill: parent
         preferredRendererType: slice.rendererType
         Sector {
