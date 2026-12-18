@@ -17,6 +17,7 @@
 #include <QQuickItem>
 #include <QQuickView>
 #include <QRegularExpression>
+#include <QSGRendererInterface>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -300,6 +301,110 @@ private Q_SLOTS:
         m_player.canSeek = m_player.canSetVolume = m_player.canGoNext = true;
         Q_EMIT m_player.coverChanged();
         changed();
+    }
+
+    // The maintainer, 2026-12-18: on the GPU, Qt's curve renderer drew the
+    // Volume slice (the one across 12 o'clock) garbled. Each slice, drawn as
+    // it is, matches the same slice drawn by the geometry renderer, at three
+    // sizes, everywhere but within a few pixels of its edges. The run in a
+    // headless KWin (e2e.music-slices) draws with OpenGL; this one may not.
+    void slicesKeepTheirShape()
+    {
+        QQuickItem *view = m_window->rootObject()->property("view").value<QQuickItem *>();
+        QList<QQuickItem *> slices;
+        const std::function<void(QQuickItem *)> look = [&](QQuickItem *item) {
+            for (QQuickItem *c : item->childItems()) {
+                if (c->objectName().startsWith("musicSlice-"_L1)) {
+                    slices << c;
+                }
+                look(c);
+            }
+        };
+        look(view);
+        QVERIFY(slices.size() >= 5);
+        // Paused: the knob stays where it is between the two pictures.
+        m_player.playing = false;
+        changed();
+        const auto api = m_window->rendererInterface()->graphicsApi();
+        qInfo("graphics: %d (OpenGL is %d)", int(api), int(QSGRendererInterface::OpenGL));
+        if (qEnvironmentVariableIsSet("TICKTOCK_TEST_NEEDS_GPU_API")) {
+            QVERIFY2(api == QSGRendererInterface::OpenGL || api == QSGRendererInterface::Vulkan, "the curve renderer needs OpenGL or Vulkan here");
+        }
+        const auto drawnWith = [&](int type) {
+            for (QQuickItem *s : std::as_const(slices)) {
+                s->setProperty("rendererType", type);
+            }
+            QTest::qWait(300);
+            return m_window->grabWindow();
+        };
+        struct Size {
+            double side, radius, zoom;
+        };
+        QStringList failed;
+        for (const Size &size : {Size{450, 150, 1}, Size{450, 120, 1.25}, Size{450, 100, 1}, Size{560, 200, 1.5}, Size{700, 260, 1.5}, Size{900, 330, 2}}) {
+            m_window->rootObject()->setSize(QSizeF(size.side, size.side));
+            m_window->resize(int(size.side), int(size.side));
+            const QPointF c(size.side / 2, size.side / 2);
+            QVERIFY(QMetaObject::invokeMethod(m_music, "setGeometry", c, size.radius, size.zoom));
+            QTest::qWait(400);
+            const QImage curve = drawnWith(4);    // Shape.CurveRenderer
+            const QImage geometry = drawnWith(1); // Shape.GeometryRenderer
+            drawnWith(4);
+            QCOMPARE(curve.size(), geometry.size());
+            const double by = m_window->devicePixelRatio();
+            // Every edge of every slice, as (angle) lines and (radius) circles.
+            QList<double> edges;
+            double inner = 0, outer = 0;
+            for (QQuickItem *s : std::as_const(slices)) {
+                const double gap = s->property("gap").toDouble();
+                edges << s->property("from").toDouble() + gap << s->property("to").toDouble() - gap;
+                inner = s->property("inner").toDouble();
+                outer = s->property("radius").toDouble();
+            }
+            int wrong = 0;
+            QString first;
+            const double margin = 4 * size.zoom;
+            for (int y = 0; y < curve.height(); y += 3) {
+                for (int x = 0; x < curve.width(); x += 3) {
+                    const QPointF p = QPointF(x, y) / by - c;
+                    const double d = std::hypot(p.x(), p.y());
+                    // Off the circles: the rim, the "on" edge 4 px inside it, the hole.
+                    if (d > outer + 30 * size.zoom || std::abs(d - outer) < margin || std::abs(d - (outer - 4 * size.zoom)) < margin
+                        || std::abs(d - inner) < margin) {
+                        continue;
+                    }
+                    const double angle = std::fmod(std::atan2(p.x(), -p.y()) * 180 / M_PI + 360, 360);
+                    const bool nearEdge = std::any_of(edges.cbegin(), edges.cend(), [&](double e) {
+                        const double off = std::abs(std::remainder(angle - e, 360.0)) * M_PI / 180 * d;
+                        return off < margin;
+                    });
+                    if (nearEdge) {
+                        continue;
+                    }
+                    const QColor a = curve.pixelColor(x, y), b = geometry.pixelColor(x, y);
+                    if (std::max({std::abs(a.red() - b.red()), std::abs(a.green() - b.green()), std::abs(a.blue() - b.blue())}) > 12) {
+                        if (wrong++ == 0) {
+                            first = u"%1,%2 (%3 px out, at %4°): %5, not %6"_s.arg(x).arg(y).arg(d, 0, 'f', 1).arg(angle, 0, 'f', 1).arg(a.name(), b.name());
+                        }
+                    }
+                }
+            }
+            if (const QString dir = qEnvironmentVariable("TICKTOCK_RENDERER_SNAPSHOT"); !dir.isEmpty()) {
+                const QString tag = u"slices-r%1@%2"_s.arg(size.radius).arg(by);
+                QVERIFY(curve.save(dir + u'/' + tag + u"-curve.png"_s));
+                QVERIFY(geometry.save(dir + u'/' + tag + u"-geometry.png"_s));
+            }
+            if (wrong > 0) {
+                failed << u"radius %1: %2 points differ; the first %3"_s.arg(size.radius).arg(wrong).arg(first);
+            }
+        }
+        m_window->rootObject()->setSize(QSizeF(420, 450));
+        m_window->resize(420, 450);
+        QVERIFY(QMetaObject::invokeMethod(m_music, "setGeometry", QPointF(210, 215), 150.0, 1.0));
+        m_player.playing = true;
+        changed();
+        QTest::qWait(300);
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.join(u"; "_s)));
     }
 
     void screenReadersSeeIt()

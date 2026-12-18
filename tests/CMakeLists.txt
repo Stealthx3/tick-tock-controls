@@ -85,6 +85,11 @@ if(TICKTOCK_BUILD_RENDERER)
             add_test(NAME tick-tock-controls.renderer.${_test} COMMAND controls_${_test}_test)
             set_tests_properties(tick-tock-controls.renderer.${_test} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
         endforeach()
+        # The music control's slices as the GPU draws them, in a headless
+        # nested KWin (tests/e2e/test-music-slices.sh).
+        add_test(NAME tick-tock-controls.e2e.music-slices
+            COMMAND sh "${PROJECT_SOURCE_DIR}/tests/e2e/test-music-slices.sh" $<TARGET_FILE:controls_musicview_test>)
+        set_tests_properties(tick-tock-controls.e2e.music-slices PROPERTIES LABELS e2e TIMEOUT 200 SKIP_RETURN_CODE 77)
         # A spin moves the reel in every frame: on Qt's null graphics backend
         # with a real render thread, at a pace of its own (no GPU).
         add_executable(controls_spinframes_test "${PROJECT_SOURCE_DIR}/tests/spinframes_test.cpp")
