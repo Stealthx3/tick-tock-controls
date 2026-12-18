@@ -27,6 +27,8 @@ Item {
     property string fallback
     property real glyphSize: 20 ///< At zoom 1.
     property string caption
+    /// The GPU's curve renderer; tests compare it with the geometry one.
+    property int rendererType: Shape.CurveRenderer
 
     property bool aimed: false
     property bool pressed: false
@@ -80,17 +82,21 @@ Item {
     readonly property color accent: tones.accent
     readonly property color ink: Qt.tint(Qt.tint(tones.label, Qt.alpha(accent, lit)), Qt.alpha(tones.accentLabel, aim))
 
+    // Closed by a line back to its first point. A closing arc of 0.01°
+    // there, as before, is a curve of almost no length on that point, and
+    // Qt's curve renderer then filled Volume (and other wide slices) wrong:
+    // wedges missing, a band past the rim (the maintainer, 2026-12-18).
     component Sector: ShapePath {
         property real r0
         property real r1
         strokeColor: "transparent"
         PathAngleArc { centerX: slice.center.x; centerY: slice.center.y; radiusX: r1; radiusY: r1; startAngle: slice.a0; sweepAngle: slice.sweep }
         PathAngleArc { moveToStart: false; centerX: slice.center.x; centerY: slice.center.y; radiusX: r0; radiusY: r0; startAngle: slice.a0 + slice.sweep; sweepAngle: -slice.sweep }
-        PathAngleArc { moveToStart: false; centerX: slice.center.x; centerY: slice.center.y; radiusX: r1; radiusY: r1; startAngle: slice.a0; sweepAngle: 0.01 }
+        PathLine { x: slice.center.x + r1 * Math.cos(slice.a0 * Math.PI / 180); y: slice.center.y + r1 * Math.sin(slice.a0 * Math.PI / 180) }
     }
     Shape {
         anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
+        preferredRendererType: slice.rendererType
         Sector {
             r0: slice.inner
             r1: slice.radius

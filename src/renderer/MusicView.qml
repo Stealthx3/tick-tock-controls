@@ -193,6 +193,7 @@ Item {
                 required property var modelData
                 readonly property string part: modelData.part
                 readonly property var kind: view.look(part)
+                objectName: "musicSlice-" + part
                 anchors.fill: parent
                 center: view.c
                 radius: view.r
