@@ -3123,8 +3123,9 @@ Item {
         layer->setProperty("look", QVariant());
     }
 
-    // The reel's hub (maintainer, 2026-12-04): the marked entry's icon with
-    // "Open", else its name; and the hub opens the entry from every input.
+    // The reel's hub: the marked entry's whole name (maintainer, 2026-12-18),
+    // with its icon and "Open" (maintainer, 2026-12-04), or without an icon
+    // the count; and the hub opens the entry from every input.
     // Icons are files here (a test machine may have no icon theme), except
     // App 3's, a theme icon that does not exist; App 2 has none.
     QString iconPath(int i) const
@@ -3189,7 +3190,8 @@ Item {
         QVERIFY(hubItem("reelHubIcon"));
         QTRY_VERIFY(hubItem("reelHubIcon")->isVisible()); // once the file has loaded
         QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), iconPath(0));
-        QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("Open"));
+        QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("App 0"));
+        QCOMPARE(hubItem("reelHubLine")->property("text").toString(), QStringLiteral("Open"));
         next();
         QCOMPARE(hubItem("reelHubIcon")->property("name").toString(), iconPath(1));
         next(); // no icon: its name, as before
@@ -3198,6 +3200,44 @@ Item {
         next(); // an icon that does not resolve: its name too, not a blank "Open" (audit CT-37)
         QVERIFY(!hubItem("reelHubIcon")->isVisible());
         QCOMPARE(hubItem("reelHubText")->property("text").toString(), QStringLiteral("App 3"));
+        QCOMPARE(hubItem("reelHubLine")->property("text").toString(), QStringLiteral("10"));
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    // Two names that are cut to the same on the rim are whole in the hub, and
+    // inside its circle.
+    void theReelsHubHasTheWholeName()
+    {
+        QStringList names{QStringLiteral("Move to New Folder…"), QStringLiteral("Move to Trash"), QStringLiteral("Upload Publicly to Pastebin.com"), QStringLiteral("Open Terminal Here")};
+        QString menu = appsMenu();
+        for (int i = 0; i < names.size(); ++i)
+            menu.replace(QStringLiteral("\"label\":\"App %1\"").arg(i), QStringLiteral("\"label\":\"%1\"").arg(names.at(i)));
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, menu)));
+        QVERIFY(ok.toBool());
+        click(sliceCentre(pie, 0));
+        QVERIFY(reel());
+        auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        QStringList left = names;
+        for (int i = 0; i < 10; ++i) {
+            auto *text = layer->findChild<QQuickItem *>(QStringLiteral("reelHubText"));
+            auto *hub = layer->findChild<QQuickItem *>(QStringLiteral("reelHub"));
+            QVERIFY(text && hub);
+            const QString name = reel()->property("markerLabel").toString();
+            QCOMPARE(text->property("text").toString(), name);
+            if (left.removeOne(name)) {
+                QTest::qWait(50); // its icon, if any, is in, and the text laid out
+                QVERIFY2(!text->property("truncated").toBool(), qPrintable(name));
+                const QRectF box = text->mapRectToItem(hub, QRectF(0, 0, text->width(), text->height()));
+                const double half = text->property("paintedWidth").toDouble() / 2, r = hub->width() / 2;
+                for (const double y : {box.top(), box.bottom()})
+                    QVERIFY2(std::hypot(half, y - r) <= r, qPrintable(QStringLiteral("%1: %2 wide at %3 of %4").arg(name).arg(2 * half).arg(y).arg(2 * r)));
+            }
+            QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+            QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        }
+        QVERIFY2(left.isEmpty(), qPrintable(left.join(u',')));
         QMetaObject::invokeMethod(host, "back");
     }
 
