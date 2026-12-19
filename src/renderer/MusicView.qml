@@ -251,6 +251,7 @@ Item {
                 required property string pillId
                 required property bool automatic
                 required property bool leaving
+                required property string through
                 // Named here to come from the model.
                 required name
                 required shortName
@@ -270,7 +271,11 @@ Item {
                 aimed: view.music.aimed === "pill" && view.music.aimedPill === pillId && !leaving
                 pressed: view.music.pressed === "pill" && view.music.pressedPill === pillId && !leaving
                 motionScale: view.motionScale
-                status: playing && !chosen ? qsTr("Playing") : ""
+                status: {
+                    if (playing && !chosen)
+                        return through.length > 0 ? qsTr("Playing through %1").arg(through) : qsTr("Playing")
+                    return through.length > 0 ? qsTr("Through %1").arg(through) : ""
+                }
                 Accessible.ignored: !view.active || leaving
                 onRequested: view.music.activatePill(pillId)
             }

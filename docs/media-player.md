@@ -12,6 +12,7 @@ As Plasma's own media widget (the maintainer, 2026-12-16). Its rules are the sam
 
 **The list:** every MPRIS player that answers and has a name (`Identity`), in the order they came.
 - A player's name is its own; its icon is its desktop entry's, else `emblem-music-symbolic`.
+- A phone's player (its bus name starts with `org.mpris.MediaPlayer2.kdeconnect.`) always has KDE Connect's icon, `kdeconnect`, whatever plays on the phone and whether or not KDE Connect's desktop entry is found.
 - While Plasma's browser integration plays for a browser (it names the browser's process, `kde:pid`), the browser's own player is left out: browser integration knows more.
 - **Two additions to Plasma's rules**, which only take out exact repeats: one player under two bus names (VLC) is listed once, and `playerctld`, which shows another player again, is left out.
 
@@ -40,7 +41,7 @@ Everything notifies with `changed()`, except where the table names another signa
 | Property | Type | Meaning |
 |---|---|---|
 | `available` | bool | There is a player. If not, offer `openDefaultApp()`. |
-| `players` | list of maps | What can be chosen: the automatic entry first (`automatic` true, `id` empty), then every player. Each has `id`, `automatic`, `name`, `icon` (a theme icon's name), `status`, `title` and `current` (it is the one chosen). Empty without a player. Signal: `playersChanged()`. |
+| `players` | list of maps | What can be chosen: the automatic entry first (`automatic` true, `id` empty), then every player. Each has `id`, `automatic`, `name`, `icon` (a theme icon's name), `status`, `title`, `current` (it is the one chosen) and `through` (`"KDE Connect"` for a phone's player, else empty). Empty without a player. Signal: `playersChanged()`. |
 | `playerId`, `playerName`, `playerIcon` | string | The current player. |
 | `automatic` | bool | False while a player is chosen. |
 | `followedId`, `followedName` | string | The player automatic follows, also while another is chosen. Signal: `playersChanged()`. |
@@ -60,6 +61,7 @@ Everything notifies with `changed()`, except where the table names another signa
 | `loop`, `hasLoop` | string, bool | `"off"`, `"track"` or `"list"` |
 | `canControl`, `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek`, `canRaise`, `canQuit`, `canSetFullscreen` | bool | As the player says. The first six are false when `CanControl` is. |
 | `canOpenPlayer` | bool | `openPlayer()` can do something. |
+| `openName` | string | What `openPlayer()` opens: the player's name; for a phone's player, the name of KDE Connect's app. |
 | `hasDefaultApp`, `defaultAppName`, `defaultAppIcon` | bool, string, string | The default music app. Signal: `defaultAppChanged()`. |
 
 **Show titles and names as plain text** (`textFormat: Text.PlainText`). They come from apps and web pages.
@@ -105,7 +107,7 @@ Plasma's browser integration has a volume of its own (the page's), so a browser 
 
 - **With CanRaise:** `Raise()`. MPRIS has no room for an activation token in it, and without one KWin leaves the window behind. But KWin also lets a window come forward when its app is the one the last token was asked for (`Workspace::mayActivate`, the same in Plasma 6.6, 6.7 and 6.8). So a token is asked for in the player's name first, from the window the person pressed in. Seen in a nested KWin 6.6.7 with a real click: a plain `raise()` leaves the window behind, `openPlayer()` brings it to the front. It needs a player that says its desktop entry, and that raises its window when told.
 - **Without it, with an installed app:** that app is started, with a token; one that runs once comes forward.
-- **A phone through KDE Connect:** nothing to open.
+- **A phone through KDE Connect:** KDE Connect's app (`org.kde.kdeconnect.app`) is started the same way, with a token. Its players say they can't be raised (`CanRaise` is always false, and `Raise()` does nothing: KDE Connect 25.12's `mprisremoteplayermediaplayer2.cpp`); one that could would be. Where the app isn't installed there is nothing to open.
 
 ## Nothing open: the default music app
 

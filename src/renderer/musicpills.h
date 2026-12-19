@@ -31,9 +31,10 @@ public:
         bool chosen = false;
         bool playing = false;
         bool leaving = false;
+        QString through; ///< "KDE Connect" for a phone's player; else empty.
         bool operator==(const Row &) const = default;
     };
-    enum Role { IdRole = Qt::UserRole + 1, NameRole, ShortNameRole, IconRole, FromRole, ToRole, GrownRole, MoreRole, AutomaticRole, ChosenRole, PlayingRole, LeavingRole };
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, ShortNameRole, IconRole, FromRole, ToRole, GrownRole, MoreRole, AutomaticRole, ChosenRole, PlayingRole, LeavingRole, ThroughRole };
 
     using QAbstractListModel::QAbstractListModel;
 

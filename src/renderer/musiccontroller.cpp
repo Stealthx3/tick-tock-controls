@@ -230,7 +230,7 @@ void MusicController::openPlayer()
         return;
     }
     setNotice({});
-    m_opening = playerName().isEmpty() ? title() : playerName();
+    m_opening = openName().isEmpty() ? title() : openName();
     bool asked = false;
     QMetaObject::invokeMethod(m_player->source, "openPlayer", Qt::DirectConnection, Q_RETURN_ARG(bool, asked));
     if (!asked) {
@@ -264,9 +264,15 @@ QPointF MusicController::openCenter() const
     return {p.x, p.y};
 }
 
+QString MusicController::openName() const
+{
+    const QString name = m_player->get("openName").toString();
+    return name.isEmpty() ? playerName() : name;
+}
+
 QString MusicController::openLabel() const
 {
-    const QString name = playerName();
+    const QString name = openName();
     return name.isEmpty() ? tr("Open the player") : tr("Open %1").arg(name);
 }
 
@@ -502,12 +508,14 @@ void MusicController::updatePills()
         } else if (const QVariantMap m = sourceOf(r.id); !m.isEmpty()) {
             r.name = r.shortName = m.value(QStringLiteral("name")).toString();
             r.icon = m.value(QStringLiteral("icon")).toString();
+            r.through = m.value(QStringLiteral("through")).toString();
         } else { // gone: as it was
             for (const MusicPills::Row &was : m_pills.rows()) {
                 if (was.id == r.id) {
                     r.name = was.name;
                     r.shortName = was.shortName;
                     r.icon = was.icon;
+                    r.through = was.through;
                 }
             }
         }

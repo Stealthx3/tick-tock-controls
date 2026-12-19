@@ -33,6 +33,7 @@ A part that the player can't do is dimmed and never aimed. While the player does
 - **When:** with two players or more. With one there is nothing to choose, and no pills.
 - **Where:** on Back's orbit, as thick as Back, from 10 to 2 o'clock. All equally long, 2.4° apart, and together they fill that arc exactly. Automatic first, then the players in KDE's order.
 - **What they show:** the app's glyph and, where it fits, its name along the arc; "Auto" where "Automatic" doesn't fit; else the glyph alone. Each on its own. The chosen one is filled with the accent; a dot marks one that plays and isn't chosen.
+- **A phone's player** has KDE Connect's icon, also where its name doesn't fit and in the reel behind More: Ember's glyph with Ember, else the icon theme's own.
 - **Aimed:** the hub shows the full name, what it plays (for Automatic, whom it follows) and its state. Highlight and press are `ControlBack`'s.
 - **One click** switches, and the control stays open.
 - **A player comes or goes:** the pills ease to their new places in the theme's `controlIn` time, and the new one grows from nothing. The pointer hits a pill where it is drawn at that moment; a press stays with the pill it began on, even if that has moved from under a still pointer. With reduced motion they change at once.
@@ -43,10 +44,11 @@ A part that the player can't do is dimmed and never aimed. While the player does
 
 - **Where:** at 135°, mirroring Back: `ControlBack` with `tt-open`, always there (with one player too), not on the volume dial.
 - **Opens** the player the control shows: the chosen one, or the one Automatic follows. Aimed, the hub says "Open Elisa".
+- **For a phone's player** it opens KDE Connect's app, which is the way to the phone from here: "Open KDE Connect", by the app's own name.
 - **How:** `MediaPlayerSource::openPlayer()`, [media-player.md](media-player.md).
 - **Then** `closeRequested()`: the host closes the control and its pie. Not before the player has answered.
 - **If it fails**, the control stays and the hub says "Elisa did not open" for 4 s (PLACEHOLDER), announced to screen readers.
-- **Dimmed** when the player has neither a window to raise nor an installed app, and for a phone's player. KDE Connect names its own app as a phone's desktop entry; opening that would not open the player.
+- **Dimmed** when the player has neither a window to raise nor an installed app; for a phone's player, when KDE Connect's app isn't installed.
 
 ## The seek ring
 
@@ -80,4 +82,4 @@ All these numbers are PLACEHOLDERS in `MusicMetrics`.
 
 ## For screen readers
 
-What Tab aims at is announced: "Firefox, Paused", "Open Elisa", "Back". A group named by the slice ("Music") with the song as its description, announced when it changes. In it: a slider "Position" with the time as its description (steps of 10 s); buttons "Play" or "Pause", "Volume" (with its percentage), "Next song", "Previous song", "Shuffle" and "Repeat" (checkable; "Repeat all", "Repeat this song") and "Back". Each pill is a radio button with the full name, checked when chosen, and "Playing" as its description when it plays and isn't; More is a button. The bead is a button, "Open Elisa", disabled when dimmed.
+What Tab aims at is announced: "Firefox, Paused", "Open Elisa", "Back". A group named by the slice ("Music") with the song as its description, announced when it changes. In it: a slider "Position" with the time as its description (steps of 10 s); buttons "Play" or "Pause", "Volume" (with its percentage), "Next song", "Previous song", "Shuffle" and "Repeat" (checkable; "Repeat all", "Repeat this song") and "Back". Each pill is a radio button with the full name, checked when chosen, and "Playing" as its description when it plays and isn't; a phone's says "Through KDE Connect", or "Playing through KDE Connect". More is a button. The bead is a button, "Open Elisa", disabled when dimmed.

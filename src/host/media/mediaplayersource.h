@@ -45,9 +45,10 @@ class MediaPlayerSource : public QObject
     /// What can be chosen, as in Plasma's widget: first the automatic entry
     /// (`automatic` true, `id` empty), then every player in the order they
     /// came; empty without a player. Maps with `id`, `automatic`, `name`,
-    /// `icon` (a theme icon's name), `status`, `title` and `current` (it is
-    /// the one chosen). The automatic entry's status and title are those of
-    /// the player it follows.
+    /// `icon` (a theme icon's name), `status`, `title`, `current` (it is the
+    /// one chosen) and `through` ("KDE Connect" for a phone's player, else
+    /// empty). The automatic entry's status and title are those of the player
+    /// it follows.
     Q_PROPERTY(QVariantList players READ players NOTIFY playersChanged)
     /// Automatic; false while a player is chosen.
     Q_PROPERTY(bool automatic READ automatic NOTIFY changed)
@@ -114,6 +115,9 @@ class MediaPlayerSource : public QObject
     /// openPlayer() can do something: the player has a window to show, or an
     /// app that can be started.
     Q_PROPERTY(bool canOpenPlayer READ canOpenPlayer NOTIFY changed)
+    /// What openPlayer() opens, by name: the player, or for a phone's KDE
+    /// Connect's app.
+    Q_PROPERTY(QString openName READ openName NOTIFY changed)
     Q_PROPERTY(QString defaultAppName READ defaultAppName NOTIFY defaultAppChanged)
     Q_PROPERTY(QString defaultAppIcon READ defaultAppIcon NOTIFY defaultAppChanged)
     Q_PROPERTY(bool hasDefaultApp READ hasDefaultApp NOTIFY defaultAppChanged)
@@ -164,6 +168,7 @@ public:
     bool canSeek() const;
     bool canRaise() const;
     bool canOpenPlayer() const;
+    QString openName() const;
     bool canQuit() const;
     bool canSetFullscreen() const;
     QString defaultAppName() const;
@@ -187,7 +192,8 @@ public:
     /// Brings the player forward: Raise() once KWin has a token for its app,
     /// which lets that app's window come to the front; a player without
     /// CanRaise: its app is started, which brings a running one forward where
-    /// the app does that. Then playerOpened(), or requestFailed("openPlayer").
+    /// the app does that. A phone's player: KDE Connect's app. Then
+    /// playerOpened(), or requestFailed("openPlayer").
     /// False: nothing to open, or the last one is still under way.
     Q_INVOKABLE bool openPlayer();
 
@@ -220,7 +226,8 @@ private:
         QString name;
         QString icon;
         QString iconFor; ///< The desktop entry and Flatpak app `icon` was looked up for.
-        QString app; ///< Its installed app's desktop name, if it has one.
+        QString app; ///< Its installed app's desktop name, if it has one; a phone's is KDE Connect's.
+        QString through; ///< A phone's player: KDE Connect's name.
     };
 
     void add(const QString &name, const QString &owner);
