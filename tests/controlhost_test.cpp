@@ -24,6 +24,8 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlListReference>
+#include <QQmlProperty>
+#include <QTextLayout>
 #include <QMetaEnum>
 #include <QColor>
 #include <QLineF>
@@ -3232,9 +3234,29 @@ Item {
                 QTest::qWait(50); // its icon, if any, is in, and the text laid out
                 QVERIFY2(!text->property("truncated").toBool(), qPrintable(name));
                 const QRectF box = text->mapRectToItem(hub, QRectF(0, 0, text->width(), text->height()));
-                const double half = text->property("paintedWidth").toDouble() / 2, r = hub->width() / 2;
-                for (const double y : {box.top(), box.bottom()})
-                    QVERIFY2(std::hypot(half, y - r) <= r, qPrintable(QStringLiteral("%1: %2 wide at %3 of %4").arg(name).arg(2 * half).arg(y).arg(2 * r)));
+                // Line by line, as it is laid out: the widest may be the first.
+                QFont font = text->property("font").value<QFont>();
+                font.setPixelSize(QQmlProperty(text, QStringLiteral("fontInfo.pixelSize")).read().toInt()); // as it was made to fit
+                QTextLayout layout(name, font);
+                QTextOption option;
+                option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+                layout.setTextOption(option);
+                layout.beginLayout();
+                QList<double> widths;
+                for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+                    line.setLineWidth(text->width());
+                    widths << line.naturalTextWidth();
+                }
+                layout.endLayout();
+                QCOMPARE(widths.size(), text->property("lineCount").toInt());
+                const double r = hub->width() / 2, painted = text->property("paintedHeight").toDouble(), each = painted / widths.size();
+                const double top = box.center().y() - painted / 2;
+                for (int l = 0; l < widths.size(); ++l) {
+                    for (const double y : {top + l * each, top + (l + 1) * each}) {
+                        QVERIFY2(std::hypot(widths.at(l) / 2, y - r) <= r,
+                                 qPrintable(QStringLiteral("%1, line %2: %3 wide at %4 of %5").arg(name).arg(l + 1).arg(widths.at(l)).arg(y).arg(2 * r)));
+                    }
+                }
             }
             QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
             QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
