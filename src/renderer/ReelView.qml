@@ -516,9 +516,11 @@ Item {
             }
         }
 
-        // The hub (rule 1.3). A marked entry with an icon shows it large with
-        // "Open" under it, so people know the hub opens it (maintainer,
-        // 2026-12-04); one without shows its name and the count. The icon is the
+        // The hub (rule 1.3): the marked entry's whole name (maintainer,
+        // 2026-12-18), since the names round the rim are cut where there is no
+        // room ("Move to …" for two entries). Over it the entry's icon, and
+        // under it "Open", so people know the hub opens it (maintainer,
+        // 2026-12-04); without an icon the count is there. The icon is the
         // item's `icon`: a theme icon name, or a file's path or file: URL.
         MorphPart {
             morph: view.morph
@@ -613,7 +615,7 @@ Item {
                             property string name: hub.icon
                             visible: hub.hasIcon
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: hub.width * 0.46
+                            width: hub.width * 0.26
                             height: width
                             ThemeIcon {
                                 id: hubThemeIcon
@@ -634,23 +636,34 @@ Item {
                             }
                         }
                         Text {
+                            // Whole: on up to three lines, smaller where it
+                            // must be, cut only when even that has no room.
+                            // No wider than the circle is at its last line.
                             objectName: "reelHubText"
                             Accessible.ignored: true // the hub's own name says it
-                            width: parent.width
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: hub.width * 0.78
+                            height: Math.min(hub.width * (hub.hasIcon ? 0.32 : 0.5), implicitHeight)
                             horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            lineHeight: 0.92
                             elide: Text.ElideRight
-                            text: hub.hasIcon ? view.pickWord : view.reel.markerLabel
+                            fontSizeMode: Text.Fit
+                            minimumPixelSize: Math.max(8 / view.zf, view.hubR * 0.17)
+                            text: view.reel.markerLabel
                             font.bold: true
-                            font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.27) // scales with zoom (audit CT-22)
+                            font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.23) // scales with zoom (audit CT-22)
                             color: themePalette.windowText
                         }
                         Text {
+                            objectName: "reelHubLine"
                             width: parent.width
-                            visible: !hub.hasIcon
                             Accessible.ignored: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: view.reel.count
-                            font.pixelSize: Math.max(8 / view.zf, view.hubR * 0.21) // scales with zoom (audit CT-22)
+                            text: hub.hasIcon ? view.pickWord : view.reel.count
+                            font.pixelSize: Math.max(8 / view.zf, view.hubR * 0.2) // scales with zoom (audit CT-22)
                             color: themePalette.placeholderText
                         }
                     }
