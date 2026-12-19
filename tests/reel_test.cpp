@@ -8,6 +8,8 @@
 
 #include <QTest>
 
+#include <cmath>
+
 using namespace ticktock::controls;
 
 namespace
@@ -459,31 +461,81 @@ private Q_SLOTS:
         QCOMPARE(landed.size(), std::size_t(1));
     }
 
-    void holdingStillStartsAScrub()
+    // Sliding round the band (maintainer, 2026-12-18: at once, with no hold).
+    void aSlideStartsAtOnce()
     {
         Reel r;
-        r.model.press(r.model.letterCenter(r.letter('K')), 0);
-        QVERIFY(r.model.busy()); // the frame clock runs the hold
-        // Each frame says to keep the clock running until the hold takes (a
-        // still reel once said stop after the first frame).
-        for (int i = 0; i < 12; ++i) {
-            QVERIFY(r.model.advance(16));
-        }
+        const Point k = r.model.letterCenter(r.letter('K'));
+        r.model.press(k, 0);
+        QVERIFY(r.model.bandHeld());
         QVERIFY(!r.model.scrubbing());
-        r.model.cancel();
-        r.model.press(r.model.letterCenter(r.letter('K')), 0);
-        r.model.advance(200);
-        QCOMPARE(r.model.holdProgress(), 0.5);
-        QVERIFY(!r.model.scrubbing());
-        r.model.advance(199);
-        QVERIFY(!r.model.scrubbing());
-        r.model.advance(2);
-        QVERIFY(r.model.scrubbing());
-        QCOMPARE(r.model.holdProgress(), 1.0);
         QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('K')));
+        // A few pixels, at the same letter: still a tap with an unsteady hand.
+        r.model.move({k.x, k.y - 3}, 5);
+        QVERIFY(!r.model.scrubbing());
+        // Past them it slides, from the pressed letter, with no time gone by.
+        r.model.move({k.x, k.y - 5}, 6);
+        QVERIFY(r.model.scrubbing());
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('K')));
+        QVERIFY(r.model.moving()); // the reel is on its way to K already
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Kai"));
+        // The few pixels grow with the zoom.
+        Reel z;
+        z.model.setGeometry(z.centre, 96, 300, 2);
+        const Point at = z.model.letterCenter(z.letter('K'));
+        z.model.press(at, 0);
+        z.model.move({at.x, at.y - 7}, 5);
+        QVERIFY(!z.model.scrubbing());
+        z.model.move({at.x, at.y - 9}, 6);
+        QVERIFY(z.model.scrubbing());
     }
 
-    void scrubbingFollowsLetterByLetterAndSkipsEmptyOnes()
+    void reachingAnotherLetterSlidesWithoutTheSlop()
+    {
+        Reel r;
+        // Pressed just short of the line between M and N, and over it by a pixel.
+        const double line = (r.model.letters()[r.letter('M')].angle + r.model.letters()[r.letter('N')].angle) / 2;
+        const double d = distance(r.model.letterCenter(r.letter('M')), r.centre);
+        const Point before = pointAt(r.centre, line - 0.3, d), after = pointAt(r.centre, line + 0.3, d);
+        QVERIFY(distance(before, after) < 1);
+        r.model.press(before, 0);
+        r.model.move(after, 1);
+        QVERIFY(r.model.scrubbing());
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('N')));
+    }
+
+    void aLongStillPressIsATap()
+    {
+        Reel r;
+        std::vector<std::pair<std::size_t, bool>> landed;
+        r.model.letterLanded = [&](std::size_t k, bool tapped) {
+            landed.push_back({k, tapped});
+        };
+        const Point k = r.model.letterCenter(r.letter('K'));
+        r.model.press(k, 0);
+        for (int i = 0; i < 200; ++i) {
+            r.model.advance(16); // over three seconds
+        }
+        QVERIFY(!r.model.scrubbing());
+        QVERIFY(!r.model.moving());
+        QCOMPARE(r.model.release({k.x + 2, k.y}, 3200), ReelModel::Outcome::Letter);
+        QCOMPARE(landed.size(), std::size_t(1));
+        QCOMPARE(landed.front().first, r.letter('K'));
+        QVERIFY(landed.front().second); // a tap: the pulse and the sweep
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Kai"));
+        // A still press on a letter with no names does nothing, wherever on
+        // the letter it is.
+        for (const double off : {-4.0, 0.0, 4.0}) {
+            const Point g = pointAt(r.centre, r.model.letters()[r.letter('H')].angle + off, distance(k, r.centre));
+            r.model.press(g, 4000);
+            QCOMPARE(r.model.release(g, 4050), ReelModel::Outcome::None);
+        }
+        QCOMPARE(landed.size(), std::size_t(1));
+    }
+
+    void slidingFollowsLetterByLetterAndSkipsEmptyOnes()
     {
         Reel r;
         std::vector<std::pair<std::size_t, bool>> landed;
@@ -491,19 +543,20 @@ private Q_SLOTS:
             landed.push_back({k, tapped});
         };
         r.model.press(r.model.letterCenter(r.letter('K')), 0);
-        r.model.advance(400);
-        QVERIFY(r.model.scrubbing());
         // Round the band to H, which has no names: the nearest with names is F.
-        r.model.move(r.model.letterCenter(r.letter('H')), 450);
+        r.model.move(r.model.letterCenter(r.letter('H')), 16);
+        QVERIFY(r.model.scrubbing());
         QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('F')));
         r.settle();
         QCOMPARE(r.atMarker(), std::string("Farah")); // the reel follows live
-        // Off the band's radius still scrubs by direction: on to Z.
+        // Far outside the pie it still slides by direction: on to Z.
         const Point z = r.model.letterCenter(r.letter('Z'));
-        r.model.move({r.centre.x + (z.x - r.centre.x) * 1.4, r.centre.y + (z.y - r.centre.y) * 1.4}, 500);
+        const Point far{r.centre.x + (z.x - r.centre.x) * 6, r.centre.y + (z.y - r.centre.y) * 6};
+        r.model.move(far, 500);
         QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('Z')));
-        QCOMPARE(r.model.release(z, 520), ReelModel::Outcome::Letter);
+        QCOMPARE(r.model.release(far, 520), ReelModel::Outcome::Letter);
         QVERIFY(!r.model.scrubbing());
+        QVERIFY(!r.model.bandHeld());
         r.settle();
         QCOMPARE(r.atMarker(), std::string("Zoe")); // release lands on the letter
         QCOMPARE(landed.size(), std::size_t(1));
@@ -511,24 +564,113 @@ private Q_SLOTS:
         QVERIFY(!landed.front().second); // not a tap: no pulse
     }
 
-    void movingFirstCancelsTheHold()
+    void theCentreKeepsTheLetter()
     {
-        // More than 6 px before 0.4 s: no scrub; the press stays a plain tap.
         Reel r;
-        const Point k = r.model.letterCenter(r.letter('K'));
-        r.model.press(k, 0);
-        r.model.advance(100);
-        r.model.move({k.x, k.y + 7}, 120); // 7 px: past the 6 px slop
-        QCOMPARE(r.model.holdProgress(), 0.0);
-        r.model.advance(500);
-        QVERIFY(!r.model.scrubbing());
-        // Released back on the letter, it is a tap.
-        QCOMPARE(r.model.release(k, 700), ReelModel::Outcome::Letter);
-        // And a cancelled press (another gesture) leaves no hold either.
-        r.model.press(k, 800);
+        r.model.press(r.model.letterCenter(r.letter('K')), 0);
+        r.model.move(r.model.letterCenter(r.letter('C')), 10);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('C')));
+        // Round the centre itself, the direction turns through every letter.
+        for (int a = 0; a < 360; a += 15) {
+            r.model.move(pointAt(r.centre, a, 8), 20 + a);
+            QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('C')));
+        }
+        r.model.move(r.centre, 400);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('C')));
+        // Out on the other side, still over the hub, it follows again.
+        r.model.move(pointAt(r.centre, r.model.letters()[r.letter('P')].angle, 30), 410);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('P')));
+        // Let go in the middle: it lands, and the hub picks nothing.
+        r.model.move(r.centre, 420);
+        QCOMPARE(r.model.release(r.centre, 430), ReelModel::Outcome::Letter);
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Pia"));
+    }
+
+    void releasesOverTheOrbitsOnlyLand()
+    {
+        for (const bool more : {false, true}) {
+            Reel r;
+            r.model.setMore(true);
+            const Point over = more ? r.model.moreCenter() : r.model.backCenter();
+            r.model.press(r.model.letterCenter(r.letter('K')), 0);
+            r.model.move(over, 10);
+            QVERIFY(r.model.aimedOrbit() == ReelModel::Orbit::None);
+            QVERIFY(r.model.pressedOrbit() == ReelModel::Orbit::None);
+            QCOMPARE(r.model.release(over, 20), ReelModel::Outcome::Letter);
+        }
+    }
+
+    void aFastSlideStaysWithThePointer()
+    {
+        Reel r;
+        const auto first = [&](char c) {
+            return double(r.model.letters()[r.letter(c)].first);
+        };
+        const double d = distance(r.model.letterCenter(r.letter('K')), r.centre);
+        const double a = r.model.letters()[r.letter('A')].angle;
+        r.model.press(pointAt(r.centre, a, d), 0);
+        // A to Z in 8 frames, then at rest: one step's glide later it is there.
+        for (int i = 1; i <= 8; ++i) {
+            r.model.move(pointAt(r.centre, a + (r.model.metrics().lettersSpan * 25.0 / 26.0) * i / 8, d), i * 16);
+            r.model.advance(16);
+        }
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('Z')));
+        r.model.advance(r.model.metrics().scrubStep);
+        QCOMPARE(r.model.position(), first('Z'));
+        // One move over half the band misses no letter on the way: each name
+        // passes the marker, with its tick.
+        r.ticks.clear();
+        r.model.move(r.model.letterCenter(r.letter('C')), 200);
+        r.model.advance(r.model.metrics().scrubStep);
+        QCOMPARE(r.model.position(), first('C'));
+        QCOMPARE(double(r.ticks.size()), first('Z') - first('C'));
+        // On past Z, over the gap, the band begins again.
+        r.model.move(r.model.letterCenter(r.letter('Z')), 300);
+        r.model.move(pointAt(r.centre, r.model.letters()[r.letter('Z')].angle + 40, d), 310);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('Z')));
+        r.model.move(pointAt(r.centre, r.model.letters()[r.letter('Z')].angle + 80, d), 320);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('#')));
+        r.model.move(r.model.letterCenter(r.letter('A')), 330);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('A')));
+        // And back over it, from # to Z.
+        r.model.move(r.model.letterCenter(r.letter('#')), 340);
+        r.model.move(pointAt(r.centre, r.model.letters()[r.letter('Z')].angle + 40, d), 350);
+        QCOMPARE(r.model.aimedLetter(), std::optional<std::size_t>(r.letter('Z')));
+    }
+
+    void aLostGrabLandsTheSlide()
+    {
+        Reel r;
+        std::vector<std::pair<std::size_t, bool>> landed;
+        r.model.letterLanded = [&](std::size_t k, bool tapped) {
+            landed.push_back({k, tapped});
+        };
+        r.model.press(r.model.letterCenter(r.letter('K')), 0);
+        r.model.move(r.model.letterCenter(r.letter('D')), 10);
         r.model.cancel();
-        QCOMPARE(r.model.holdProgress(), 0.0);
-        QVERIFY(!r.model.busy() || r.model.moving());
+        QVERIFY(!r.model.scrubbing());
+        QVERIFY(!r.model.bandHeld());
+        QCOMPARE(landed.size(), std::size_t(1));
+        QCOMPARE(landed.front().first, r.letter('D'));
+        QVERIFY(!landed.front().second);
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Dana"));
+        // Its late release does nothing, and neither do moves.
+        QCOMPARE(r.model.release(r.model.letterCenter(r.letter('Z')), 600), ReelModel::Outcome::None);
+        r.model.move(r.model.letterCenter(r.letter('Z')), 610);
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Dana"));
+        // A press that had not slid chooses nothing when it is lost.
+        r.model.press(r.model.letterCenter(r.letter('K')), 700);
+        r.model.cancel();
+        QVERIFY(!r.model.bandHeld());
+        r.settle();
+        QCOMPARE(r.atMarker(), std::string("Dana"));
+        QCOMPARE(landed.size(), std::size_t(1));
+        // Nor does one whose release has no position (a host that lost it).
+        r.model.press(r.model.letterCenter(r.letter('K')), 800);
+        QCOMPARE(r.model.release({std::nan(""), std::nan("")}, 810), ReelModel::Outcome::None);
     }
 
     void backButton()

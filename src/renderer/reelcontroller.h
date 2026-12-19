@@ -93,8 +93,7 @@ class ReelController : public QObject
     /// The aimed letter's index in `letters` (hovered, pressed or scrubbed), or -1.
     Q_PROPERTY(int aimedLetter READ aimedLetter NOTIFY changed)
     Q_PROPERTY(QString aimedLetterText READ aimedLetterText NOTIFY changed)
-    /// A press held on the band: 0 to 1 over 0.4 s; 1 while scrubbing.
-    Q_PROPERTY(double holdProgress READ holdProgress NOTIFY changed)
+    /// Sliding round the band, from the first move after a press to its release.
     Q_PROPERTY(bool scrubbing READ scrubbing NOTIFY changed)
 
 public:
@@ -169,7 +168,6 @@ public:
     }
     int aimedLetter() const;
     QString aimedLetterText() const;
-    double holdProgress() const;
     bool scrubbing() const;
     double letterBandInner() const
     {
@@ -233,7 +231,7 @@ public:
 
 Q_SIGNALS:
     /// The reel landed on a letter: tapped (pulse and sweep), or let go
-    /// after a scrub. Screen readers announce it.
+    /// after a slide. Screen readers announce it.
     void letterLanded(int letter, const QString &text, bool tapped);
     void changed();
     void ticked(int direction);
