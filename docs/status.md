@@ -120,6 +120,8 @@ Until then a gamepad's A does not light the hub; Enter is watched as a Qt key.
 
 ## The reel's hub shows the icon (2026-12-04)
 
+*Replaced in part on 2026-12-18 (the maintainer: "Yes, in every reel"): the hub has the marked entry's whole name between its icon and "Open", in every reel, All apps included. See `docs/status/2026-12-18-reel-full-names.md`.*
+
 Maintainer decision, replacing the 3 o'clock icon bead: when the marked entry has an icon (the menu item's `icon`: a theme icon name, or a file path or file: URL), the reel's hub shows it with "Open" instead of the name; without one, the name and count. The hub opens the entry by click, tap, Enter and A. The marker is a dot in a brace that follows the rim and tapers into the outer edge of the theme's tick ring (reel radius to discOuter times it); the dotted arc, a third of its former sweep, sits just outside the ring (maintainer, 2026-12-04; sizes are placeholders). The reel's hub is drawn here (`ReelView`), not by the engine or themes' look, which skip reel levels. Interface needs: home and search set `icon` on app items; themes draws Ember's rim ticks around the reel (`ControlHost.reel.center` and `radius`).
 
 ## The tick sound (2026-12-04)
