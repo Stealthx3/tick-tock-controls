@@ -153,6 +153,7 @@ class ControlHostTest : public QObject
     QObject *volume = nullptr;
     QObject *wifi = nullptr;
     QTemporaryDir iconDir; ///< Icon files for the reel's hub (appsMenu()).
+    QTemporaryDir configHome;
 
     void call(const char *method, QPointF p)
     {
@@ -203,6 +204,10 @@ class ControlHostTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
+        // The engine remembers each zoom in ticktockrc: the tests' own, fresh
+        // each run, never the user's.
+        QVERIFY(configHome.isValid());
+        qputenv("XDG_CONFIG_HOME", configHome.path().toLocal8Bit());
         for (const QString &p : QStringLiteral(EXTRA_QML_DIRS).split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
             engine.addImportPath(p);
         }
@@ -1407,20 +1412,47 @@ Item {
         QMetaObject::invokeMethod(host, "back");
     }
 
-    void holdingOnTheBandScrubsTheReel()
+    /// Presses the band at K and slides to `letter` (the Contacts reel).
+    void slideTo(const QString &letter)
     {
-        // Held 0.4 s on the band, a drag round it scrubs letter by letter,
-        // the hub shows the letter large, and release lands on it.
+        call("pointerPressed", letterPoint(QStringLiteral("K")));
+        call("pointerMoved", letterPoint(letter));
+        QVERIFY(reel()->property("scrubbing").toBool());
+        QVERIFY(host->property("ownsPointer").toBool());
+        QCOMPARE(reel()->property("aimedLetterText").toString(), letter);
+    }
+    QPointF reelPoint(double clockwise, double distance) const
+    {
+        const QPointF c = reel()->property("center").toPointF();
+        const double a = clockwise * M_PI / 180;
+        return c + QPointF(std::sin(a), -std::cos(a)) * distance;
+    }
+
+    void slidingOnTheBandTurnsTheReel()
+    {
+        // Pressed on the band and moved, it slides letter by letter at once
+        // (maintainer, 2026-12-18: no hold), the hub shows the letter large,
+        // and release lands on it.
         click(sliceCentre(pie, 3));
         QVERIFY(reel());
-        call("pointerPressed", letterPoint(QStringLiteral("K")));
-        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 200));
-        QCOMPARE(reel()->property("holdProgress").toDouble(), 0.5);
-        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 200));
-        QVERIFY(reel()->property("scrubbing").toBool());
         auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
         QQuickItem *hubLetter = findNamed(layer, QStringLiteral("reelHubLetter"));
-        QVERIFY(hubLetter && hubLetter->isVisible());
+        QQuickItem *ring = findNamed(layer, QStringLiteral("reelSlideRing"));
+        QVERIFY(hubLetter && ring);
+        call("pointerPressed", letterPoint(QStringLiteral("K")));
+        // However long it is held still, nothing starts and nothing fills.
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 2000));
+        QVERIFY(!reel()->property("scrubbing").toBool());
+        QVERIFY(!hubLetter->isVisible());
+        QVERIFY(!ring->isVisible());
+        // The slop scales with the zoom, which the engine remembers.
+        const double zoom = reel()->property("zoom").toDouble();
+        call("pointerMoved", letterPoint(QStringLiteral("K")) + QPointF(0, -3 * zoom));
+        QVERIFY(!reel()->property("scrubbing").toBool());
+        call("pointerMoved", letterPoint(QStringLiteral("K")) + QPointF(0, -5 * zoom));
+        QVERIFY(reel()->property("scrubbing").toBool());
+        QVERIFY(hubLetter->isVisible());
+        QCOMPARE(ring->opacity(), 0.55);
         QCOMPARE(hubLetter->property("text").toString(), QStringLiteral("K"));
         call("pointerMoved", letterPoint(QStringLiteral("E")));
         QCOMPARE(hubLetter->property("text").toString(), QStringLiteral("E"));
@@ -1428,10 +1460,211 @@ Item {
         QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Eli")); // followed live
         call("pointerReleased", letterPoint(QStringLiteral("E")));
         QVERIFY(!reel()->property("scrubbing").toBool());
+        QVERIFY(!host->property("ownsPointer").toBool());
         QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
         QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Eli"));
         QVERIFY(pie->property("open").toBool()); // landing picks nothing
         QMetaObject::invokeMethod(host, "back");
+    }
+
+    void nothingElseReactsDuringASlide()
+    {
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        host->setProperty("moreEnabled", true);
+        QSignalSpy more(host, SIGNAL(moreRequested(int, QPointF)));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QVERIFY(more.isValid() && activated.isValid());
+        slideTo(QStringLiteral("E"));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        const double at = reel()->property("position").toDouble();
+        const double zoom = pie->property("zoom").toDouble();
+        const double controlZoom = pie->property("controlZoom").toDouble();
+        const int ticks = host->property("tickCount").toInt();
+
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 3));
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, 0.5)); // half a notch is not saved up either
+        QMetaObject::invokeMethod(host, "twist", Q_ARG(qreal, 90));
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(host, "step2", Q_ARG(int, -1));
+        QMetaObject::invokeMethod(host, "jump", Q_ARG(int, -1));
+        QMetaObject::invokeMethod(host, "stepStop", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(host, "primaryAction");
+        QMetaObject::invokeMethod(host, "secondaryAction");
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 0), Q_ARG(qreal, 1));
+        QMetaObject::invokeMethod(host, "aim", Q_ARG(qreal, 120), Q_ARG(qreal, 1));
+        QMetaObject::invokeMethod(host, "pull", Q_ARG(qreal, 0.8));
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 2));
+        QMetaObject::invokeMethod(host, "more");
+        QMetaObject::invokeMethod(host, "goHome");
+        bool taken = false;
+        QMetaObject::invokeMethod(host, "typeLetter", Q_RETURN_ARG(bool, taken), Q_ARG(QString, QStringLiteral("k")));
+        QVERIFY(taken); // so the host starts no search
+        taken = false;
+        QMetaObject::invokeMethod(host, "typeLetter", Q_RETURN_ARG(bool, taken), Q_ARG(QString, QStringLiteral("x"))); // no names
+        QVERIFY(taken);
+        // Enter, held and let go: no lit hub, no pick.
+        QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, true));
+        QVERIFY(!reel()->property("hubLit").toBool());
+        QMetaObject::invokeMethod(host, "activationHeld", Q_ARG(bool, false));
+        QMetaObject::invokeMethod(host, "select");
+        // A second press elsewhere is not taken.
+        call("pointerPressed", reel()->property("backCenter").toPointF());
+        QVERIFY(!reel()->property("backPressed").toBool());
+        QVERIFY(reel()->property("scrubbing").toBool());
+        call("pointerMoved", letterPoint(QStringLiteral("E")));
+
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("position").toDouble(), at);
+        QCOMPARE(host->property("tickCount").toInt(), ticks);
+        QCOMPARE(pie->property("zoom").toDouble(), zoom);
+        QCOMPARE(pie->property("controlZoom").toDouble(), controlZoom);
+        QCOMPARE(more.count(), 0);
+        QCOMPARE(activated.count(), 0);
+        QVERIFY(pie->property("open").toBool());
+
+        // Over the hub and the orbits, nothing lights up.
+        const double hub = reel()->property("hubRadius").toDouble();
+        for (const QPointF p : {reelPoint(0, 0), reelPoint(200, hub * 0.8), reel()->property("backCenter").toPointF(), reel()->property("moreCenter").toPointF()}) {
+            call("pointerMoved", p);
+            QVERIFY(reel()->property("scrubbing").toBool());
+            QVERIFY(!reel()->property("hubLit").toBool());
+            QVERIFY(!reel()->property("backAimed").toBool() && !reel()->property("moreAimed").toBool());
+        }
+        call("pointerMoved", letterPoint(QStringLiteral("E")));
+        call("pointerReleased", letterPoint(QStringLiteral("E")));
+
+        // Let go, everything answers again, from where things are.
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("position").toDouble(), at);
+        QMetaObject::invokeMethod(host, "turn", Q_ARG(qreal, -1));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("position").toDouble(), at + 1);
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("position").toDouble(), at);
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 1));
+        QVERIFY(pie->property("zoom").toDouble() > zoom || pie->property("controlZoom").toDouble() > controlZoom);
+        QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, -1));
+        QMetaObject::invokeMethod(host, "typeLetter", Q_RETURN_ARG(bool, taken), Q_ARG(QString, QStringLiteral("x")));
+        QVERIFY(!taken);
+        QMetaObject::invokeMethod(host, "more");
+        QCOMPARE(more.count(), 1);
+        host->setProperty("moreEnabled", false);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void aSlidesReleaseOnlyLands_data()
+    {
+        QTest::addColumn<QString>("over");
+        for (const char *over : {"back", "more", "hub", "centre", "name", "outside", "screen corner"}) {
+            QTest::newRow(over) << QString::fromLatin1(over);
+        }
+    }
+    void aSlidesReleaseOnlyLands()
+    {
+        QFETCH(QString, over);
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        host->setProperty("moreEnabled", true);
+        QSignalSpy more(host, SIGNAL(moreRequested(int, QPointF)));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QSignalSpy landed(reel(), SIGNAL(letterLanded(int, QString, bool)));
+        QVERIFY(landed.isValid());
+        const double radius = reel()->property("radius").toDouble();
+        const double hub = reel()->property("hubRadius").toDouble();
+        const QPointF p = over == QLatin1String("back") ? reel()->property("backCenter").toPointF()
+            : over == QLatin1String("more")             ? reel()->property("moreCenter").toPointF()
+            : over == QLatin1String("hub")              ? reelPoint(250, hub * 0.8)
+            : over == QLatin1String("centre")           ? reelPoint(0, 0)
+            : over == QLatin1String("name")             ? reelPoint(90 + 36, radius * 0.85)
+            : over == QLatin1String("outside")          ? reelPoint(300, radius + 120)
+                                                        : QPointF(2, 2);
+        slideTo(QStringLiteral("E"));
+        call("pointerMoved", p);
+        const QString letter = reel()->property("aimedLetterText").toString();
+        QVERIFY(!letter.isEmpty());
+        call("pointerReleased", p);
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QVERIFY(pie->property("open").toBool());
+        QVERIFY(host->property("controlActive").toBool());
+        QCOMPARE(more.count(), 0);
+        QCOMPARE(activated.count(), 0);
+        QCOMPARE(landed.count(), 1);
+        QCOMPARE(landed.first().at(1).toString(), letter);
+        QVERIFY(!landed.first().at(2).toBool());
+        const QString name = reel()->property("markerLabel").toString();
+        QVERIFY2(letter == QLatin1String("#") ? !name.at(0).isLetter() : name.startsWith(letter, Qt::CaseInsensitive), qPrintable(name + letter));
+        // A stray second release does nothing either.
+        call("pointerReleased", p);
+        QVERIFY(host->property("controlActive").toBool());
+        QCOMPARE(activated.count(), 0);
+        // The hover is where the pointer is now.
+        QCOMPARE(reel()->property("backAimed").toBool(), over == QLatin1String("back"));
+        QCOMPARE(reel()->property("moreAimed").toBool(), over == QLatin1String("more"));
+        QCOMPARE(reel()->property("hubLit").toBool(), over == QLatin1String("hub") || over == QLatin1String("centre"));
+        // And a click there means what it always does.
+        if (over == QLatin1String("back")) {
+            click(p);
+            QVERIFY(!host->property("controlActive").toBool());
+        } else {
+            QMetaObject::invokeMethod(host, "back");
+        }
+        host->setProperty("moreEnabled", false);
+    }
+
+    void aLiftedFingerHoversNowhere()
+    {
+        const QVariant before = host->property("input");
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        host->setProperty("input", QStringLiteral("touch"));
+        slideTo(QStringLiteral("E"));
+        call("pointerReleased", reelPoint(0, 0));
+        QVERIFY(!reel()->property("hubLit").toBool());
+        QCOMPARE(reel()->property("aimedLetterText").toString(), QStringLiteral("E")); // where it landed
+        host->setProperty("input", before);
+        QMetaObject::invokeMethod(host, "back");
+    }
+
+    void aSlideCutShortLeavesNothingStuck()
+    {
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        // The grab is lost: it lands on its letter.
+        slideTo(QStringLiteral("E"));
+        QMetaObject::invokeMethod(host, "pointerCancelled");
+        QVERIFY(!host->property("ownsPointer").toBool());
+        QVERIFY(!reel()->property("scrubbing").toBool());
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Eli"));
+        const double at = reel()->property("position").toDouble();
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("position").toDouble(), at - 1);
+        // Esc is a way out: the pie is back, and the button's late release
+        // and moves choose nothing on it.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        slideTo(QStringLiteral("E"));
+        QPointer<QObject> slid = reel();
+        QMetaObject::invokeMethod(host, "back");
+        QVERIFY(!host->property("controlActive").toBool());
+        QVERIFY(!host->property("ownsPointer").toBool());
+        QVERIFY(!slid || !slid->property("scrubbing").toBool()); // folding, with no letter in its hub
+        call("pointerMoved", sliceCentre(pie, 5));
+        call("pointerReleased", sliceCentre(pie, 0));
+        QVERIFY(!host->property("controlActive").toBool());
+        QVERIFY(pie->property("open").toBool());
+        QCOMPARE(activated.count(), 0);
+        // The next press is an ordinary one.
+        click(sliceCentre(pie, 3));
+        QVERIFY(reel());
+        QVERIFY(!host->property("ownsPointer").toBool());
+        // The whole pie dismissed during a slide, likewise.
+        slideTo(QStringLiteral("E"));
+        QMetaObject::invokeMethod(host, "dismiss");
+        QVERIFY(!pie->property("open").toBool());
+        QVERIFY(!host->property("ownsPointer").toBool());
     }
 
     void reelBackRestoresThePie()

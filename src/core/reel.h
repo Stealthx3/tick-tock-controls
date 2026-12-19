@@ -68,10 +68,15 @@ struct ReelMetrics {
     double settle = 240; ///< PLACEHOLDER: a step or a slow release settles on the nearest name.
     double twistRest = 100; ///< PLACEHOLDER: a twist settles on the nearest name once the fingers have rested this many ms.
     // The letters' band (maintainer, 2026-12-10: the approved mock-up).
-    double holdDelay = 400; ///< A press held this long on the band starts a scrub.
-    double holdSlop = 6; ///< Moving further (px at zoom 1) first cancels the hold.
-    double bandSpin = 260; ///< A tap on the band, or a scrub's landing, spins to the letter (cubic ease-out).
-    double scrubStep = 90; ///< While scrubbing, each letter change moves the reel this fast.
+    /// A press on the band that moves slides at once (maintainer, 2026-12-18:
+    /// no hold first). Up to this far (px at zoom 1), still at the same
+    /// letter, it is a tap with an unsteady hand. PLACEHOLDER.
+    double slideSlop = 4;
+    /// Nearer the centre than this share of the hub's radius, a slide keeps
+    /// its letter: there a pixel's move turns through several. PLACEHOLDER.
+    double slideDeadZone = 0.35;
+    double bandSpin = 260; ///< A tap on the band, or a slide's landing, spins to the letter (cubic ease-out).
+    double scrubStep = 90; ///< While sliding, each letter change moves the reel this fast.
     MomentumMetrics momentum; ///< A flick's momentum (momentum.h), in items: shared with the dial.
 };
 
@@ -181,7 +186,8 @@ public:
     void move(Point p, double time);
     Outcome release(Point p, double time);
     /// The press ended with no release (a touch that became another gesture):
-    /// nothing is chosen, and a drag settles on the nearest name, with no flick.
+    /// nothing is chosen, a drag settles on the nearest name with no flick, and
+    /// a slide round the letters lands on its letter.
     void cancel();
 
     // The letters' band (maintainer, 2026-12-10, the approved mock-up).
@@ -191,19 +197,19 @@ public:
     /// The letter aimed (hovered, pressed or scrubbed), if any. Only letters
     /// with names are aimed.
     std::optional<std::size_t> aimedLetter() const;
-    /// A press on the band held still: 0 at the press, 1 when the scrub
-    /// starts (holdDelay); 0 when there is no hold.
-    double holdProgress() const;
-    /// Dragging round the band after a hold: the reel follows letter by
-    /// letter, skipping letters with no names; release lands on the letter.
+    /// Sliding round the band (maintainer, 2026-12-18: from the press, with no
+    /// hold): the reel follows the pointer's direction from the centre, letter
+    /// by letter, wherever the pointer goes, skipping letters with no names;
+    /// release lands on the letter.
     bool scrubbing() const
     {
         return m_scrubbing;
     }
-    /// Spinning, or a hold on the band waiting: the frame clock is needed.
-    bool busy() const
+    /// A press on the band is down, slid or not: until its release it does
+    /// nothing but slide, and ControlHost keeps every other input from the reel.
+    bool bandHeld() const
     {
-        return moving() || (m_holdPending && m_grip == Grip::Letter);
+        return m_grip == Grip::Letter;
     }
 
     /// The animation speed setting (1 the default look, 0 off): it scales a
@@ -232,7 +238,7 @@ public:
     /// One call per name crossing the marker: the tick (rule 2.9's ticks, on the reel).
     std::function<void(int direction)> ticked;
     /// The reel landed on a letter: tapped (the view pulses it and sweeps to
-    /// the marker) or let go after a scrub. For screen readers too.
+    /// the marker) or let go after a slide. For screen readers too.
     std::function<void(std::size_t letter, bool tapped)> letterLanded;
     std::function<void()> changed;
 
@@ -269,13 +275,15 @@ private:
     Orbit orbitAt(Point p) const;
     bool m_pressStopped = false; ///< The hub press stopped a spin: its release picks nothing.
     std::optional<std::size_t> m_hoverLetter;
-    bool m_holdPending = false; ///< Pressed on the band, not moved past holdSlop yet.
-    double m_holdTime = 0;
     bool m_scrubbing = false;
     std::size_t m_scrubLetter = 0;
     /// The letter with names nearest to direction `angle` (degrees).
     std::optional<std::size_t> nearestPresentLetter(double angle) const;
     void scrubTo(std::size_t letter);
+    /// A press on the band moved to `p`: slides, once it is more than a tap.
+    void slide(Point p);
+    /// Let go of a slide: the reel lands on its letter.
+    void landScrub();
     std::optional<std::size_t> m_pressName;
     Point m_pressPoint;
     std::optional<std::size_t> m_pressLetter;

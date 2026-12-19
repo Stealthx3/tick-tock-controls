@@ -487,20 +487,18 @@ Item {
             }
         }
 
-        // A press held on the band: a ring on the band's outer edge fills
-        // clockwise from 12 o'clock over the 0.4 s, stays at 55% while scrubbing,
-        // and fades out in 150 ms on release or when a move cancels the hold.
+        // Sliding round the band: a ring on its outer edge, at 55%, from the
+        // slide's start (maintainer, 2026-12-18: no hold, so it no longer
+        // fills first); it fades out in 150 ms on release.
         Shape {
-            id: holdRing
-            objectName: "reelHoldRing"
+            id: slideRing
+            objectName: "reelSlideRing"
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
-            readonly property real progress: view.reel?.holdProgress ?? 0
-            property real shown: 0 // keeps the last fill while fading out
-            onProgressChanged: if (progress > 0) shown = progress
-            opacity: view.reel?.scrubbing ? 0.55 : progress > 0 ? 1 : 0
+            readonly property bool sliding: view.reel?.scrubbing ?? false
+            opacity: sliding ? 0.55 : 0
             Behavior on opacity {
-                enabled: view.motionScale > 0 && holdRing.progress === 0
+                enabled: view.motionScale > 0 && !slideRing.sliding
                 NumberAnimation { duration: 150 * view.motionScale }
             }
             visible: opacity > 0
@@ -513,7 +511,7 @@ Item {
                     centerX: view.c.x; centerY: view.c.y
                     radiusX: view.bandOuter; radiusY: radiusX
                     startAngle: -90
-                    sweepAngle: 360 * holdRing.shown
+                    sweepAngle: 360
                 }
             }
         }
@@ -608,7 +606,7 @@ Item {
                     Column {
                         anchors.centerIn: parent
                         width: parent.width * 0.85
-                        // While scrubbing, the hub shows the letter large instead.
+                        // While sliding, the hub shows the letter large instead.
                         opacity: view.reel.scrubbing ? 0 : (view.reel.markerEnabled ? 1 : 0.4)
                         Item {
                             objectName: "reelHubIcon"
@@ -657,7 +655,7 @@ Item {
                         }
                     }
                 }
-                // Scrubbing round the band (maintainer, 2026-12-10): the letter,
+                // Sliding round the band (maintainer, 2026-12-10): the letter,
                 // large (0.85 of the hub radius).
                 Text {
                     objectName: "reelHubLetter"

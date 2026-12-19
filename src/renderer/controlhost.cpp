@@ -566,6 +566,7 @@ void ControlHost::moveTriggerPull(double amount)
 
 void ControlHost::clearControl(bool fold)
 {
+    endSlide();
     m_pressedOnBack = false;
     if (m_backAimed || m_backPressed) {
         m_backAimed = m_backPressed = false;
@@ -900,6 +901,7 @@ void ControlHost::openMorePlayers()
         return;
     }
     if (m_reel) {
+        endSlide();
         m_reel->deleteLater();
     } else {
         m_music->pointerCancelled();
@@ -925,6 +927,7 @@ void ControlHost::placeInner()
 
 void ControlHost::closeInner()
 {
+    endSlide();
     // Kept a moment as closing(), so its view fades out over the music control.
     if (m_dial) {
         m_dial->stop();
@@ -1120,7 +1123,28 @@ bool ControlHost::overReelHub(qreal x, qreal y) const
 void ControlHost::activationHeld(bool held)
 {
     if (m_reel) {
-        m_reel->setHubHeld(held);
+        m_reel->setHubHeld(held && !m_ownsPointer);
+    }
+}
+
+void ControlHost::setOwnsPointer(bool owns)
+{
+    if (owns != m_ownsPointer) {
+        m_ownsPointer = owns;
+        Q_EMIT ownsPointerChanged();
+    }
+}
+
+void ControlHost::endSlide()
+{
+    if (!m_ownsPointer) {
+        return;
+    }
+    setOwnsPointer(false);
+    m_pointerDown = false;
+    if (m_reel) {
+        m_reel->model().cancel();
+        m_reel->animate();
     }
 }
 
@@ -1164,6 +1188,15 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         m_color->model().move(laid(x, y));
     } else if (m_dial && m_pointerDown) {
         m_dial->model().move(laid(x, y), m_dial->now());
+    } else if (m_reel && m_ownsPointer) {
+        // Sliding round the letters: over the hub, Back, a name or outside
+        // the pie, the pointer only turns the reel.
+        const bool slid = m_reel->scrubbing();
+        m_reel->model().move(laid(x, y), m_reel->now());
+        if (m_reel->scrubbing() && !slid) {
+            qCDebug(lcControls) << "reel slide starts at" << m_reel->aimedLetterText();
+        }
+        m_reel->animate(); // a step glides on the frame clock
     } else if (m_reel) {
         // The hub's hover highlight: only an unpressed move starts it (a
         // finger moves only while down), a drag off the hub ends it.
@@ -1173,12 +1206,7 @@ void ControlHost::pointerMoved(qreal x, qreal y)
         }
         m_reel->setHubHovered(over && (!m_pointerDown || m_reel->hubHovered()));
         if (m_pointerDown) {
-            const double held = m_reel->model().holdProgress();
             m_reel->model().move(laid(x, y), m_reel->now());
-            if (held > 0 && held < 1 && m_reel->model().holdProgress() == 0) {
-                qCDebug(lcControls) << "reel hold cancelled by a move to" << x << y;
-            }
-            m_reel->animate(); // a scrub's step glides on the frame clock
         } else {
             m_reel->model().hover(laid(x, y)); // aims a letter on the band
         }
@@ -1213,6 +1241,9 @@ void ControlHost::pointerMoved(qreal x, qreal y)
 
 void ControlHost::pointerPressed(qreal x, qreal y)
 {
+    if (m_ownsPointer) {
+        return; // another button or finger
+    }
     settleMorph();
     trackBack(x, y, true, false);
     if (m_pad) {
@@ -1228,7 +1259,10 @@ void ControlHost::pointerPressed(qreal x, qreal y)
         m_pointerDown = true;
         m_reel->setHubHeld(overReelHub(x, y));
         m_reel->model().press(laid(x, y), m_reel->now());
-        m_reel->animate(); // a hold on the letters' band runs on the frame clock
+        setOwnsPointer(m_reel->model().bandHeld());
+        if (m_ownsPointer) {
+            m_reel->setHubHovered(false);
+        }
     } else if (m_music) {
         m_pointerDown = true;
         const ticktock::controls::Point p = laid(x, y);
@@ -1289,7 +1323,19 @@ void ControlHost::pointerReleased(qreal x, qreal y)
         if (!wasDown) {
             return; // the release of the press that opened it
         }
-        switch (m_reel->model().release(laid(x, y), m_reel->now())) {
+        const ticktock::controls::ReelModel::Outcome outcome = m_reel->model().release(laid(x, y), m_reel->now());
+        if (m_ownsPointer) {
+            setOwnsPointer(false);
+            m_reel->animate();
+            // Everything answers again, from where the pointer is now. A
+            // lifted finger is nowhere: its letter stays aimed.
+            if (m_input != QLatin1String("touch") && std::isfinite(x) && std::isfinite(y)) {
+                m_reel->model().hover(laid(x, y));
+                m_reel->setHubHovered(overReelHub(x, y));
+            }
+            return; // a letter at most: nothing is chosen
+        }
+        switch (outcome) {
         case ticktock::controls::ReelModel::Outcome::Pick:
             select();
             return;
@@ -1355,7 +1401,9 @@ void ControlHost::pointerCancelled()
     }
     if (m_reel) {
         m_reel->setHubHeld(false);
-        if (wasDown) {
+        if (m_ownsPointer) {
+            endSlide();
+        } else if (wasDown) {
             m_reel->model().cancel();
             m_reel->animate();
         }
@@ -1382,6 +1430,9 @@ void ControlHost::pointerCancelled()
 
 void ControlHost::step(int delta)
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_pad) {
         m_pad->model().step(delta);
@@ -1401,6 +1452,9 @@ void ControlHost::step(int delta)
 
 void ControlHost::select()
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_dial || m_color || m_pad) {
         // PLACEHOLDER (open point): Enter on the dial, the color wheel or the
@@ -1440,6 +1494,9 @@ void ControlHost::back()
 
 void ControlHost::more()
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (!m_reel || !m_moreEnabled || m_music) {
         return;
@@ -1481,6 +1538,9 @@ bool ControlHost::quickSelect(const QString &shortcut)
 
 void ControlHost::zoomBy(int notches)
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_pie) {
         QMetaObject::invokeMethod(m_pie, "zoomBy", Q_ARG(int, notches));
@@ -1494,6 +1554,9 @@ void ControlHost::dismiss()
 
 void ControlHost::turn(qreal notches)
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_pad) {
         m_pad->model().turn(notches);
@@ -1511,6 +1574,9 @@ void ControlHost::turn(qreal notches)
 
 void ControlHost::twist(qreal degrees)
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_pad) {
         m_pad->model().twist(degrees);
@@ -1531,6 +1597,9 @@ bool ControlHost::typeLetter(const QString &text)
     if (!m_reel || text.isEmpty()) {
         return false;
     }
+    if (m_ownsPointer) {
+        return true; // taken, so the host starts no search either
+    }
     // The first character only, as the reel files its names.
     const int length = text.at(0).isHighSurrogate() && text.size() > 1 ? 2 : 1;
     if (!m_reel->model().typeLetter(text.left(length).toStdString())) {
@@ -1543,6 +1612,9 @@ bool ControlHost::typeLetter(const QString &text)
 
 void ControlHost::jump(int delta)
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_pad) {
         m_pad->model().jump(delta);
@@ -1560,6 +1632,10 @@ void ControlHost::jump(int delta)
 
 void ControlHost::aim(qreal angle, qreal tilt)
 {
+    if (m_ownsPointer) {
+        m_aimAngle.reset(); // turned meanwhile: it starts from where it is then
+        return;
+    }
     if (tilt >= aimTilt) {
         settleMorph();
     }
@@ -1626,6 +1702,9 @@ void ControlHost::pull(qreal amount)
 
 void ControlHost::step2(int delta)
 {
+    if (m_ownsPointer) {
+        return;
+    }
     settleMorph();
     if (m_pad) {
         m_pad->model().step2(delta);

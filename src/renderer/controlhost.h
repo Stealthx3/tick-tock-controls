@@ -145,6 +145,12 @@ class ControlHost : public QObject
     Q_PROPERTY(int zoomMs READ zoomMs WRITE setZoomMs NOTIFY zoomMotionChanged)
     Q_PROPERTY(QVariantList zoomCurve READ zoomCurve WRITE setZoomCurve NOTIFY zoomMotionChanged)
     Q_PROPERTY(bool backPressed READ backPressed NOTIFY backHighlightChanged)
+    /// A press on the reel's letters' band is down: the pointer is the
+    /// slide's until it is let go, wherever it goes (maintainer, 2026-12-18).
+    /// Every other intent does nothing meanwhile, except back() (Esc) and
+    /// dismiss(). The input layer reads it to hold back what it would turn
+    /// into Back or a release: other buttons, a second finger, a touch hold.
+    Q_PROPERTY(bool ownsPointer READ ownsPointer NOTIFY ownsPointerChanged)
 
 public:
     explicit ControlHost(QObject *parent = nullptr);
@@ -246,11 +252,16 @@ public:
     {
         return m_backPressed;
     }
+    bool ownsPointer() const
+    {
+        return m_ownsPointer;
+    }
     Q_INVOKABLE void goHome();
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
     /// A letter typed while a reel is open (LW-53): the reel spins to the
     /// first name under it. Returns whether it was taken: false with no reel
-    /// up or no name under that letter, so the host may start a search.
+    /// up or no name under that letter, so the host may start a search; true,
+    /// doing nothing, while ownsPointer.
     Q_INVOKABLE bool typeLetter(const QString &text);
     Q_INVOKABLE void zoomBy(int notches);
     Q_INVOKABLE void dismiss();
@@ -323,6 +334,7 @@ Q_SIGNALS:
     void moreRequested(int menuIndex, const QPointF &at);
     void moreEnabledChanged();
     void backHighlightChanged();
+    void ownsPointerChanged();
     void shownChanged();
     void zoomMotionChanged();
 
@@ -456,6 +468,11 @@ private:
     bool m_backAimed = false;
     bool m_backPressed = false;
     bool m_pressedOnBack = false;
+    bool m_ownsPointer = false;
+    void setOwnsPointer(bool owns);
+    /// The slide's release will not come (the grab was lost, the reel
+    /// closes): it lands on its letter.
+    void endSlide();
     /// Back's highlight from the pointer at (x, y): `press` a press there,
     /// `release` the press let go.
     void trackBack(qreal x, qreal y, bool press, bool release);

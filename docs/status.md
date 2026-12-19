@@ -27,20 +27,24 @@ This is the maintainer's refinement of decision 17, with its pull feel and the u
 The maintainer approved the inner-ring mock-up (Decisions-answered-2026-12-01.md, 2026-12-10):
 - **Aim** (a mouse or pen over a letter): the letter grows x1.35 in the accent with a soft accent plate behind it, and the names under it stand out (the others step back) in 90 ms.
 - **Tap:** the letter pulses (x1.7, settling to x1.35), and an accent sweep runs along the band from the letter to the marker while the reel spins there (240 ms, ease-out).
-- **Press and hold, 0.4 s:** a ring fills round the band. Moving more than 6 px first cancels the hold, leaving a plain tap or drag. Then a drag round the band scrubs letter by letter, skipping letters with no names. The hub shows the letter large, the reel follows live, and release lands on the letter.
+- **Press and slide** (the maintainer, 2026-12-18; it replaces the mock-up's 0.4 s hold and its filling ring): press on the band and move, and the reel follows at once, letter by letter, skipping letters with no names. The hub shows the letter large, and release lands on it.
+  - A tap becomes a slide 4 px from the press (at zoom 1, scaled with it), or as soon as the pointer reaches another letter. A press let go without sliding is a tap, however long it was held.
+  - From the press to its release the pointer is the slide's, wherever it goes: it follows the direction from the reel's center, over the names, the hub, Back, More and outside the pie. Within 0.35 of the hub's radius of the center the letter stays. Nothing else lights up or answers, and the release chooses and closes nothing. Esc and Meta still leave.
+  - The grab lost, or the reel closed: the slide lands on its letter.
+  - `ControlHost.ownsPointer` says so to the input layer and the hosts (`docs/status/2026-12-18-reel-slide-at-once.md`).
 - Mouse, touch and pen take the same path (ControlHost's pointer intents).
-- Durations follow the animation speed; with reduced motion there is no pulse or sweep, only the state change. The hold's 0.4 s is input timing and does not scale.
+- Durations follow the animation speed; with reduced motion there is no pulse or sweep, only the state change.
 - Screen readers hear the letter on landing.
 - The mock-up's parameters (integration, 2026-12-10), as shares of the band and the reel:
   - letters at 11/26 of the band's depth;
   - the plate a rounded rectangle, 1.45 by 1.55 of the letter's size with corner radius 0.36, the accent at 22%;
   - the pulse x1.7 in 80 ms, then back to x1.35 in 160 ms;
   - the sweep clockwise from the letter to the marker on the band's centre line, 3/26 of its depth wide, revealed in 220 ms and faded over 260 ms from 200 ms;
-  - the hold ring on the band's outer edge, 3 px at a 172 px reel, 55% while scrubbing, fading in 150 ms;
+  - the ring on the band's outer edge while sliding, 3 px at a 172 px reel, at 55%, fading out in 150 ms;
   - the hub letter at 0.85 of the hub radius;
   - names under the aimed letter tinted 60% accent toward white, nothing dimmed, and the names' distance fade, max(0.25, 1 - angle / 95 degrees);
-  - a tap spins the reel in 260 ms, and each scrub step is a 90 ms move.
-- Tests: `reel_test` (aim, tap, hold, scrub with skipping, cancel), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `holdingOnTheBandScrubsTheReel`) and the e2e `e2e.reel-scrub` (a finger held on K scrubs to D in a nested KWin).
+  - a tap spins the reel in 260 ms, and each step of a slide is a 90 ms move.
+- Tests: `reel_test` (aim, tap, slide, skipping, the center, a lost grab), `controlhost_test` (`anAimedLetterGrowsInTheAccent`, with a snapshot under `TICKTOCK_RENDERER_SNAPSHOT`; `slidingOnTheBandTurnsTheReel`, `nothingElseReactsDuringASlide`, `aSlidesReleaseOnlyLands`, `aSlideCutShortLeavesNothingStuck`) and the e2e `e2e.reel-scrub` (the mouse, then a finger, slide from K to D in a nested KWin).
   - #66: the e2e's finger rests 1 s on each letter it crosses. In shell#87's Arch run, software GL merged the whole drag into one touch move, so no name reached the marker between K and D. The result now lists the names that passed the marker.
   - #67: #66 wasn't enough. In shell CI's Arch container the demo drew no frames while the finger was down, and Qt Quick sends merged touch moves only with a frame, so they all came at the lift. The test now sets `QML_NO_TOUCH_COMPRESSION=1` for the demo, and records the frames it drew during the scrub (`frames=`). Why that window draws no frames isn't known; the Dell, even with `/dev/dri` hidden, draws them.
 

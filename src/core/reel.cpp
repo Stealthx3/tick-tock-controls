@@ -386,17 +386,6 @@ std::optional<std::size_t> ReelModel::aimedLetter() const
     return m_hoverLetter;
 }
 
-double ReelModel::holdProgress() const
-{
-    if (m_scrubbing) {
-        return 1;
-    }
-    if (!m_holdPending || m_grip != Grip::Letter || m_metrics.holdDelay <= 0) {
-        return 0;
-    }
-    return std::clamp(m_holdTime / m_metrics.holdDelay, 0.0, 1.0);
-}
-
 std::optional<std::size_t> ReelModel::nearestPresentLetter(double angle) const
 {
     std::optional<std::size_t> best;
@@ -422,6 +411,42 @@ void ReelModel::scrubTo(std::size_t letter)
     notify();
 }
 
+void ReelModel::slide(Point p)
+{
+    if (!std::isfinite(p.x) || !std::isfinite(p.y)) {
+        return;
+    }
+    const bool central = distance(p, m_center) < m_hubRadius * m_metrics.slideDeadZone;
+    const std::optional<std::size_t> at = central ? std::nullopt : nearestPresentLetter(angleOf(m_center, p));
+    if (m_scrubbing) {
+        if (at && *at != m_scrubLetter) {
+            scrubTo(*at);
+        }
+        return;
+    }
+    // From the pressed letter, or the nearest one with names.
+    const std::optional<std::size_t> from = nearestPresentLetter(angleOf(m_center, m_pressPoint));
+    if (!from) {
+        return; // no letter has names
+    }
+    const std::size_t to = at.value_or(*from);
+    if (to != *from || distance(p, m_pressPoint) > m_metrics.slideSlop * m_zoom) {
+        m_scrubbing = true;
+        scrubTo(to);
+    }
+}
+
+void ReelModel::landScrub()
+{
+    m_scrubbing = false;
+    glideTo(double(m_letters[m_scrubLetter].first), m_metrics.bandSpin);
+    m_hoverLetter = m_scrubLetter; // stays aimed until the next input
+    notify();
+    if (letterLanded) {
+        letterLanded(m_scrubLetter, false);
+    }
+}
+
 bool ReelModel::typeLetter(const std::string &text)
 {
     if (text.empty()) {
@@ -445,12 +470,14 @@ void ReelModel::cancel()
 {
     const Grip grip = m_grip;
     m_grip = Grip::None;
-    m_holdPending = false;
-    m_scrubbing = false;
     m_pressLetter.reset();
     m_pressName.reset();
     if (grip == Grip::Rim) {
         glideTo(std::round(m_position), m_metrics.settle);
+    } else if (m_scrubbing) {
+        landScrub();
+    } else if (grip == Grip::Letter) {
+        notify(); // the pressed letter is no longer aimed
     }
 }
 void ReelModel::press(Point p, double time)
@@ -472,8 +499,6 @@ void ReelModel::press(Point p, double time)
     } else if (const auto k = letterAt(p)) {
         m_grip = Grip::Letter;
         m_pressLetter = k;
-        m_holdPending = true;
-        m_holdTime = 0;
         m_scrubbing = false;
         notify();
     } else if (distance(p, m_center) < m_hubRadius) {
@@ -491,14 +516,7 @@ void ReelModel::press(Point p, double time)
 void ReelModel::move(Point p, double time)
 {
     if (m_grip == Grip::Letter) {
-        if (m_scrubbing) {
-            if (const auto k = nearestPresentLetter(angleOf(m_center, p)); k && *k != m_scrubLetter) {
-                scrubTo(*k);
-            }
-        } else if (m_holdPending && distance(p, m_pressPoint) > m_metrics.holdSlop * m_zoom) {
-            m_holdPending = false; // moved first: a plain tap or drag, no hold
-            notify();
-        }
+        slide(p);
         return;
     }
     if (m_grip == Grip::Back || m_grip == Grip::More) {
@@ -541,20 +559,14 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
         }
         return distance(p, m_center) < m_hubRadius ? Outcome::Pick : Outcome::None;
     case Grip::Letter: {
-        const bool scrubbed = std::exchange(m_scrubbing, false);
-        m_holdPending = false;
-        if (scrubbed) {
-            // Let go after a scrub: it lands on the letter.
-            glideTo(double(m_letters[m_scrubLetter].first), m_metrics.bandSpin);
-            m_hoverLetter = m_scrubLetter; // stays aimed until the next input
-            notify();
-            if (letterLanded) {
-                letterLanded(m_scrubLetter, false);
-            }
+        slide(p); // the release may be the first word of a move
+        if (m_scrubbing) {
+            landScrub();
             return Outcome::Letter;
         }
         notify();
-        if (m_pressLetter && letterAt(p) == m_pressLetter && m_letters[*m_pressLetter].present) {
+        // A tap, however long it was held.
+        if (std::isfinite(p.x) && std::isfinite(p.y) && m_pressLetter && m_letters[*m_pressLetter].present) {
             glideTo(double(m_letters[*m_pressLetter].first), m_metrics.bandSpin);
             m_hoverLetter = m_pressLetter; // the pulse settles on the aimed size
             notify();
@@ -587,26 +599,10 @@ ReelModel::Outcome ReelModel::release(Point p, double time)
 
 bool ReelModel::advance(double ms)
 {
-    if (m_holdPending && m_grip == Grip::Letter) {
-        m_holdTime += ms;
-        if (m_holdTime >= m_metrics.holdDelay) {
-            // Held still: the scrub starts on the pressed letter, or the
-            // nearest one with names.
-            m_holdPending = false;
-            m_scrubbing = true;
-            const double at = m_pressLetter ? m_letters[*m_pressLetter].angle : angleOf(m_center, m_pressPoint);
-            if (const auto k = nearestPresentLetter(at)) {
-                scrubTo(*k);
-            } else {
-                m_scrubbing = false; // no letter has names
-            }
-        }
-        notify();
-    }
     switch (m_motion) {
     case Motion::Still:
     case Motion::Drag:
-        return busy(); // a hold on the band still needs the frame clock
+        return false;
     case Motion::Twist:
         m_twistIdle += ms;
         if (m_twistIdle >= m_metrics.twistRest) {
@@ -632,7 +628,7 @@ bool ReelModel::advance(double ms)
         break;
     }
     }
-    return busy();
+    return moving();
 }
 
 void ReelModel::notify()
