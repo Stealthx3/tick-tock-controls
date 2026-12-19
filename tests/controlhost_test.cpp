@@ -3219,6 +3219,8 @@ Item {
         click(sliceCentre(pie, 0));
         QVERIFY(reel());
         auto *layer = qobject_cast<QQuickItem *>(root->property("controlLayer").value<QObject *>());
+        // The reel of the test before may still be going.
+        QTRY_VERIFY(layer->findChildren<QQuickItem *>(QStringLiteral("reelHubText")).size() == 1);
         QStringList left = names;
         for (int i = 0; i < 10; ++i) {
             auto *text = layer->findChild<QQuickItem *>(QStringLiteral("reelHubText"));
