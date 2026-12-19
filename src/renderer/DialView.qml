@@ -18,6 +18,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 import org.ticktock.themes
+import "levels.js" as Levels
 
 Item {
     id: view
@@ -171,7 +172,8 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         size: view.dial.hubRadius * 0.3
                         visible: view.dial.bindingId === "output-volume" || view.dial.bindingId === "media-volume"
-                        name: "tt-volume"
+                        objectName: "dialVolumeGlyph"
+                        name: view.dial.available ? Levels.volumeGlyph(view.dial.value, view.dial.muted) : "tt-volume"
                         color: themePalette.windowText
                     }
                     Text {

@@ -169,6 +169,22 @@ private Q_SLOTS:
         shoot(u"playing"_s);
     }
 
+    // The Volume slice's picture follows the volume, at Plasma's steps.
+    void theVolumeGlyphFollowsTheVolume()
+    {
+        const double before = m_player.volume;
+        QQuickItem *view = m_window->rootObject()->property("view").value<QQuickItem *>();
+        for (const auto &[volume, glyph] : {std::pair{0.0, "tt-mute"}, {0.2, "tt-volume-low"}, {0.5, "tt-volume"}, {0.75, "tt-volume"}, {0.9, "tt-volume-high"}}) {
+            m_player.volume = volume;
+            changed();
+            QVariant look;
+            QVERIFY(QMetaObject::invokeMethod(view, "look", Q_RETURN_ARG(QVariant, look), Q_ARG(QVariant, u"volume"_s)));
+            QCOMPARE(look.value<QJSValue>().property(u"glyph"_s).toString(), QLatin1String(glyph));
+        }
+        m_player.volume = before;
+        changed();
+    }
+
     void aimedAndPaused()
     {
         call("pointerMoved", 0, 120);
