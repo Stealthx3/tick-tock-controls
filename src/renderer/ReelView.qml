@@ -615,7 +615,7 @@ Item {
                             property string name: hub.icon
                             visible: hub.hasIcon
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: hub.width * 0.3
+                            width: hub.width * 0.26
                             height: width
                             ThemeIcon {
                                 id: hubThemeIcon
@@ -638,10 +638,12 @@ Item {
                         Text {
                             // Whole: on up to three lines, smaller where it
                             // must be, cut only when even that has no room.
+                            // No wider than the circle is at its last line.
                             objectName: "reelHubText"
                             Accessible.ignored: true // the hub's own name says it
-                            width: parent.width
-                            height: Math.min(hub.width * (hub.hasIcon ? 0.36 : 0.5), implicitHeight)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: hub.width * 0.78
+                            height: Math.min(hub.width * (hub.hasIcon ? 0.32 : 0.5), implicitHeight)
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.Wrap
@@ -652,7 +654,7 @@ Item {
                             minimumPixelSize: Math.max(8 / view.zf, view.hubR * 0.17)
                             text: view.reel.markerLabel
                             font.bold: true
-                            font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.25) // scales with zoom (audit CT-22)
+                            font.pixelSize: Math.max(10 / view.zf, view.hubR * 0.23) // scales with zoom (audit CT-22)
                             color: themePalette.windowText
                         }
                         Text {

@@ -24,8 +24,6 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlListReference>
-#include <QQmlProperty>
-#include <QTextLayout>
 #include <QMetaEnum>
 #include <QColor>
 #include <QLineF>
@@ -3214,6 +3212,9 @@ Item {
         QString menu = appsMenu();
         for (int i = 0; i < names.size(); ++i)
             menu.replace(QStringLiteral("\"label\":\"App %1\"").arg(i), QStringLiteral("\"label\":\"%1\"").arg(names.at(i)));
+        // Every one with an icon, under which the name has less of the circle.
+        menu.replace(QStringLiteral("no-such-icon-xyz"), iconPath(4));
+        menu.replace(QStringLiteral("\"%1\",\"action\"").arg(names.at(2)), QStringLiteral("\"%1\",\"icon\":\"%2\",\"action\"").arg(names.at(2), iconPath(4)));
         QMetaObject::invokeMethod(pie, "dismiss");
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, menu)));
@@ -3231,31 +3232,14 @@ Item {
             const QString name = reel()->property("markerLabel").toString();
             QCOMPARE(text->property("text").toString(), name);
             if (left.removeOne(name)) {
-                QTest::qWait(50); // its icon, if any, is in, and the text laid out
+                QTRY_VERIFY(layer->findChild<QQuickItem *>(QStringLiteral("reelHubIcon"))->isVisible());
+                QTest::qWait(50); // and the text laid out
                 QVERIFY2(!text->property("truncated").toBool(), qPrintable(name));
                 const QRectF box = text->mapRectToItem(hub, QRectF(0, 0, text->width(), text->height()));
-                // Line by line, as it is laid out: the widest may be the first.
-                QFont font = text->property("font").value<QFont>();
-                font.setPixelSize(QQmlProperty(text, QStringLiteral("fontInfo.pixelSize")).read().toInt()); // as it was made to fit
-                QTextLayout layout(name, font);
-                QTextOption option;
-                option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-                layout.setTextOption(option);
-                layout.beginLayout();
-                QList<double> widths;
-                for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
-                    line.setLineWidth(text->width());
-                    widths << line.naturalTextWidth();
-                }
-                layout.endLayout();
-                QCOMPARE(widths.size(), text->property("lineCount").toInt());
-                const double r = hub->width() / 2, painted = text->property("paintedHeight").toDouble(), each = painted / widths.size();
-                const double top = box.center().y() - painted / 2;
-                for (int l = 0; l < widths.size(); ++l) {
-                    for (const double y : {top + l * each, top + (l + 1) * each}) {
-                        QVERIFY2(std::hypot(widths.at(l) / 2, y - r) <= r,
-                                 qPrintable(QStringLiteral("%1, line %2: %3 wide at %4 of %5").arg(name).arg(l + 1).arg(widths.at(l)).arg(y).arg(2 * r)));
-                    }
+                // Its whole box: so every line, in any font.
+                const double half = box.width() / 2, r = hub->width() / 2;
+                for (const double y : {box.top(), box.bottom()}) {
+                    QVERIFY2(std::hypot(half, y - r) <= r, qPrintable(QStringLiteral("%1: %2 wide at %3 of %4").arg(name).arg(2 * half).arg(y).arg(2 * r)));
                 }
             }
             QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
