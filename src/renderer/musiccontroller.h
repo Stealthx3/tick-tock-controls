@@ -69,7 +69,8 @@ class MusicController : public QObject
 
     /// The players to choose from, as curved pills on Back's orbit: rows with
     /// `pillId`, `name`, `shortName`, `iconName`, `from`, `to` (degrees from
-    /// 12), `grown`, `more`, `automatic`, `chosen`, `playing`, `leaving`.
+    /// 12), `grown`, `more`, `automatic`, `chosen`, `playing`, `leaving`,
+    /// `through` (the app a phone's player comes through, else empty).
     Q_PROPERTY(QAbstractItemModel *pills READ pills CONSTANT)
     Q_PROPERTY(double orbitRadius READ orbitRadius NOTIFY changed)
     /// The ids of the pill aimed at and the one held ("" is automatic's):
@@ -84,7 +85,7 @@ class MusicController : public QObject
     Q_PROPERTY(QString hubLine READ hubLine NOTIFY changed)
     Q_PROPERTY(QString hubStatus READ hubStatus NOTIFY changed)
     /// The bead that opens the player, opposite Back and as large: its place,
-    /// and "Open Elisa".
+    /// and "Open Elisa" (for a phone's player "Open KDE Connect": the source's `openName`).
     Q_PROPERTY(QPointF openCenter READ openCenter NOTIFY changed)
     Q_PROPERTY(QString openLabel READ openLabel NOTIFY changed)
     /// The stop Tab aims at, in words for a screen reader; empty without one.
@@ -252,6 +253,8 @@ private:
     void updatePills();
     void setNotice(const QString &notice);
     QVariantMap sourceOf(const QString &id) const;
+    /// What the bead opens, by name.
+    QString openName() const;
 
     std::unique_ptr<Player> m_player;
     std::unique_ptr<ticktock::controls::MusicModel> m_model;

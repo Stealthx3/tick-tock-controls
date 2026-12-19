@@ -271,6 +271,15 @@ private Q_SLOTS:
         Q_EMIT m_player->playersChanged();
         click(polar(55, orbit()));
         QCOMPARE(get("reel")->property("markerLabel").toString(), u"Extra 2"_s);
+        // A phone's player there: KDE Connect's icon.
+        call("back");
+        m_player->open(9, 9);
+        QVariantMap phone = m_player->players.at(9).toMap();
+        phone.insert({{u"icon"_s, u"kdeconnect"_s}, {u"through"_s, u"KDE Connect"_s}});
+        m_player->players[9] = phone;
+        Q_EMIT m_player->playersChanged();
+        click(polar(55, orbit()));
+        QCOMPARE(get("reel")->property("markerIcon").toString(), u"kdeconnect"_s);
         // One goes: the reel follows. They all have pills again: so does it.
         m_player->open(8);
         Q_EMIT m_player->playersChanged();

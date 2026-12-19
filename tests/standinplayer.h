@@ -44,6 +44,7 @@ class StandIn : public QObject
     Q_PROPERTY(bool canSeek MEMBER canSeek NOTIFY changed)
     Q_PROPERTY(QVariantList players MEMBER players NOTIFY playersChanged)
     Q_PROPERTY(bool canOpenPlayer MEMBER canOpenPlayer NOTIFY changed)
+    Q_PROPERTY(QString openName MEMBER openName NOTIFY changed)
     Q_PROPERTY(QString followedName MEMBER followedName NOTIFY playersChanged)
 
 public:
@@ -56,6 +57,7 @@ public:
     QVariantList players;
     QString followedName = u"Elisa"_s;
     bool canOpenPlayer = true;
+    QString openName; ///< Empty: the player's name counts.
     StandIn() { open(1); }
     /// Automatic and `n` players, the first of them playing; `chosen` is one of them, or 0 for automatic.
     void open(int n, int chosen = 0)

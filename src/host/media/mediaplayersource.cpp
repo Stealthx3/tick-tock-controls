@@ -84,6 +84,23 @@ bool isProxy(const QString &busName)
     return busName == prefix + "playerctld"_L1;
 }
 
+/// A phone's player, which KDE Connect shows here: org.mpris.MediaPlayer2.kdeconnect.mpris_<id>.
+bool isPhones(const MprisPlayer *player)
+{
+    return std::any_of(player->busNames.cbegin(), player->busNames.cend(), [](const QString &name) {
+        return name.startsWith("org.mpris.MediaPlayer2.kdeconnect."_L1);
+    });
+}
+
+/// The phone's name in "Player - Phone", the only place KDE Connect's players
+/// have it. Either name may hold " - ": the last one counts, so of a phone
+/// named "Kitchen - Tablet" this is "Tablet".
+QString phoneOf(const QString &identity)
+{
+    const qsizetype at = identity.lastIndexOf(" - "_L1);
+    return at < 0 ? QString() : identity.sliced(at + 3).trimmed();
+}
+
 QDBusMessage daemonCall(const QString &method, const QVariantList &arguments = {})
 {
     QDBusMessage m = QDBusMessage::createMethodCall(busDaemon, u"/org/freedesktop/DBus"_s, busDaemon, method);
@@ -265,6 +282,7 @@ void MediaPlayerSource::describe(Entry &entry)
     // then the app its process runs in (Plasma 6.9 looks there too).
     const MprisPlayer *p = entry.player;
     entry.name = p->identity();
+    entry.shortName = isPhones(p) ? phoneOf(entry.name) : QString();
     const QString iconFor = p->desktopEntry() + u'\n' + p->flatpakApp();
     if (iconFor == entry.iconFor) {
         return;
@@ -272,6 +290,16 @@ void MediaPlayerSource::describe(Entry &entry)
     entry.iconFor = iconFor;
     entry.icon = u"emblem-music-symbolic"_s; // as Plasma's
     entry.app.clear();
+    entry.through.clear();
+    if (isPhones(p)) {
+        // Whatever plays on the phone: KDE Connect's icon and its app, also
+        // where its desktop entry is not found.
+        const KService::Ptr app = KService::serviceByDesktopName(u"org.kde.kdeconnect.app"_s);
+        entry.icon = u"kdeconnect"_s;
+        entry.app = app ? app->desktopEntryName() : QString();
+        entry.through = app ? app->name() : u"KDE Connect"_s;
+        return;
+    }
     for (QString id : {p->desktopEntry(), p->flatpakApp()}) {
         if (id.endsWith(".desktop"_L1)) {
             id.chop(8);
@@ -442,7 +470,8 @@ QVariantList MediaPlayerSource::players() const
     for (const MprisPlayer *p : m_shown) {
         const Entry *e = entryOf(p);
         QVariantMap m = entry(p);
-        m.insert({{u"id"_s, p->busNames.value(0)}, {u"automatic"_s, false}, {u"name"_s, e->name}, {u"icon"_s, e->icon}, {u"current"_s, p == m_chosen}});
+        m.insert({{u"id"_s, p->busNames.value(0)}, {u"automatic"_s, false}, {u"name"_s, e->name}, {u"icon"_s, e->icon}, {u"current"_s, p == m_chosen}, {u"through"_s, e->through},
+                  {u"shortName"_s, e->shortName}});
         out << m;
     }
     return out;
@@ -567,19 +596,19 @@ bool MediaPlayerSource::setLoop(const QString &loop)
 
 QString MediaPlayerSource::appOf(const MprisPlayer *player) const
 {
-    // A phone's player names KDE Connect's app, which is not the player.
-    const bool remote = player && std::any_of(player->busNames.cbegin(), player->busNames.cend(), [](const QString &name) {
-        return name.startsWith("org.mpris.MediaPlayer2.kdeconnect."_L1);
-    });
-    const auto it = std::find_if(m_players.cbegin(), m_players.cend(), [player](const Entry &e) {
-        return e.player == player;
-    });
-    return remote || it == m_players.cend() ? QString() : it->app;
+    const Entry *e = entryOf(player);
+    return e ? e->app : QString();
 }
 
 bool MediaPlayerSource::canOpenPlayer() const
 {
     return m_current && (m_current->canRaise() || !appOf(m_current).isEmpty());
+}
+
+QString MediaPlayerSource::openName() const
+{
+    const Entry *e = entryOf(m_current);
+    return !e ? QString() : !e->through.isEmpty() && !m_current->canRaise() ? e->through : e->name;
 }
 
 bool MediaPlayerSource::openPlayer()

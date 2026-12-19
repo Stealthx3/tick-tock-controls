@@ -273,6 +273,25 @@ private Q_SLOTS:
         shoot(u"open-dimmed"_s);
         m_player.canOpenPlayer = true;
         Q_EMIT m_player.changed();
+        // A phone's player: KDE Connect's app, by its name.
+        Q_EMIT m_player.playerOpened(); // the press above is answered
+        m_player.playerName = u"Songs - Phone"_s;
+        m_player.openName = u"KDE Connect"_s;
+        Q_EMIT m_player.changed();
+        call("pointerMoved", 135, orbit);
+        QCOMPARE(m_music->property("aimed").toString(), u"open"_s);
+        QCOMPARE(named(u"musicTitle"_s)->property("text").toString(), u"Open KDE Connect"_s);
+        QCOMPARE(button->text(QAccessible::Name), u"Open KDE Connect"_s);
+        QCOMPARE(bead->property("glyph").toString(), u"tt-open"_s);
+        QVERIFY(QMetaObject::invokeMethod(m_music, "openPlayer"));
+        Q_EMIT m_player.requestFailed(u"openPlayer"_s);
+        QCOMPARE(named(u"musicTitle"_s)->property("text").toString(), u"KDE Connect did not open"_s);
+        QVERIFY(QMetaObject::invokeMethod(m_music, "openPlayer")); // takes the notice away
+        Q_EMIT m_player.playerOpened();
+        call("pointerMoved", 180, 300);
+        m_player.playerName = u"Elisa"_s;
+        m_player.openName.clear();
+        Q_EMIT m_player.changed();
         // Every name is there, a piece for each letter along the arc.
         open(2);
         int letters = 0;
@@ -281,6 +300,118 @@ private Q_SLOTS:
         }
         QCOMPARE(letters, 5); // Elisa
         open(1);
+    }
+
+    /// The shown ThemeIcon of a pill, or null.
+    static QQuickItem *iconOf(QQuickItem *in)
+    {
+        for (QQuickItem *c : in->childItems()) {
+            if (QByteArrayView(c->metaObject()->className()).startsWith("ThemeIcon") && c->isVisible() && c->property("valid").toBool()) {
+                return c;
+            }
+            if (QQuickItem *found = iconOf(c)) {
+                return found;
+            }
+        }
+        return nullptr;
+    }
+
+    void aPhonesPill()
+    {
+        // An icon theme of its own, with KDE Connect's icon and one more: the
+        // pill draws KDE Connect's, with a name that fits and one that doesn't.
+        const QStringList paths = QIcon::themeSearchPaths();
+        const QString theme = QIcon::themeName();
+        const QString icons = m_dir.filePath(u"icons"_s);
+        QVERIFY(QDir().mkpath(icons + u"/phone/apps"_s));
+        const auto write = [](const QString &file, const QByteArray &text) {
+            QFile f(file);
+            return f.open(QIODevice::WriteOnly) && f.write(text) == text.size();
+        };
+        QVERIFY(write(icons + u"/phone/index.theme"_s, "[Icon Theme]\nName=phone\nDirectories=apps\n[apps]\nSize=32\nMinSize=8\nMaxSize=256\nType=Scalable\n"));
+        QImage mark(32, 32, QImage::Format_ARGB32);
+        mark.fill(QColor(u"#1565c0"_s)); // a color of its own: not tinted
+        QVERIFY(mark.save(icons + u"/phone/apps/kdeconnect.png"_s));
+        QIcon::setThemeSearchPaths(QStringList{icons} + paths);
+        QIcon::setThemeName(u"phone"_s);
+        QAccessible::setActive(true);
+        for (const auto &[name, fits] : {std::pair(u"Hi - Phone"_s, true), std::pair(u"Songs of the Evening - Phone"_s, false)}) {
+            for (const int chosen : {0, 2}) {
+                m_player.open(2, chosen);
+                QVariantMap phone = m_player.players.at(2).toMap();
+                phone.insert({{u"name"_s, name}, {u"icon"_s, u"kdeconnect"_s}, {u"through"_s, u"KDE Connect"_s}, {u"shortName"_s, u"Phone"_s}, {u"status"_s, u"playing"_s}});
+                m_player.players[2] = phone;
+                Q_EMIT m_player.playersChanged();
+                QTest::qWait(600); // eased
+                QQuickItem *pill = pills().at(2);
+                QCOMPARE(pill->property("shown").toString(), fits ? name : u"Phone"_s);
+                QCOMPARE(pill->property("chosen").toBool(), chosen == 2);
+                QQuickItem *icon = iconOf(pill);
+                QVERIFY(icon);
+                QCOMPARE(icon->property("name").toString(), u"kdeconnect"_s);
+                const QPointF at = icon->mapToScene(QPointF(icon->width() / 2, icon->height() / 2));
+                const double by = m_window->devicePixelRatio();
+                const QColor drawn = m_window->grabWindow().pixelColor(int(at.x() * by), int(at.y() * by));
+                QVERIFY2(drawn.blue() > 150 && drawn.red() < 80, qPrintable(drawn.name()));
+                const QAccessibleInterface *a = QAccessible::queryAccessibleInterface(pill);
+                QVERIFY(a);
+                QCOMPARE(a->text(QAccessible::Name), name);
+                QCOMPARE(a->text(QAccessible::Description), chosen == 2 ? u"Through KDE Connect"_s : u"Playing through KDE Connect"_s);
+            }
+        }
+        QIcon::setThemeSearchPaths(paths);
+        QIcon::setThemeName(theme);
+        m_player.open(1);
+        Q_EMIT m_player.playersChanged();
+        QTest::qWait(600);
+    }
+
+    void aPhonesName()
+    {
+        const auto phones = [this](int players, const QStringList &names, const QString &shortName) {
+            m_player.open(players);
+            for (int i = 0; i < names.size(); ++i) { // the last ones
+                QVariant &p = m_player.players[players - names.size() + 1 + i];
+                QVariantMap m = p.toMap();
+                m.insert({{u"name"_s, names.at(i)}, {u"icon"_s, u"kdeconnect"_s}, {u"through"_s, u"KDE Connect"_s}, {u"shortName"_s, shortName}});
+                p = m;
+            }
+            Q_EMIT m_player.playersChanged();
+            QTest::qWait(600); // eased
+        };
+        const auto shown = [this](int i) {
+            return pills().at(i)->property("shown").toString();
+        };
+        phones(2, {u"Hi - Phone"_s}, u"Phone"_s);
+        QCOMPARE(shown(2), u"Hi - Phone"_s);
+        phones(2, {u"Songs of the Evening - Phone"_s}, u"Phone"_s);
+        QCOMPARE(shown(2), u"Phone"_s);
+        // A long name is cut short, with five letters or more.
+        phones(2, {u"Songs - Tablet on the Kitchen Counter"_s}, u"Tablet on the Kitchen Counter"_s);
+        QVERIFY2(shown(2).startsWith(u"Table"_s) && shown(2).endsWith(u"…"_s), qPrintable(shown(2)));
+        // No room for five letters: the glyph alone.
+        phones(7, {u"Songs - Tablet on the Kitchen Counter"_s}, u"Tablet on the Kitchen Counter"_s);
+        QCOMPARE(shown(7), QString());
+        // An app's own long name is not cut.
+        phones(2, {}, {});
+        QVariantMap app = m_player.players.at(2).toMap();
+        app.insert(u"name"_s, u"A Player With a Long Name"_s);
+        m_player.players[2] = app;
+        Q_EMIT m_player.playersChanged();
+        QTest::qWait(600);
+        QCOMPARE(shown(2), QString());
+        // Two players on one phone: the hub has their full names.
+        phones(3, {u"Songs - Phone"_s, u"Talks - Phone"_s}, u"Phone"_s);
+        QCOMPARE(shown(2), u"Phone"_s);
+        QCOMPARE(shown(3), u"Phone"_s);
+        for (const auto &[i, name] : {std::pair(2, u"Songs - Phone"_s), std::pair(3, u"Talks - Phone"_s)}) {
+            const QQuickItem *pill = pills().at(i);
+            call("pointerMoved", (pill->property("from").toDouble() + pill->property("to").toDouble()) / 2, m_music->property("orbitRadius").toDouble());
+            QCOMPARE(named(u"musicTitle"_s)->property("text").toString(), name);
+            QVERIFY(!named(u"musicTitle"_s)->property("truncated").toBool());
+        }
+        call("pointerMoved", 180, 300);
+        phones(1, {}, {});
     }
 
     void longNamesAndNoCover()

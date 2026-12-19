@@ -43,6 +43,8 @@ QVariant MusicPills::data(const QModelIndex &index, int role) const
         return r.playing;
     case LeavingRole:
         return r.leaving;
+    case ThroughRole:
+        return r.through;
     default:
         return {};
     }
@@ -51,7 +53,7 @@ QVariant MusicPills::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> MusicPills::roleNames() const
 {
     return {{IdRole, "pillId"}, {NameRole, "name"}, {ShortNameRole, "shortName"}, {IconRole, "iconName"}, {FromRole, "from"}, {ToRole, "to"},
-            {GrownRole, "grown"}, {MoreRole, "more"}, {AutomaticRole, "automatic"}, {ChosenRole, "chosen"}, {PlayingRole, "playing"}, {LeavingRole, "leaving"}};
+            {GrownRole, "grown"}, {MoreRole, "more"}, {AutomaticRole, "automatic"}, {ChosenRole, "chosen"}, {PlayingRole, "playing"}, {LeavingRole, "leaving"}, {ThroughRole, "through"}};
 }
 
 void MusicPills::set(std::vector<Row> rows)

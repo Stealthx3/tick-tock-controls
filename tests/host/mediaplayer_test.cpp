@@ -390,6 +390,53 @@ private Q_SLOTS:
         QTRY_VERIFY(near(s.position(), 60000));
     }
 
+    void aPhonesPlayerHasKdeConnectsIcon()
+    {
+        const auto entry = [](const MediaPlayerSource &s, int i) {
+            return s.players().value(i).toMap();
+        };
+        MediaPlayerSource s;
+        FakePlayer a(u"alpha"_s, u"Paused"_s);
+        a.appear();
+        QTRY_COMPARE(s.players().size(), 2);
+        QCOMPARE(entry(s, 1).value(u"through"_s).toString(), QString());
+        // KDE Connect's bus name and desktop entry, which is not installed here.
+        FakePlayer phone(u"kdeconnect.mpris_0123456789abcdef0123456789abcdef"_s);
+        phone.root.insert(u"Identity"_s, u"Tunes - Phone"_s);
+        phone.root.insert(u"CanRaise"_s, false);
+        phone.root.insert(u"DesktopEntry"_s, u"org.kde.kdeconnect.app"_s);
+        phone.appear();
+        QTRY_COMPARE(s.players().size(), 3);
+        QCOMPARE(entry(s, 2).value(u"name"_s).toString(), u"Tunes - Phone"_s);
+        QCOMPARE(entry(s, 2).value(u"icon"_s).toString(), u"kdeconnect"_s);
+        QCOMPARE(entry(s, 2).value(u"through"_s).toString(), u"KDE Connect"_s);
+        QCOMPARE(entry(s, 2).value(u"shortName"_s).toString(), u"Phone"_s);
+        QCOMPARE(entry(s, 1).value(u"shortName"_s).toString(), QString()); // not a phone's
+        QCOMPARE(s.playerIcon(), u"kdeconnect"_s); // it plays: automatic's
+        // One that names another app, or none: the same.
+        FakePlayer other(u"kdeconnect.mpris_2"_s);
+        other.root.insert(u"DesktopEntry"_s, u"org.example.Tunes"_s);
+        other.appear();
+        FakePlayer none(u"kdeconnect.mpris_3"_s);
+        none.appear();
+        QTRY_COMPARE(s.players().size(), 5);
+        QCOMPARE(entry(s, 3).value(u"icon"_s).toString(), u"kdeconnect"_s);
+        QCOMPARE(entry(s, 4).value(u"icon"_s).toString(), u"kdeconnect"_s);
+        QCOMPARE(entry(s, 4).value(u"shortName"_s).toString(), QString()); // no " - " in its name
+        // The last " - " counts: right for a player's, the known limit for a phone's.
+        FakePlayer dashed(u"kdeconnect.mpris_4"_s);
+        dashed.root.insert(u"Identity"_s, u"Tunes - Beta - Phone"_s);
+        dashed.appear();
+        QTRY_COMPARE(s.players().size(), 6);
+        QCOMPARE(entry(s, 5).value(u"shortName"_s).toString(), u"Phone"_s);
+        // Another app's player with " - " in its name keeps all of it.
+        FakePlayer local(u"other"_s);
+        local.root.insert(u"Identity"_s, u"Tunes - Beta"_s);
+        local.appear();
+        QTRY_COMPARE(s.players().size(), 7);
+        QCOMPARE(entry(s, 6).value(u"shortName"_s).toString(), QString());
+    }
+
     // ---- The position ----
 
     void aClockKeepsThePosition()
@@ -981,13 +1028,55 @@ private Q_SLOTS:
         QVERIFY(c.calls.isEmpty());
         c.leave();
         QTRY_VERIFY(!s.available());
-        // A phone's player names KDE Connect's app, which is not the player.
+    }
+
+    void openingAPhonesPlayer()
+    {
+        MediaPlayerSource s;
+        QSignalSpy opened(&s, &MediaPlayerSource::playerOpened), failed(&s, &MediaPlayerSource::requestFailed);
         FakePlayer phone(u"kdeconnect.mpris_000001"_s);
         phone.root.insert(u"CanRaise"_s, false);
-        phone.root.insert(u"DesktopEntry"_s, u"three"_s);
+        phone.root.insert(u"DesktopEntry"_s, u"org.kde.kdeconnect.app"_s);
         phone.appear();
         QTRY_VERIFY(s.available());
+        // KDE Connect's app is not installed.
         QVERIFY(!s.canOpenPlayer() && !s.openPlayer());
+        QCOMPARE(s.openName(), u"KDE Connect"_s);
+        // It is, while the player is there: that app, by its own name.
+        const QString mark = m_home.filePath(u"kdeconnect-opened"_s);
+        const QString program = m_home.filePath(u"kdeconnect-app"_s);
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(u"#!/bin/sh\n: >'%1'\n"_s.arg(mark).toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        installApp(u"org.kde.kdeconnect.app"_s, program);
+        rebuildSycoca();
+        QTRY_VERIFY_WITH_TIMEOUT(s.canOpenPlayer(), 10000);
+        QCOMPARE(s.openName(), u"App org.kde.kdeconnect.app"_s);
+        QCOMPARE(s.playerIcon(), u"kdeconnect"_s); // not the test's icon-org.kde.kdeconnect.app
+        QVERIFY(s.openPlayer());
+        QVERIFY(!s.openPlayer()); // once at a time
+        QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 10000);
+        QTRY_VERIFY(QFile::exists(mark));
+        QVERIFY(phone.calls.isEmpty()); // it was not asked to raise
+        // Its program is not there: it says so.
+        QVERIFY(QFile::remove(program));
+        QVERIFY(s.openPlayer());
+        QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 10000);
+        QCOMPARE(failed.at(0).at(0).toString(), u"openPlayer"_s);
+        QCOMPARE(opened.count(), 1);
+        phone.leave();
+        QTRY_VERIFY(!s.available());
+        // One that could be raised would be.
+        FakePlayer raises(u"kdeconnect.mpris_000002"_s);
+        raises.appear();
+        QTRY_VERIFY(s.canOpenPlayer());
+        QCOMPARE(s.openName(), u"KDECONNECT.MPRIS_000002"_s);
+        QVERIFY(s.openPlayer());
+        QTRY_COMPARE(raises.calls, QStringList{u"Raise"_s});
+        QVERIFY(QFile::remove(m_home.filePath(u"data/applications/org.kde.kdeconnect.app.desktop"_s)));
+        rebuildSycoca();
     }
 
     void inQml()
