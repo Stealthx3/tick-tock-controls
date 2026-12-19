@@ -339,12 +339,12 @@ private Q_SLOTS:
             for (const int chosen : {0, 2}) {
                 m_player.open(2, chosen);
                 QVariantMap phone = m_player.players.at(2).toMap();
-                phone.insert({{u"name"_s, name}, {u"icon"_s, u"kdeconnect"_s}, {u"through"_s, u"KDE Connect"_s}, {u"status"_s, u"playing"_s}});
+                phone.insert({{u"name"_s, name}, {u"icon"_s, u"kdeconnect"_s}, {u"through"_s, u"KDE Connect"_s}, {u"shortName"_s, u"Phone"_s}, {u"status"_s, u"playing"_s}});
                 m_player.players[2] = phone;
                 Q_EMIT m_player.playersChanged();
                 QTest::qWait(600); // eased
                 QQuickItem *pill = pills().at(2);
-                QCOMPARE(pill->property("shown").toString(), fits ? name : QString());
+                QCOMPARE(pill->property("shown").toString(), fits ? name : u"Phone"_s);
                 QCOMPARE(pill->property("chosen").toBool(), chosen == 2);
                 QQuickItem *icon = iconOf(pill);
                 QVERIFY(icon);
@@ -364,6 +364,54 @@ private Q_SLOTS:
         m_player.open(1);
         Q_EMIT m_player.playersChanged();
         QTest::qWait(600);
+    }
+
+    void aPhonesName()
+    {
+        const auto phones = [this](int players, const QStringList &names, const QString &shortName) {
+            m_player.open(players);
+            for (int i = 0; i < names.size(); ++i) { // the last ones
+                QVariant &p = m_player.players[players - names.size() + 1 + i];
+                QVariantMap m = p.toMap();
+                m.insert({{u"name"_s, names.at(i)}, {u"icon"_s, u"kdeconnect"_s}, {u"through"_s, u"KDE Connect"_s}, {u"shortName"_s, shortName}});
+                p = m;
+            }
+            Q_EMIT m_player.playersChanged();
+            QTest::qWait(600); // eased
+        };
+        const auto shown = [this](int i) {
+            return pills().at(i)->property("shown").toString();
+        };
+        phones(2, {u"Hi - Phone"_s}, u"Phone"_s);
+        QCOMPARE(shown(2), u"Hi - Phone"_s);
+        phones(2, {u"Songs of the Evening - Phone"_s}, u"Phone"_s);
+        QCOMPARE(shown(2), u"Phone"_s);
+        // A long name is cut short, with five letters or more.
+        phones(2, {u"Songs - Tablet on the Kitchen Counter"_s}, u"Tablet on the Kitchen Counter"_s);
+        QVERIFY2(shown(2).startsWith(u"Table"_s) && shown(2).endsWith(u"…"_s), qPrintable(shown(2)));
+        // No room for five letters: the glyph alone.
+        phones(7, {u"Songs - Tablet on the Kitchen Counter"_s}, u"Tablet on the Kitchen Counter"_s);
+        QCOMPARE(shown(7), QString());
+        // An app's own long name is not cut.
+        phones(2, {}, {});
+        QVariantMap app = m_player.players.at(2).toMap();
+        app.insert(u"name"_s, u"A Player With a Long Name"_s);
+        m_player.players[2] = app;
+        Q_EMIT m_player.playersChanged();
+        QTest::qWait(600);
+        QCOMPARE(shown(2), QString());
+        // Two players on one phone: the hub has their full names.
+        phones(3, {u"Songs - Phone"_s, u"Talks - Phone"_s}, u"Phone"_s);
+        QCOMPARE(shown(2), u"Phone"_s);
+        QCOMPARE(shown(3), u"Phone"_s);
+        for (const auto &[i, name] : {std::pair(2, u"Songs - Phone"_s), std::pair(3, u"Talks - Phone"_s)}) {
+            const QQuickItem *pill = pills().at(i);
+            call("pointerMoved", (pill->property("from").toDouble() + pill->property("to").toDouble()) / 2, m_music->property("orbitRadius").toDouble());
+            QCOMPARE(named(u"musicTitle"_s)->property("text").toString(), name);
+            QVERIFY(!named(u"musicTitle"_s)->property("truncated").toBool());
+        }
+        call("pointerMoved", 180, 300);
+        phones(1, {}, {});
     }
 
     void longNamesAndNoCover()

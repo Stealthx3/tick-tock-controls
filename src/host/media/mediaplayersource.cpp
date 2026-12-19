@@ -92,6 +92,15 @@ bool isPhones(const MprisPlayer *player)
     });
 }
 
+/// The phone's name in "Player - Phone", the only place KDE Connect's players
+/// have it. Either name may hold " - ": the last one counts, so of a phone
+/// named "Kitchen - Tablet" this is "Tablet".
+QString phoneOf(const QString &identity)
+{
+    const qsizetype at = identity.lastIndexOf(" - "_L1);
+    return at < 0 ? QString() : identity.sliced(at + 3).trimmed();
+}
+
 QDBusMessage daemonCall(const QString &method, const QVariantList &arguments = {})
 {
     QDBusMessage m = QDBusMessage::createMethodCall(busDaemon, u"/org/freedesktop/DBus"_s, busDaemon, method);
@@ -273,6 +282,7 @@ void MediaPlayerSource::describe(Entry &entry)
     // then the app its process runs in (Plasma 6.9 looks there too).
     const MprisPlayer *p = entry.player;
     entry.name = p->identity();
+    entry.shortName = isPhones(p) ? phoneOf(entry.name) : QString();
     const QString iconFor = p->desktopEntry() + u'\n' + p->flatpakApp();
     if (iconFor == entry.iconFor) {
         return;
@@ -460,7 +470,8 @@ QVariantList MediaPlayerSource::players() const
     for (const MprisPlayer *p : m_shown) {
         const Entry *e = entryOf(p);
         QVariantMap m = entry(p);
-        m.insert({{u"id"_s, p->busNames.value(0)}, {u"automatic"_s, false}, {u"name"_s, e->name}, {u"icon"_s, e->icon}, {u"current"_s, p == m_chosen}, {u"through"_s, e->through}});
+        m.insert({{u"id"_s, p->busNames.value(0)}, {u"automatic"_s, false}, {u"name"_s, e->name}, {u"icon"_s, e->icon}, {u"current"_s, p == m_chosen}, {u"through"_s, e->through},
+                  {u"shortName"_s, e->shortName}});
         out << m;
     }
     return out;

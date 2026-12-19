@@ -21,7 +21,7 @@ public:
     struct Row {
         QString id;
         QString name; ///< "Automatic", a player's name, "More".
-        QString shortName; ///< "Auto"; else as the name.
+        QString shortName; ///< "Auto"; a phone's name for its player; else as the name.
         QString icon;
         double from = 0;
         double to = 0;

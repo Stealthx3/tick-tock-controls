@@ -410,6 +410,8 @@ private Q_SLOTS:
         QCOMPARE(entry(s, 2).value(u"name"_s).toString(), u"Tunes - Phone"_s);
         QCOMPARE(entry(s, 2).value(u"icon"_s).toString(), u"kdeconnect"_s);
         QCOMPARE(entry(s, 2).value(u"through"_s).toString(), u"KDE Connect"_s);
+        QCOMPARE(entry(s, 2).value(u"shortName"_s).toString(), u"Phone"_s);
+        QCOMPARE(entry(s, 1).value(u"shortName"_s).toString(), QString()); // not a phone's
         QCOMPARE(s.playerIcon(), u"kdeconnect"_s); // it plays: automatic's
         // One that names another app, or none: the same.
         FakePlayer other(u"kdeconnect.mpris_2"_s);
@@ -420,6 +422,19 @@ private Q_SLOTS:
         QTRY_COMPARE(s.players().size(), 5);
         QCOMPARE(entry(s, 3).value(u"icon"_s).toString(), u"kdeconnect"_s);
         QCOMPARE(entry(s, 4).value(u"icon"_s).toString(), u"kdeconnect"_s);
+        QCOMPARE(entry(s, 4).value(u"shortName"_s).toString(), QString()); // no " - " in its name
+        // The last " - " counts: right for a player's, the known limit for a phone's.
+        FakePlayer dashed(u"kdeconnect.mpris_4"_s);
+        dashed.root.insert(u"Identity"_s, u"Tunes - Beta - Phone"_s);
+        dashed.appear();
+        QTRY_COMPARE(s.players().size(), 6);
+        QCOMPARE(entry(s, 5).value(u"shortName"_s).toString(), u"Phone"_s);
+        // Another app's player with " - " in its name keeps all of it.
+        FakePlayer local(u"other"_s);
+        local.root.insert(u"Identity"_s, u"Tunes - Beta"_s);
+        local.appear();
+        QTRY_COMPARE(s.players().size(), 7);
+        QCOMPARE(entry(s, 6).value(u"shortName"_s).toString(), QString());
     }
 
     // ---- The position ----

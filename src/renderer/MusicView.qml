@@ -267,6 +267,7 @@ Item {
                 orbit: view.music.orbitRadius
                 thickness: view.music.backRadius * 2
                 zoom: view.zf
+                elides: through.length > 0
                 iconFallback: automatic ? "A" : more ? "…" : "♪"
                 aimed: view.music.aimed === "pill" && view.music.aimedPill === pillId && !leaving
                 pressed: view.music.pressed === "pill" && view.music.pressedPill === pillId && !leaving

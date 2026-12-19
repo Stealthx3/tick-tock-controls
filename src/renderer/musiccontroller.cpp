@@ -506,7 +506,9 @@ void MusicController::updatePills()
             r.shortName = tr("Auto", "short for Automatic");
             r.icon = QStringLiteral("tt-auto"); // PLACEHOLDER name until tick-tock-themes has the drawing's glyph
         } else if (const QVariantMap m = sourceOf(r.id); !m.isEmpty()) {
-            r.name = r.shortName = m.value(QStringLiteral("name")).toString();
+            r.name = m.value(QStringLiteral("name")).toString();
+            const QString shorter = m.value(QStringLiteral("shortName")).toString();
+            r.shortName = shorter.isEmpty() ? r.name : shorter;
             r.icon = m.value(QStringLiteral("icon")).toString();
             r.through = m.value(QStringLiteral("through")).toString();
         } else { // gone: as it was

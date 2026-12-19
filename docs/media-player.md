@@ -12,7 +12,7 @@ As Plasma's own media widget (the maintainer, 2026-12-16). Its rules are the sam
 
 **The list:** every MPRIS player that answers and has a name (`Identity`), in the order they came.
 - A player's name is its own; its icon is its desktop entry's, else `emblem-music-symbolic`.
-- A phone's player (its bus name starts with `org.mpris.MediaPlayer2.kdeconnect.`) always has KDE Connect's icon, `kdeconnect`, whatever plays on the phone and whether or not KDE Connect's desktop entry is found.
+- A phone's player (its bus name starts with `org.mpris.MediaPlayer2.kdeconnect.`) always has KDE Connect's icon, `kdeconnect`, whatever plays on the phone and whether or not KDE Connect's desktop entry is found. Its short name is the phone's. KDE Connect gives that only in the player's name, "Player - Phone", and either part may hold " - " itself: what follows the last one counts. So of a phone named "Kitchen - Tablet" the short name is "Tablet".
 - While Plasma's browser integration plays for a browser (it names the browser's process, `kde:pid`), the browser's own player is left out: browser integration knows more.
 - **Two additions to Plasma's rules**, which only take out exact repeats: one player under two bus names (VLC) is listed once, and `playerctld`, which shows another player again, is left out.
 
@@ -41,7 +41,7 @@ Everything notifies with `changed()`, except where the table names another signa
 | Property | Type | Meaning |
 |---|---|---|
 | `available` | bool | There is a player. If not, offer `openDefaultApp()`. |
-| `players` | list of maps | What can be chosen: the automatic entry first (`automatic` true, `id` empty), then every player. Each has `id`, `automatic`, `name`, `icon` (a theme icon's name), `status`, `title`, `current` (it is the one chosen) and `through` (`"KDE Connect"` for a phone's player, else empty). Empty without a player. Signal: `playersChanged()`. |
+| `players` | list of maps | What can be chosen: the automatic entry first (`automatic` true, `id` empty), then every player. Each has `id`, `automatic`, `name`, `icon` (a theme icon's name), `status`, `title`, `current` (it is the one chosen) `through` (`"KDE Connect"` for a phone's player, else empty) and `shortName` (the phone's name for a phone's player, else empty). Empty without a player. Signal: `playersChanged()`. |
 | `playerId`, `playerName`, `playerIcon` | string | The current player. |
 | `automatic` | bool | False while a player is chosen. |
 | `followedId`, `followedName` | string | The player automatic follows, also while another is chosen. Signal: `playersChanged()`. |

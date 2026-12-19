@@ -4,7 +4,7 @@
 // One player to choose, as a curved pill on the music control's orbit (the
 // maintainer, 2026-12-16): as thick as Back, its glyph and its name along the
 // arc. The name shows where it fits, else its short form, else the glyph
-// alone. The chosen one is filled with the accent; a dot marks a player that
+// alone; a phone's name is cut short before that (`elides`). The chosen one is filled with the accent; a dot marks a player that
 // plays and is not the chosen one. Its highlight and press are ControlBack's:
 // a wash of the accent, the accent edge, a little thicker; pressed, it dips
 // and flashes.
@@ -30,6 +30,10 @@ Item {
 
     property string name
     property string shortName: name
+    /// The short form may be cut short with "…" where it doesn't fit, as long
+    /// as `leastLetters` of it stay.
+    property bool elides: false
+    readonly property int leastLetters: 5 // PLACEHOLDER
     property string iconName
     property string iconFallback: "♪"
     property bool chosen: false
@@ -127,7 +131,12 @@ Item {
     readonly property real room: (2 * half) * Math.PI / 180 * orbit + 10 * zoom
     readonly property string shown: {
         const fits = t => t.length > 0 && metrics.advanceWidth(t) + iconRoom + between <= room + 0.5
-        return fits(name) ? name : fits(shortName) ? shortName : ""
+        if (fits(name) || fits(shortName))
+            return fits(name) ? name : shortName
+        if (!elides)
+            return ""
+        const cut = metrics.elidedText(shortName, Qt.ElideRight, Math.max(0, room - iconRoom - between)).replace(/\s+…$/, "…")
+        return cut.length > leastLetters ? cut : ""
     }
     readonly property var pieces: music.pieces(shown)
     /// Each piece's middle, in px from the name's start, and its width.

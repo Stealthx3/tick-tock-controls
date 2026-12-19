@@ -46,8 +46,9 @@ class MediaPlayerSource : public QObject
     /// (`automatic` true, `id` empty), then every player in the order they
     /// came; empty without a player. Maps with `id`, `automatic`, `name`,
     /// `icon` (a theme icon's name), `status`, `title`, `current` (it is the
-    /// one chosen) and `through` ("KDE Connect" for a phone's player, else
-    /// empty). The automatic entry's status and title are those of the player
+    /// one chosen), `through` ("KDE Connect" for a phone's player, else empty)
+    /// and `shortName` (a phone's player: the phone's name, else empty). The
+    /// automatic entry's status and title are those of the player
     /// it follows.
     Q_PROPERTY(QVariantList players READ players NOTIFY playersChanged)
     /// Automatic; false while a player is chosen.
@@ -228,6 +229,7 @@ private:
         QString iconFor; ///< The desktop entry and Flatpak app `icon` was looked up for.
         QString app; ///< Its installed app's desktop name, if it has one; a phone's is KDE Connect's.
         QString through; ///< A phone's player: KDE Connect's name.
+        QString shortName; ///< A phone's player: the phone's name.
     };
 
     void add(const QString &name, const QString &owner);
