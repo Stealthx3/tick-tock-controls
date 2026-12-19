@@ -3241,6 +3241,10 @@ Item {
                 for (const double y : {box.top(), box.bottom()}) {
                     QVERIFY2(std::hypot(half, y - r) <= r, qPrintable(QStringLiteral("%1: %2 wide at %3 of %4").arg(name).arg(2 * half).arg(y).arg(2 * r)));
                 }
+                // The line below ("Open") is below it, however many lines it took.
+                auto *line = layer->findChild<QQuickItem *>(QStringLiteral("reelHubLine"));
+                const double top = line->mapRectToItem(hub, QRectF(0, 0, line->width(), line->height())).top();
+                QVERIFY2(top >= box.bottom() - 0.01, qPrintable(QStringLiteral("%1: to %2, the line from %3").arg(name).arg(box.bottom()).arg(top)));
             }
             QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
             QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));

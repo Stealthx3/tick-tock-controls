@@ -605,12 +605,16 @@ Item {
                     morph: view.morph
                     begin: 0.6
                     end: 1
-                    Column {
+                    Item {
+                        // Not a Column: it missed the name growing to a second
+                        // line, and the line below was drawn over it.
                         anchors.centerIn: parent
                         width: parent.width * 0.85
+                        height: hubName.y + hubName.height + hubLine.height
                         // While sliding, the hub shows the letter large instead.
                         opacity: view.reel.scrubbing ? 0 : (view.reel.markerEnabled ? 1 : 0.4)
                         Item {
+                            id: hubIcon
                             objectName: "reelHubIcon"
                             property string name: hub.icon
                             visible: hub.hasIcon
@@ -639,7 +643,9 @@ Item {
                             // Whole: on up to three lines, smaller where it
                             // must be, cut only when even that has no room.
                             // No wider than the circle is at its last line.
+                            id: hubName
                             objectName: "reelHubText"
+                            y: hub.hasIcon ? hubIcon.height : 0
                             Accessible.ignored: true // the hub's own name says it
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: hub.width * 0.78
@@ -658,7 +664,9 @@ Item {
                             color: themePalette.windowText
                         }
                         Text {
+                            id: hubLine
                             objectName: "reelHubLine"
+                            y: hubName.y + hubName.height
                             width: parent.width
                             Accessible.ignored: true
                             horizontalAlignment: Text.AlignHCenter
