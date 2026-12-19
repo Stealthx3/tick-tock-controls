@@ -16,6 +16,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 import org.ticktock.themes
+import "levels.js" as Levels
 
 Item {
     id: view
@@ -172,7 +173,7 @@ Item {
     function look(part) {
         const m = view.music
         switch (part) {
-        case "volume": return { glyph: "tt-volume", size: 26, label: qsTr("Volume"), caption: Math.round(m.volume * 100) + "%" }
+        case "volume": return { glyph: Levels.volumeGlyph(m.volume, false), size: 26, label: qsTr("Volume"), caption: Math.round(m.volume * 100) + "%" }
         case "next": return { glyph: "tt-next", size: 28, label: qsTr("Next song"), fallback: "»" }
         case "previous": return { glyph: "tt-previous", size: 28, label: qsTr("Previous song"), fallback: "«" }
         case "shuffle": return { glyph: "tt-shuffle", size: 22, label: qsTr("Shuffle"), on: m.shuffle, checkable: true }
