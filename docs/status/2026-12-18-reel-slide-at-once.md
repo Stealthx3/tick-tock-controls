@@ -18,6 +18,7 @@ The pie engine needed no change: with a control open, ControlHost passes it no p
 
 ## Tests
 - `core.reel`, `renderer.controlhost` and `e2e.reel-scrub` (the mouse, then a finger: K to D with no rest first, a wheel notch, a right-click and a second finger on the way, let go outside the pie).
+- `renderer.controlhost` now has a config folder of its own. Before, its zooms were remembered in the `ticktockrc` of whoever ran it: each run made that person's reel larger (`[Pie][Zoom] control/a-z-reel`, up to 3) and their home pie and music control smaller.
 
 ## Interface needs
 None open.

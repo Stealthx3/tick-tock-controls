@@ -153,6 +153,7 @@ class ControlHostTest : public QObject
     QObject *volume = nullptr;
     QObject *wifi = nullptr;
     QTemporaryDir iconDir; ///< Icon files for the reel's hub (appsMenu()).
+    QTemporaryDir configHome;
 
     void call(const char *method, QPointF p)
     {
@@ -203,6 +204,10 @@ class ControlHostTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
+        // The engine remembers each zoom in ticktockrc: the tests' own, fresh
+        // each run, never the user's.
+        QVERIFY(configHome.isValid());
+        qputenv("XDG_CONFIG_HOME", configHome.path().toLocal8Bit());
         for (const QString &p : QStringLiteral(EXTRA_QML_DIRS).split(QLatin1Char(':'), Qt::SkipEmptyParts)) {
             engine.addImportPath(p);
         }
