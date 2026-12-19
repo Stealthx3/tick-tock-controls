@@ -43,7 +43,7 @@ From `docs/artbook-walk.md`; behavior is covered by `core.*` and `renderer.contr
 | Flip slices | not provable here: the pie's own slices, drawn by the engine and themes (their walks) |
 | Color wheel | pass: a hue ring around a softness disc, each with its mark (maintainer, 2026-12-04: build the plate). `core.colorwheel` and `renderer.controlhost` `everyReleaseRowPicksHueAndSoftness` (every row picks hue and softness) |
 | Pull past the rim | pass, 2026-12-11: the rotating pull (decision 17 refined, 2026-12-10). The pie turns toward the pointer, the pull lags on its resistance curve, then snaps. `core.pull` and `renderer.controlhost` `thePieTurnsWithThePull`, `aTriggerPullDoesNotTurnThePie`, `aPieAtTheBottomEdgePullsUpward`. 2026-12-13: the shake made visible (each pulse jumps, then settles over 60 ms), the snap stops resistance and shake, and only a release while snapped runs the action; 2026-12-16: the notch 110 px out (was 72), the stretch ends at the snap, and the slice follows the pointer back in. `e2e.pull-feel` checks it under the active look. The resistance and the shake's size are placeholders (motion studies); hand check 6 |
-| Reel | pass (dotted arc and marker added); the hub names the marked item (rule 1.3) instead of "spin to scroll". 2026-12-11: the letters' band (approved mock-up, 2026-12-10) aims, pulses, sweeps and scrubs on a hold. `core.reel` and `e2e.reel-scrub`; hand check 7 |
+| Reel | pass (dotted arc and marker added); the hub names the marked item (rule 1.3) instead of "spin to scroll". 2026-12-11: the letters' band (approved mock-up, 2026-12-10) aims, pulses, sweeps and slides (from the press on, with no hold, since 2026-12-18). `core.reel` and `e2e.reel-scrub`; hand check 7 |
 | Hub pad | pass, without the plate's drag trail (a motion frame) |
 | Seek | not release 1 |
 
@@ -62,7 +62,7 @@ In the Tick-Tock session, open the volume dial.
    - Release past the notch: the action runs. Release before it: nothing runs, and the pie turns back.
    - Also try it on a widget near the bottom of the screen, pulling upward.
    - Does the resistance feel right? It's a placeholder.
-7. A–Z reel (Apps): hover a letter, and it grows in the accent. Tap one, and the reel spins there. Press and hold a letter for about half a second until a ring fills, then drag round the band: the hub shows each letter large, the reel follows, and release lands there. Try it with the mouse, and with a finger if a touch screen is attached.
+7. A–Z reel (Apps): hover a letter, and it grows in the accent. Tap one, and the reel spins there. Press on a letter and slide round the band, with no wait: the hub shows each letter large, the reel follows, and release lands there. Slide on over the hub, Back and outside the pie, and let go there: it only lands on the letter. Turn the wheel or right-click on the way: nothing happens. Try it with the mouse, and with a finger if a touch screen is attached.
 8. Screen reader (Orca on): pull a slice to the notch. Orca should say the slice's name with "release to confirm". In the reel, landing on a letter is spoken.
 
 ## Not part of "done when"

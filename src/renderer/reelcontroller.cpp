@@ -3,15 +3,12 @@
 
 #include "reelcontroller.h"
 
-#include <QLoggingCategory>
 #include <QVariantMap>
 
 #include <algorithm>
 #include <cmath>
 
 using namespace ticktock::controls;
-
-Q_LOGGING_CATEGORY(lcReel, "org.ticktock.controls.reel", QtWarningMsg)
 
 ReelController::ReelController(const QList<Entry> &entries, const QString &title, QObject *parent)
     : QObject(parent)
@@ -55,7 +52,7 @@ double ReelController::now() const
 
 void ReelController::animate()
 {
-    if (m_model->busy()) {
+    if (m_model->moving()) {
         m_frames.run();
     }
 }
@@ -68,12 +65,7 @@ void ReelController::advance(double ms)
 
 void ReelController::frame(double ms)
 {
-    const bool wasScrubbing = m_model->scrubbing();
-    const bool still = !m_model->advance(ms);
-    if (m_model->scrubbing() && !wasScrubbing) {
-        qCDebug(lcReel) << "reel scrub starts at" << aimedLetterText();
-    }
-    if (still) {
+    if (!m_model->advance(ms)) {
         m_frames.halt();
     }
 }
@@ -221,10 +213,6 @@ QString ReelController::aimedLetterText() const
 {
     const auto k = m_model->aimedLetter();
     return k ? QString::fromStdString(m_model->letters()[*k].letter) : QString();
-}
-double ReelController::holdProgress() const
-{
-    return m_model->holdProgress();
 }
 bool ReelController::scrubbing() const
 {
