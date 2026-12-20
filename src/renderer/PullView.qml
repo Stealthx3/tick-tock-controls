@@ -7,8 +7,8 @@
 //
 // Timings at the default half-speed look (motion studies, "Pull past the
 // rim", guesses): let go early, it springs back in 360 ms (180 authored);
-// at the notch it snaps the rest of the way while the notch flashes, 280 ms
-// (140 authored), and the stretch ends there (the maintainer, 2026-12-16).
+// at the notch it snaps the rest of the way while the notch flashes, and the
+// stretch ends there (the maintainer, 2026-12-16).
 //
 // The rotating pull (maintainer, 2026-12-10): everything is drawn along the
 // pie's turn toward the pointer, which the engine owns; the words stay
@@ -24,6 +24,13 @@
 // `shakeSettle` ms, so every pulse is on screen for several frames at 120 Hz
 // (a 12 + 12 ms jog reached the screen in one frame of fourteen, at under
 // half its size: the Dell probe, 2026-12-13).
+//
+// Later and more abrupt (the maintainer, 2026-12-20): the snap takes a few
+// frames (`snapMs`, it was 280 ms). In the frame that clicks and flashes the
+// slice has already jumped the first part of the way (`snapAtOnce`), and the
+// rest runs out in 75 ms. Brought back out of the snap, the flash and the
+// armed fill end in that one frame. Reduced motion has no jump to
+// see: the slice is at the notch in one frame, with no flash.
 //
 // Per frame (pull performance, 2026-12-13): the shapes are drawn unturned, in
 // items at the pie's centre that turn with it, so a turn moves a transform and
@@ -74,15 +81,24 @@ Item {
     /// with no leap.
     property real snapLag: 0
     property real beforeSnap: 0
-    NumberAnimation { id: snapAnim; target: view; property: "snapLag"; to: 0; duration: 280 * view.motionScale; easing.type: Easing.OutCubic }
+    /// PLACEHOLDER (motion studies): how long the snap takes, ms, and how much
+    /// of its way is jumped in the very frame that clicks.
+    readonly property real snapMs: 75
+    readonly property real snapAtOnce: 0.45
+    NumberAnimation { id: snapAnim; target: view; property: "snapLag"; to: 0; duration: view.snapMs * view.motionScale; easing.type: Easing.OutCubic }
     readonly property bool locked: pull?.locked ?? false
     onLockedChanged: {
         if (!locked) {
-            return // the slice comes back with the pointer as it is
+            // The slice comes back with the pointer as it is (a snap still
+            // under way runs out behind it, with no leap); what is left of the
+            // flash goes at once.
+            flashAnim.stop()
+            notch.flash = 0
+            return
         }
         snapAnim.stop()
         if (view.motionScale > 0) {
-            snapLag = Math.max(0, (pull?.drawn ?? 0) - beforeSnap)
+            snapLag = (1 - snapAtOnce) * Math.max(0, (pull?.drawn ?? 0) - beforeSnap)
             snapAnim.start()
         }
         // Snapped: the vibration stops.
@@ -217,6 +233,7 @@ Item {
         Shape {
             id: notch
             preferredRendererType: Shape.CurveRenderer
+            objectName: "pullNotch"
             property real flash: 0
             ShapePath {
                 fillColor: "transparent"
@@ -230,10 +247,11 @@ Item {
                     sweepAngle: view.ownTo - view.ownFrom
                 }
             }
-            SequentialAnimation {
+            NumberAnimation {
                 id: flashAnim
-                NumberAnimation { target: notch; property: "flash"; to: 1; duration: 80 * view.motionScale }
-                NumberAnimation { target: notch; property: "flash"; to: 0; duration: 200 * view.motionScale }
+                target: notch; property: "flash"; to: 0
+                duration: 180 * view.motionScale
+                easing.type: Easing.OutQuad
             }
         }
     }
@@ -288,13 +306,15 @@ Item {
         }
         function onClicked() {
             if (view.motionScale > 0) {
+                notch.flash = 1 // at its brightest in the frame of the jump
                 flashAnim.restart()
             }
         }
     }
 
     // Screen readers (plan 7.1): the pull as a progress bar named by its
-    // slice, its value the tension toward the notch, and the snap announced.
+    // slice, its value the way to the notch (not the tension, which hardly
+    // rises before the snap), and the snap announced.
     // The engine reads the slice itself; its convention names no role for
     // the pull, so the role and the words are PLACEHOLDERS (English until the
     // shell has translations).
@@ -303,7 +323,7 @@ Item {
         objectName: "pullAccess"
         readonly property bool locked: view.held && (view.pull?.locked ?? false)
         // Read by Qt's value interface for a progress bar.
-        readonly property real value: Math.round(100 * (view.pull?.tension ?? 0))
+        readonly property real value: Math.round(100 * (view.pull?.progress ?? 0))
         readonly property real minimumValue: 0
         readonly property real maximumValue: 100
         x: view.cx - view.grab

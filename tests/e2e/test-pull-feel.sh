@@ -5,8 +5,8 @@
 # The destructive pull's feel, end to end under the active look (Ember), in
 # a headless nested KWin (kwin_wayland --virtual) at 3440x1440 (maintainer,
 # 2026-12-10 and 2026-12-13): before the notch the drawn pull lags the
-# pointer more and more (resistance) and the red highlight shakes harder;
-# at the notch it snaps, and snapped it is drawn at the notch, however far out
+# pointer more and more (resistance), hardly giving way, and the red highlight
+# shakes harder; at the notch it snaps hard (the maintainer, 2026-12-20), and snapped it is drawn at the notch, however far out
 # the pointer goes, with no shake (the maintainer, 2026-12-16); brought back
 # in it comes with the pointer, and let go there nothing happens; let go
 # snapped, the action runs. The demo logs every frame of the pull
@@ -56,16 +56,16 @@ path() {
     }'
 }
 at() { path "$1" "$1" 1 0; }
-# One: out past the notch (110 px) slowly (60 px a second), held snapped, then
-# twice as far out, brought back in to 30 px, out again to 80 and let go
+# One: out past the notch (150 px) slowly (60 px a second), held snapped, then
+# nearly twice as far out, brought back in to 30 px, out again to 110 and let go
 # there: nothing.
 "$TT_FAKE" $(at $((R * 6 / 10))) sleep 200 down left sleep 150 \
-    $(path $((R * 6 / 10)) $((R + 150)) 1 16) sleep 400 $(path $((R + 150)) $((R + 220)) 1 16) \
-    $(path $((R + 220)) $((R + 30)) 2 16) $(path $((R + 30)) $((R + 80)) 1 16) sleep 300 up left sleep 1200
+    $(path $((R * 6 / 10)) $((R + 190)) 1 16) sleep 400 $(path $((R + 190)) $((R + 270)) 1 16) \
+    $(path $((R + 270)) $((R + 30)) 2 16) $(path $((R + 30)) $((R + 110)) 1 16) sleep 300 up left sleep 1200
 grep -c "TT activated" "$log" | sed 's/^/activated_after_backing_out=/' >>"$r"
 # Two: out past the notch and let go snapped: the action runs.
 "$TT_FAKE" $(at $((R * 6 / 10))) sleep 200 down left sleep 150 \
-    $(path $((R * 6 / 10)) $((R + 150)) 3 16) sleep 200 up left sleep 800
+    $(path $((R * 6 / 10)) $((R + 190)) 3 16) sleep 200 up left sleep 800
 grep -c "TT activated" "$log" | sed 's/^/activated_after_snapped_release=/' >>"$r"
 exit 0
 SESSION
@@ -92,6 +92,8 @@ awk '
     NR == 1 { n0 = n }
     # Before the first snap: the resistance and the shake.
     !snapped && k == 0 && s >= 0.5 * n && s < n { lagged += (d < 0.75 * s); half++ }
+    # Short of the notch it has hardly given way: the snap is nearly all of it.
+    !snapped && k == 0 && d > given { given = d }
     # Near the notch and far from it: the peak each pulse set (at least
     # 4 px x 0.6 near the notch), the largest offset shown and the mean. A
     # slow software-rendered session draws a pulse in one or two frames and
@@ -116,12 +118,12 @@ awk '
     { ps = s; pd = d }
     END {
         printf "notch=%s frames=%d\n", n0, NR
-        printf "lagged=%d/%d\n", lagged, half
+        printf "lagged=%d/%d, gave way %.1f of %.0f px before the snap\n", lagged, half, given, n
         nearMean = nearN ? nearSum / nearN : 0; farMean = farN ? farSum / farN : 0
         printf "shake: near max=%.2f mean=%.2f peak=%.2f (%d frames), far max=%.2f mean=%.2f peak=%.2f (%d frames)\n", nearMax, nearMean, nearPeak, nearN, farMax, farMean, farPeak, farN
         printf "snapped frames=%d still=%d; at the notch=%d/%d (pointer to %.0f), furthest drawn=%.2f\n", held, still, clamped, past, far, most
         printf "brought back: with the pointer=%d/%d; out again: frames=%d leaps=%d, %.1f px behind at the end\n", with, back, again, leaps, behind
-        ok = half > 5 && lagged == half && nearPeak >= 2.2 && nearPeak > farPeak && nearMax > 0.5 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && clamped == past && far > 1.7 * n && most < n + 0.05 && back > 5 && with == back && again > 3 && leaps == 0 && behind > 10
+        ok = half > 5 && lagged == half && given > 5 && given < 0.2 * n && nearPeak >= 2.2 && nearPeak > farPeak && nearMax > 0.5 && nearMean > 2 * farMean && held > 5 && still == held && past > 5 && clamped == past && far > 1.7 * n && most < n + 0.05 && back > 5 && with == back && again > 3 && leaps == 0 && behind > 10
         print (ok ? "feel=ok" : "feel=bad")
     }' "$home/frames" | tee "$home/feel"
 

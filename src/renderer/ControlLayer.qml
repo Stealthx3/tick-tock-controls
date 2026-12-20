@@ -55,6 +55,8 @@ Item {
         const s = root.sound
         if (!s)
             return
+        if (control === "pull")
+            endSlide() // the snap's own sound takes over
         // A volume ticks with the volume's own fine glass tick wherever it is
         // turned: the Timepiece's wheel, a dial bound to a volume, the music
         // control's volume (maintainer, 2026-12-17).
@@ -72,6 +74,45 @@ Item {
         }
         s.tick(root.soundCategory)
     }
+    /// A slice being pulled sounds as it slides (the maintainer, 2026-12-20):
+    /// the theme's "pull" sound follows the hand out and back in. It ends in the
+    /// same call as the snap, before the notch's click, and as the slice is let
+    /// go or is back at the rim; brought back out of the snap, it goes on.
+    property var slideSound: null
+    function soundSlide() {
+        const pull = root.host ? root.host.pullSlice : null
+        if (!pull || !pull.held || pull.locked || pull.stretch <= 0) {
+            endSlide()
+            return
+        }
+        const s = root.sound
+        if (s !== slideSound)
+            endSlide() // another player: the look changed
+        if (!s || typeof s.slide !== "function")
+            return // an older tick-tock-themes
+        slideSound = s
+        s.slide(pull.progress, root.soundCategory)
+    }
+    function endSlide() {
+        if (slideSound)
+            slideSound.endSlide()
+        slideSound = null
+    }
+    Connections {
+        target: root.host ? root.host.pullSlice : null
+        function onChanged() {
+            root.soundSlide()
+        }
+    }
+    Connections {
+        target: root.host
+        function onChanged() {
+            if (root.slideSound)
+                root.soundSlide() // the pull may be gone with its pie
+        }
+    }
+    Component.onDestruction: endSlide()
+
     // ControlHost reports each notch, reel step, hue, softness and pad step,
     // and the pull locking: never movement between them.
     Connections {
