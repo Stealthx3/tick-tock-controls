@@ -18,7 +18,7 @@ The controls follow the pie engine's convention (`tick-tock-pie-engine` docs/acc
 | Reel More | Button | "More" | | Only when the host opens context pies (`ControlHost.moreEnabled`). Its press action asks for the context pie of the marked name, as a click on the orbit does (2026-12-13). |
 | Reel hub | Button | "Open *name*" | | Its press action opens the marked entry (what a click, Enter or A do). New in phase 7. |
 | Reel letter ring, hub text, marker, brace, tick ring, the slide's ring and its large letter | not exposed (`ignored` or drawn only) | | | The letters only help aim; the names carry the content. A letter tapped, typed or slid to is announced when the reel lands ("Other" for #), and the list's marked name follows (2026-12-11). |
-| Pull past the rim | ProgressBar | the pulled slice's label | the tension toward the notch (0 to 100, "40%"); "Release to confirm" once locked | Only while the pull is held. The snap is announced as "*name*, release to confirm". The slice itself is the pie's own (the engine reads it). Role and words are placeholders: the engine's convention names none for the pull (2026-12-11). Qt before 6.9.3 gives the progress bar no value interface, so there (Debian 13, Qt 6.8.2) the number reaches a screen reader through the description only. |
+| Pull past the rim | ProgressBar | the pulled slice's label | the way to the notch (0 to 100, "40%"); "Release to confirm" once locked | Only while the pull is held. The snap is announced as "*name*, release to confirm". The slice itself is the pie's own (the engine reads it). Role and words are placeholders: the engine's convention names none for the pull (2026-12-11). Qt before 6.9.3 gives the progress bar no value interface, so there (Debian 13, Qt 6.8.2) the number reaches a screen reader through the description only. |
 
 A control that is closing says nothing. Value changes are announced politely with `Accessible.announce`; a dodge or fade says nothing.
 
@@ -34,6 +34,6 @@ A control that is closing says nothing. Value changes are announced politely wit
 
 The pull past the rim (rule 2.14), decided 2026-12-12 for release 1 (integration). tick-tock-pie-engine's docs/accessibility.md, "For tick-tock-controls", may adopt it:
 - while the pull is held, it is a `ProgressBar` named by the pulled slice's label;
-- its value is the tension toward the notch, from 0 to 100, and its description is the same as a percentage ("40%");
+- its value is the pointer's way to the notch, from 0 to 100, and its description is the same as a percentage ("40%");
 - once locked, the description is "Release to confirm", and the snap is announced as "*name*, release to confirm";
 - the slice itself stays the engine's own `MenuItem`.
