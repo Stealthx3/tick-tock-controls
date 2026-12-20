@@ -53,7 +53,7 @@ private Q_SLOTS:
     {
         QCOMPARE(Pull(down(100)).model.grab(), 150.0); // inside the rim: from the rim
         QCOMPARE(Pull(down(260)).model.grab(), 260.0); // past it: from where it was grabbed
-        QCOMPARE(Pull().model.notch(), 110.0);
+        QCOMPARE(Pull().model.notch(), 150.0);
     }
 
     void stretchesInAnyDirection()
@@ -64,13 +64,13 @@ private Q_SLOTS:
         QCOMPARE(p.model.stretch(), 0.0);
         QVERIFY(!p.model.active());
         QCOMPARE(p.model.direction(), 180.0);
-        p.model.move(down(205));
-        QCOMPARE(p.model.stretch(), 55.0);
+        p.model.move(down(225));
+        QCOMPARE(p.model.stretch(), 75.0);
         QCOMPARE(p.model.progress(), 0.5);
         QVERIFY(p.model.active());
         // Off to the side: measured from the centre, and the slice turns there.
-        p.model.move({centre.x + 205, centre.y});
-        QCOMPARE(p.model.stretch(), 55.0);
+        p.model.move({centre.x + 225, centre.y});
+        QCOMPARE(p.model.stretch(), 75.0);
         QCOMPARE(p.model.direction(), 90.0);
         p.model.move({centre.x, centre.y - 200}); // straight up, the other way
         QCOMPARE(p.model.stretch(), 50.0);
@@ -84,7 +84,7 @@ private Q_SLOTS:
     void locksInAnyDirection()
     {
         Pull p;
-        p.model.move({centre.x - 260, centre.y}); // to the left, at the notch
+        p.model.move({centre.x - 300, centre.y}); // to the left, at the notch
         QVERIFY(p.model.locked());
         QCOMPARE(p.model.direction(), 270.0);
         QCOMPARE(p.model.release(), PullModel::Outcome::Confirm);
@@ -94,21 +94,22 @@ private Q_SLOTS:
     {
         Pull p;
         double last = 0;
-        for (double d = 151; d < 260; d += 1) {
+        for (double d = 151; d < 300; d += 1) {
             p.model.move(down(d));
             const double drawn = p.model.drawn();
             QVERIFY2(drawn > last && drawn < p.model.stretch(), qPrintable(QString::number(d)));
             last = drawn;
         }
-        // At the pointer's last pixel short of the notch, the drawn pull is
-        // still well short of it (1 / (1 + resistance) of the way): the rest
-        // is the snap.
+        // At the pointer's last pixel short of the notch, the drawn pull has
+        // hardly given way (1 / (1 + resistance) of the way, a sixth): the
+        // rest is the snap (the maintainer, 2026-12-20).
         const double before = 1 / (1 + PullSettings{}.resistance);
+        QVERIFY(before <= 0.2);
         QVERIFY2(std::abs(p.model.tension() - before) < 0.01, qPrintable(QString::number(p.model.tension())));
         QVERIFY(!p.model.locked());
-        p.model.move(down(260));
+        p.model.move(down(300));
         QVERIFY(p.model.locked());
-        QCOMPARE(p.model.drawn(), 110.0);
+        QCOMPARE(p.model.drawn(), 150.0);
         QCOMPARE(p.model.tension(), 1.0);
         QCOMPARE(p.model.release(), PullModel::Outcome::Confirm);
         QCOMPARE(p.model.drawn(), 0.0);
@@ -132,8 +133,8 @@ private Q_SLOTS:
         p.model.setHaptics(&haptics);
         p.model.move(down(170));
         p.model.move(down(200));
-        p.model.move(down(270));
-        p.model.move(down(280)); // still locked: no second snap
+        p.model.move(down(310));
+        p.model.move(down(320)); // still locked: no second snap
         QCOMPARE(haptics.snaps, 1);
         QCOMPARE(haptics.tension.size(), std::size_t(4));
         QVERIFY(haptics.tension[0] > 0 && haptics.tension[0] < haptics.tension[1]);
@@ -142,16 +143,16 @@ private Q_SLOTS:
         Haptics none;
         Pull q;
         q.model.setHaptics(&none);
-        q.model.move(down(270));
+        q.model.move(down(310));
         QVERIFY(q.model.locked());
     }
 
     void locksAtTheNotchAndConfirms()
     {
         Pull p;
-        p.model.move(down(259));
+        p.model.move(down(299));
         QVERIFY(!p.model.locked());
-        p.model.move(down(260));
+        p.model.move(down(300));
         QVERIFY(p.model.locked());
         QCOMPARE(p.locks, std::vector<bool>{true});
         QCOMPARE(p.model.progress(), 1.0);
@@ -220,12 +221,12 @@ private Q_SLOTS:
     void outOfTheSnapItUnsnapsAndReleasingCancels()
     {
         Pull p;
-        p.model.move(down(280));
+        p.model.move(down(320));
         QVERIFY(p.model.locked());
-        p.model.move(down(257)); // 3 px inside the notch: the hysteresis
+        p.model.move(down(297)); // 3 px inside the notch: the hysteresis
         QVERIFY(p.model.locked());
-        QCOMPARE(p.model.drawn(), 107.0); // but already in with the pointer
-        p.model.move(down(255)); // 5 px: out of the snap range
+        QCOMPARE(p.model.drawn(), 147.0); // but already in with the pointer
+        p.model.move(down(295)); // 5 px: out of the snap range
         QVERIFY(!p.model.locked());
         QCOMPARE(p.locks, (std::vector<bool>{true, false}));
         // The pulses are back.
@@ -239,8 +240,8 @@ private Q_SLOTS:
     {
         // Under the old 25 px of give this ran the action.
         Pull p;
-        p.model.move(down(270));
-        p.model.move(down(243)); // 17 px short of the notch
+        p.model.move(down(310));
+        p.model.move(down(283)); // 17 px short of the notch
         QCOMPARE(p.model.release(), PullModel::Outcome::Cancel);
     }
 
@@ -326,7 +327,7 @@ private Q_SLOTS:
         QCOMPARE(p.model.advance(1000), 0); // not pulled: no pulses
         p.model.move(down(150.5));
         QVERIFY(std::abs(p.model.pulseInterval() - 120) < 1);
-        p.model.move(down(150 + 82.5)); // three quarters of the way
+        p.model.move(down(150 + 112.5)); // three quarters of the way
         QCOMPARE(p.model.pulseInterval(), 120 - 96 * 0.75);
         int fired = 0;
         for (int frame = 0; frame < 6; ++frame) {
@@ -334,7 +335,7 @@ private Q_SLOTS:
         }
         QCOMPARE(fired, 2);
         QCOMPARE(p.pulses, (std::vector<double>{0.75, 0.75}));
-        p.model.move(down(270)); // locked: it holds still
+        p.model.move(down(310)); // locked: it holds still
         QCOMPARE(p.model.pulseInterval(), 0.0);
         QCOMPARE(p.model.advance(1000), 0);
     }
@@ -342,12 +343,12 @@ private Q_SLOTS:
     void scalesWithZoom()
     {
         Pull p(down(100), 2);
-        QCOMPARE(p.model.notch(), 220.0);
-        p.model.move(down(150 + 220));
+        QCOMPARE(p.model.notch(), 300.0);
+        p.model.move(down(150 + 300));
         QVERIFY(p.model.locked());
-        p.model.move(down(150 + 220 - 7)); // the hysteresis is 8 at zoom 2
+        p.model.move(down(150 + 300 - 7)); // the hysteresis is 8 at zoom 2
         QVERIFY(p.model.locked());
-        p.model.move(down(150 + 220 - 9));
+        p.model.move(down(150 + 300 - 9));
         QVERIFY(!p.model.locked());
     }
 

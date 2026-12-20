@@ -353,6 +353,11 @@ void ControlHost::turnPie()
 
 void ControlHost::dropPull(bool springBack)
 {
+    // Let go, if it was not: a cancelled pull springs back, and its pulses and
+    // its sound end here, not when it is gone.
+    if (m_pull && m_pull->held()) {
+        m_pull->release();
+    }
     // The pie turns back (the engine eases it); harmless if it never turned.
     if (m_pull && m_pie && m_pie->metaObject()->indexOfMethod("endPull()") >= 0) {
         QMetaObject::invokeMethod(m_pie, "endPull");

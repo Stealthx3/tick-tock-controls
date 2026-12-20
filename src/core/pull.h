@@ -22,6 +22,10 @@
 // inside the notch it comes in with the pointer, all the way to the rim; pulled
 // out again from part way, it goes on from where it is, against the resistance.
 //
+// Later and harder (the maintainer, 2026-12-20: "the snap needs to happen
+// later and be more abrupt"): the notch is further out, and before it the
+// slice gives way only a little, so nearly all of the way is the snap's.
+//
 // The rotating pull (maintainer, 2026-12-10, refining decision 17): the pull
 // is measured radially from the pie's center, in any direction, and the pie
 // engine turns the pie so the slice points where the pointer is
@@ -43,7 +47,8 @@ struct PullSettings {
     /// PLACEHOLDER (open point, decision log "Controls": how far a slice must
     /// be pulled past the rim). Logical pixels at zoom 1; scaled with the pie
     /// (case study p. 28: "scale the notch distance with pie zoom").
-    double notchDistance = 110;
+    /// 72, then 110 (2026-12-16), then later still (the maintainer, 2026-12-20).
+    double notchDistance = 150;
     /// PLACEHOLDER: back out of the snap range by this much inside the notch,
     /// it unsnaps (a hysteresis, so a pointer resting on the notch does not
     /// flicker). Was 25 px of give (motion studies GUESS), which let a release
@@ -60,10 +65,11 @@ struct PullSettings {
     /// PLACEHOLDER (motion studies, the pull's resistance): with s the
     /// pointer's share of the way to the notch, drawn = notch * s / (1 +
     /// resistance * s). It keeps up with the pointer at first and lags it
-    /// more and more after; at 1 it is half way at the notch, and snaps the
-    /// rest. (1.5 at a 72 px notch; over 110 px that left a 66 px jump, and 1
-    /// still lags further at half way than it did.) 0 is no resistance.
-    double resistance = 1;
+    /// more and more after; at 5 it is a sixth of the way at the notch (25 of
+    /// 150 px), and snaps the rest: it gives a little at once, so it is felt
+    /// to be held, then all but stands still until it goes (the maintainer,
+    /// 2026-12-20; it was 1, half way). 0 is no resistance.
+    double resistance = 5;
 };
 
 class PullModel

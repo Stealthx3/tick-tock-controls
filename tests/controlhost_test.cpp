@@ -188,7 +188,7 @@ class ControlHostTest : public QObject
         return newest(pie).value(QStringLiteral("radius")).toDouble();
     }
     /// How far past the rim the pull snaps, at zoom 1 (PullSettings).
-    static constexpr double notch = 110;
+    static constexpr double notch = 150;
     /// Press on the Delete slice and drag outward to `to` past the rim, in steps.
     void pullTo(double to, double from = 0)
     {
@@ -2019,11 +2019,19 @@ Item {
         };
         const double before = shown();
         QVERIFY(before > 0 && before < notch - 20);
-        // The snap starts where the slice was drawn, and only grows, to the
+        // The snap only grows from where the slice was drawn, to the
         // notch and no further, while the pointer goes on out.
         call("pointerMoved", alongSlice(pie, 5, rim() + notch + 5));
         QVERIFY(pull()->property("locked").toBool());
-        QVERIFY2(std::abs(shown() - before) < 5, qPrintable(QStringLiteral("%1 after %2").arg(shown()).arg(before)));
+        // Abrupt (the maintainer, 2026-12-20): in the very call that clicks it has
+        // jumped a good part of the way, and the notch is at its brightest.
+        QVERIFY2(before < 0.2 * notch, qPrintable(QString::number(before)));
+        QVERIFY2(shown() - before >= 0.4 * (notch - before), qPrintable(QStringLiteral("%1 after %2").arg(shown()).arg(before)));
+        QCOMPARE(view->property("snapMs").toDouble(), 75.0);
+        const auto flash = [&] {
+            return findNamed(layer, QStringLiteral("pullNotch"))->property("flash").toDouble();
+        };
+        QCOMPARE(flash(), 1.0);
         double last = shown();
         double out = notch + 5;
         QElapsedTimer t;
@@ -2044,12 +2052,15 @@ Item {
         // on any move, and never past the pointer.
         call("pointerMoved", alongSlice(pie, 5, rim() + notch + 1));
         QVERIFY(pull()->property("locked").toBool());
+        QCOMPARE(flash(), 1.0);
         double at = notch;
         for (double s = notch - 3; s > 10; s -= 6) {
             const double was = shown();
             call("pointerMoved", alongSlice(pie, 5, rim() + s));
             QVERIFY2(std::abs(shown() - was) <= at - s + 1e-6, qPrintable(QStringLiteral("%1 after %2 at %3").arg(shown()).arg(was).arg(s)));
             QVERIFY(shown() <= s + 1e-6);
+            // Unsnapping is as crisp: the flash is gone with it.
+            QVERIFY(pull()->property("locked").toBool() || flash() == 0);
             at = s;
         }
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
@@ -2089,11 +2100,11 @@ Item {
         };
         pullTo(10);
         const double far = peakShake(15);
-        const double near = peakShake(100);
+        const double near = peakShake(notch - 10);
         QVERIFY2(far > 0, qPrintable(QString::number(far)));
         QVERIFY2(near > 2.5 && near <= 4.0, qPrintable(QString::number(near)));
         QVERIFY2(far < near, qPrintable(QStringLiteral("%1 %2").arg(far).arg(near)));
-        call("pointerReleased", alongSlice(pie, 5, rim() + 100));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch - 10));
     }
 
     void aPullClosingWithThePieSaysNothing()
@@ -2217,12 +2228,12 @@ Item {
         QCOMPARE(pullFace->role(), QAccessible::ProgressBar);
         QCOMPARE(pullFace->text(QAccessible::Name), pull()->property("label").toString());
         QVERIFY(!pullFace->text(QAccessible::Name).isEmpty());
-        QCOMPARE(pullFace->text(QAccessible::Description), QStringLiteral("%1%").arg(std::lround(100 * pull()->property("tension").toDouble())));
+        QCOMPARE(pullFace->text(QAccessible::Description), QStringLiteral("%1%").arg(std::lround(100 * pull()->property("progress").toDouble())));
         // Qt Quick gives a ProgressBar item a value interface only from Qt 6.9.3
         // and 6.10 (and late 6.8 patches); before that the description above
         // carries the same number. Debian 13 ships Qt 6.8.2.
         if (QAccessibleValueInterface *pullValue = pullFace->valueInterface())
-            QCOMPARE(pullValue->currentValue().toDouble(), double(std::lround(100 * pull()->property("tension").toDouble())));
+            QCOMPARE(pullValue->currentValue().toDouble(), double(std::lround(100 * pull()->property("progress").toDouble())));
         else if (QLibraryInfo::version() >= QVersionNumber(6, 10))
             QFAIL("The pull's progress bar has no value interface");
         else
@@ -2347,10 +2358,102 @@ Item {
         QVERIFY(!pie->property("open").toBool());
     }
 
+    // The notch is 150 px out since 2026-12-20: still within reach wherever a
+    // pie is summoned on a 1280 x 800 screen, at every zoom.
+    void theNotchIsReachableAtTheEdgesOfASmallScreen_data()
+    {
+        QTest::addColumn<QPointF>("at");
+        QTest::addColumn<int>("zoomBy");
+        const std::pair<const char *, QPointF> places[] = {
+            {"middle", {640, 400}},   {"left edge", {0, 400}},     {"right edge", {1279, 400}},      {"top edge", {640, 0}},
+            {"bottom edge", {640, 799}}, {"a corner", {0, 799}}, {"near the bottom", {640, 640}}, {"near a corner", {1150, 690}},
+        };
+        for (const auto &[name, at] : places) {
+            for (const int by : {-6, 0, 3, 6, 10}) { // zoom 0.51, 1, 1.4, 1.97 and 3 (the most)
+                QTest::newRow(qPrintable(QStringLiteral("%1, zoom %2").arg(QLatin1String(name)).arg(std::min(3.0, std::pow(1.12, by)), 0, 'f', 2))) << at << by;
+            }
+        }
+    }
+    void theNotchIsReachableAtTheEdgesOfASmallScreen()
+    {
+        if (pie->metaObject()->indexOfMethod("setPullAngle(int,double)") < 0) {
+            QSKIP("needs tick-tock-pie-engine#104");
+        }
+        QFETCH(QPointF, at);
+        QFETCH(int, zoomBy);
+        const QRectF pixels(0, 0, 1279, 799); // where a pointer can be
+        struct Restore {
+            QObject *pie;
+            ~Restore()
+            {
+                QMetaObject::invokeMethod(pie, "dismiss");
+                pie->setProperty("rememberZoom", true);
+            }
+        } restore{pie};
+        QMetaObject::invokeMethod(pie, "dismiss");
+        pie->setProperty("rememberZoom", false);
+        // The pull is on a slice that can be pressed: at zoom 3 the pie is
+        // taller than the screen, and at its left edge some slices lie off it.
+        int slice = 5;
+        QPointF press;
+        for (;; --slice) {
+            QVERIFY(slice >= 0);
+            QStringList items;
+            for (int n = 0; n < 6; ++n) {
+                items << (n == slice ? QStringLiteral(R"({"id":"trash","label":"Delete","control":{"type":"pull"},"action":{"type":"file.delete"}})")
+                                   : QStringLiteral(R"({"id":"item%1","label":"Item","action":{"type":"open"}})").arg(n));
+            }
+            const QString json = QStringLiteral(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"file","label":"File","items":[%1]}})").arg(items.join(QLatin1Char(',')));
+            QVariant ok;
+            QMetaObject::invokeMethod(pie, "dismiss");
+            QVERIFY(QMetaObject::invokeMethod(root.get(), "summonRingsAt", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, at.x()), Q_ARG(QVariant, at.y())));
+            QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+            QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, zoomBy));
+            press = sliceCentre(pie, slice);
+            if (pixels.contains(press)) {
+                break;
+            }
+        }
+        const double zoom = pie->property("zoom").toDouble();
+        const QVariantMap lv = newest(pie);
+        const QPointF c(lv.value(QStringLiteral("x")).toDouble(), lv.value(QStringLiteral("y")).toDouble());
+        const QString geometry = QStringLiteral("centre %1,%2, rim %3, zoom %4, pressed at %5,%6").arg(c.x()).arg(c.y()).arg(rim()).arg(zoom).arg(press.x()).arg(press.y());
+        call("pointerMoved", press);
+        call("pointerPressed", press);
+        QVERIFY2(pull(), qPrintable(geometry));
+        const double out = pull()->property("grab").toDouble() + pull()->property("notch").toDouble();
+        // The directions in which the whole way to the notch is on screen.
+        int free = 0, best = -1;
+        for (int a = 0; a < 360; ++a) {
+            const QPointF p = c + QPointF(out * std::sin(a * M_PI / 180), -out * std::cos(a * M_PI / 180));
+            if (pixels.contains(p)) {
+                ++free;
+                best = a;
+            }
+        }
+        qInfo("%s: notch %.0f px (%.0f at zoom 1), %d of 360 directions", qPrintable(geometry), pull()->property("notch").toDouble(), pull()->property("notch").toDouble() / zoom, free);
+        QVERIFY2(pull()->property("notch").toDouble() <= notch * zoom + 1e-6, qPrintable(geometry));
+        // Out past the rim along the slice, round to that direction (or the
+        // farthest corner, where the notch came in to it), and out.
+        const auto around = [&](double a, double d) {
+            return c + QPointF(d * std::sin(a * M_PI / 180), -d * std::cos(a * M_PI / 180));
+        };
+        const QPointF end = free > 0 ? around(best, out) : QPointF(c.x() < 640 ? 1279 : 0, c.y() < 400 ? 799 : 0);
+        const double dir = newest(pie).value(QStringLiteral("slices")).toList().at(slice).toMap().value(QStringLiteral("center")).toDouble();
+        const double turn = std::remainder(std::atan2(end.x() - c.x(), c.y() - end.y()) * 180 / M_PI - dir, 360);
+        for (int i = 0; i <= 20; ++i) {
+            call("pointerMoved", around(dir + turn * i / 20, rim() + 4));
+            QVERIFY2(pull() && pull()->property("held").toBool(), qPrintable(geometry));
+        }
+        call("pointerMoved", end);
+        QVERIFY2(pull()->property("locked").toBool(), qPrintable(geometry));
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+    }
+
     void aChildRingPullReachesItsNotchOnASmallScreen()
     {
         // Round 32, item 35: a child ring is centred on its pie, so from
-        // about zoom 2 on a 1366 x 768 screen its rim plus the 110 px notch
+        // about zoom 2 on a 1366 x 768 screen its rim plus the notch
         // (at zoom 1) lies further out than any point on screen. Pulled out
         // to the farthest corner, the slice never snapped, and a release
         // there only sprang back. The notch now comes in to that corner.
@@ -3066,6 +3169,93 @@ Item {
         pullTo(notch + 18);
         QCOMPARE(heard(), QStringList{QStringLiteral("notch")});
         call("pointerReleased", alongSlice(pie, 5, rim() + notch + 18));
+        layer->setProperty("tickSound", before);
+    }
+
+    // A slice sounds as it slides (the maintainer, 2026-12-20): the player is
+    // told where it is on every move, out and back, and that it is over in the
+    // same call as the snap (before the click), the release, a cancel or the
+    // pie closing.
+    void aPullSlidesWithASound()
+    {
+        QQmlComponent c(&engine);
+        c.setData("import QtQml\nQtObject { property var events: []\n"
+                  "function tick() { events = events.concat([\"tick\"]) }\n"
+                  "function play(e) { events = events.concat([e]); return true }\n"
+                  "function slide(amount, category) { events = events.concat([\"slide \" + amount.toFixed(3) + \" \" + category]); return true }\n"
+                  "function endSlide() { events = events.concat([\"end\"]) } }",
+                  QUrl());
+        const std::unique_ptr<QObject> spy(c.create());
+        QVERIFY2(spy, qPrintable(c.errorString()));
+        QObject *layer = root->property("controlLayer").value<QObject *>();
+        const QVariant before = layer->property("tickSound");
+        layer->setProperty("tickSound", QVariant::fromValue(spy.get()));
+        const auto heard = [&] {
+            const QStringList e = spy->property("events").toStringList();
+            spy->setProperty("events", QVariantList());
+            return e;
+        };
+        const auto at = [](double d) {
+            return QStringLiteral("slide %1 controls").arg(d / notch, 0, 'f', 3);
+        };
+        const auto to = [&](double d) {
+            call("pointerMoved", alongSlice(pie, 5, rim() + d));
+        };
+        const QPointF press = sliceCentre(pie, 5);
+        call("pointerMoved", press);
+        call("pointerPressed", press);
+        to(-5); // held, not pulled yet
+        QCOMPARE(heard().filter(QStringLiteral("slide")), QStringList());
+        to(30);
+        to(90);
+        to(60);
+        QStringList e = heard();
+        e.removeDuplicates();
+        QCOMPARE(e, (QStringList{at(30), at(90), at(60)}));
+        // The hand at rest: nothing more is said.
+        QTest::qWait(60);
+        QCOMPARE(heard(), QStringList());
+        // Snapped: over, and then the click; further out nothing.
+        to(notch + 5);
+        QCOMPARE(heard(), (QStringList{QStringLiteral("end"), QStringLiteral("notch")}));
+        to(notch + 40);
+        QCOMPARE(heard(), QStringList());
+        // Out of the snap again: it goes on from there.
+        to(notch - 15);
+        e = heard();
+        e.removeDuplicates();
+        QCOMPARE(e, QStringList{at(notch - 15)});
+        // Back inside the rim: over.
+        to(-8);
+        QCOMPARE(heard().filter(QRegularExpression(QStringLiteral("^(slide|end)"))), QStringList{QStringLiteral("end")});
+        // And out again at once, in the same press.
+        to(40);
+        QVERIFY(heard().contains(at(40)));
+        // Let go early: over.
+        call("pointerReleased", alongSlice(pie, 5, rim() + 40));
+        QCOMPARE(heard().filter(QRegularExpression(QStringLiteral("^(slide|end)"))), QStringList{QStringLiteral("end")});
+        QTRY_VERIFY(!pull());
+        // Cancelled (Esc, another gesture): over, though it still springs back.
+        pullTo(60);
+        heard();
+        QVERIFY(QMetaObject::invokeMethod(host, "pointerCancelled"));
+        QCOMPARE(heard().filter(QRegularExpression(QStringLiteral("^(slide|end)"))), QStringList{QStringLiteral("end")});
+        QVERIFY(!pull() || !pull()->property("held").toBool());
+        QTRY_VERIFY(!pull());
+        // The pie closing under it: over.
+        summon();
+        pullTo(60);
+        heard();
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QCOMPARE(heard().filter(QRegularExpression(QStringLiteral("^(slide|end)"))), QStringList{QStringLiteral("end")});
+        QTest::qWait(50);
+        QCOMPARE(heard(), QStringList());
+        // Let go snapped: the slide was over at the snap, and stays so.
+        summon();
+        pullTo(notch + 18);
+        QCOMPARE(heard().last(), QStringLiteral("notch"));
+        call("pointerReleased", alongSlice(pie, 5, rim() + notch + 18));
+        QCOMPARE(heard().filter(QRegularExpression(QStringLiteral("^(slide|end)"))), QStringList());
         layer->setProperty("tickSound", before);
     }
 
@@ -3796,7 +3986,7 @@ private Q_SLOTS:
         QVERIFY2(std::abs(pull()->property("rim").toDouble() - rim()) < 1e-6, qPrintable(ringState()));
         QCOMPARE(pull()->property("grab").toDouble(), rim());
         const double zoom = pie->property("zoom").toDouble();
-        QVERIFY(pull()->property("notch").toDouble() <= 110 * zoom + 1e-6);
+        QVERIFY(pull()->property("notch").toDouble() <= notch * zoom + 1e-6);
         QVERIFY2(std::abs(pull()->property("stretch").toDouble() - std::max(0.0, QLineF(c, held).length() - rim())) < 1e-6, qPrintable(ringState()));
         // On the next move the pie turns Delete toward the pointer.
         const QPointF next = held + QPointF(1, 1);
