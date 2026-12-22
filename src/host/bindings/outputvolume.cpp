@@ -10,6 +10,7 @@
 #include <QTimerEvent>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
@@ -25,7 +26,31 @@ namespace
 constexpr guint32 noNode = 0xffffffff; // SPA_ID_INVALID
 constexpr int retryMs = 2000;
 constexpr int cubicScale = 1; // WpMixerApiVolumeScale: WP_MIXER_API_VOLUME_SCALE_CUBIC
+// Reading a default device that WirePlumber names but that cannot be read
+// yet: again after 100 ms, doubling up to 30 s; every sixth try connects
+// afresh (a new core, mixer and default-nodes API), since a node the mixer's
+// own object manager failed to activate never reaches it again.
+constexpr int firstRereadMs = 100;
+constexpr int maxRereadMs = 30000;
+constexpr int reconnectEvery = 6;
+// A cause is logged once it has lasted this many tries (some 700 ms): a
+// device that comes and goes passes through these states for a moment.
+constexpr int warnAfter = 3;
+// A default device that changed node: read once more shortly after, in case
+// the read caught the old node on its way out.
+constexpr int confirmMs = 250;
 } // namespace
+
+#ifdef TICKTOCK_CONTROLS_VOLUME_FAULTS
+namespace ticktock::controls::testing
+{
+// Tests only (controls_outputvolume_test): reads that get no volume from the
+// mixer until then, as while its object manager lags; and connections whose
+// mixer never gives one, as when its object manager dropped the default node.
+std::chrono::steady_clock::time_point volumeMissedUntil;
+int volumeBlindConnections = 0;
+} // namespace ticktock::controls::testing
+#endif
 
 struct OutputVolumeBinding::Private {
     OutputVolumeBinding *q = nullptr;
@@ -35,7 +60,22 @@ struct OutputVolumeBinding::Private {
     WpPlugin *defaults = nullptr;
     int loading = 0;
     bool installed = false;
+    bool blind = false; // tests only (TICKTOCK_CONTROLS_VOLUME_FAULTS)
     guint32 node = noNode;
+
+    /// WirePlumber names a default device of this kind (the "default"
+    /// metadata), whether or not its node is known here yet.
+    bool defaultNamed(const char *key) const
+    {
+        auto *metadata = static_cast<WpMetadata *>(wp_object_manager_lookup(om, WP_TYPE_METADATA, nullptr));
+        if (!metadata) {
+            return false;
+        }
+        const gchar *value = wp_metadata_find(metadata, 0, key, nullptr);
+        const bool named = value && *value;
+        g_object_unref(metadata);
+        return named;
+    }
 
     // The loads finish later, maybe after this Private is gone (the binding
     // destroyed, or a retry while PipeWire is not up): each holds a weak
@@ -185,6 +225,16 @@ void OutputVolumeBinding::connectToPipeWire()
     wp_object_manager_add_interest(d->om, WP_TYPE_NODE, WP_CONSTRAINT_TYPE_PW_PROPERTY, "media.class", "#s",
                                    m_device == Device::Output ? "Audio/Sink" : "Audio/Source*", nullptr);
     wp_object_manager_request_object_features(d->om, WP_TYPE_GLOBAL_PROXY, WP_PIPEWIRE_OBJECT_FEATURES_MINIMAL);
+    // And WirePlumber's "default" metadata: whether it names a default
+    // device, for telling "none" from "not readable yet" (refresh()).
+    wp_object_manager_add_interest(d->om, WP_TYPE_METADATA, WP_CONSTRAINT_TYPE_PW_GLOBAL_PROPERTY, "metadata.name", "=s", "default", nullptr);
+    wp_object_manager_request_object_features(d->om, WP_TYPE_METADATA, WP_OBJECT_FEATURES_ALL);
+#ifdef TICKTOCK_CONTROLS_VOLUME_FAULTS
+    if (ticktock::controls::testing::volumeBlindConnections > 0) {
+        --ticktock::controls::testing::volumeBlindConnections;
+        d->blind = true;
+    }
+#endif
     g_signal_connect(d->om, "installed", G_CALLBACK(Private::onInstalled), d.get());
     g_signal_connect(d->om, "objects-changed", G_CALLBACK(Private::onObjectsChanged), d.get());
     g_signal_connect(d->core, "disconnected", G_CALLBACK(Private::onDisconnected), d.get());
@@ -231,6 +281,18 @@ void OutputVolumeBinding::timerEvent(QTimerEvent *event)
         connectToPipeWire();
         return;
     }
+    if (event->timerId() == m_reread.timerId()) {
+        m_reread.stop();
+        if (m_unreadable != Unreadable::None && ++m_rereadAttempt % reconnectEvery == 0) {
+            qCWarning(lcVolume).nospace() << "the default " << (m_device == Device::Output ? "output" : "input") << " is still not readable after "
+                                          << m_rereadAttempt << " tries; connecting to PipeWire afresh";
+            disconnectFromPipeWire();
+            connectToPipeWire();
+            return;
+        }
+        refresh();
+        return;
+    }
     ValueBinding::timerEvent(event);
 }
 
@@ -264,15 +326,55 @@ std::vector<double> channelLevels(GVariant *v)
 }
 } // namespace
 
+void OutputVolumeBinding::unreadable(Unreadable cause, unsigned id)
+{
+    const char *const device = m_device == Device::Output ? "output" : "input";
+    if (cause == Unreadable::None) {
+        // Read, or no default named (not a fault).
+        if (m_warned != Unreadable::None) {
+            if (id != noNode) {
+                qCWarning(lcVolume).nospace() << "the default " << device << " is readable again (node " << id << ", after " << m_rereadAttempt << " tries)";
+            } else {
+                qCWarning(lcVolume).nospace() << "WirePlumber names no default " << device << " any more";
+            }
+        }
+        m_reread.stop();
+        m_unreadable = m_warned = Unreadable::None;
+        m_rereadAttempt = 0;
+        return;
+    }
+    if (cause != m_unreadable) {
+        qCDebug(lcVolume) << "default" << device << "not readable:" << int(cause) << id;
+        m_unreadable = cause;
+    }
+    // Each cause once, when it lasts, until it is readable again: a warning,
+    // so the journal shows a case that does not recover by itself.
+    if (m_rereadAttempt >= warnAfter && cause != m_warned) {
+        if (cause == Unreadable::NotKnown) {
+            qCWarning(lcVolume).nospace() << "WirePlumber names a default " << device << ", but its node is not known here; trying again";
+        } else {
+            qCWarning(lcVolume).nospace() << "WirePlumber's mixer has no volume for the default " << device << " (node " << id << "); trying again";
+        }
+        m_warned = cause;
+    }
+    // Already due: events in between do not push it back.
+    if (!m_reread.isActive()) {
+        m_reread.start(std::min(firstRereadMs << std::min(m_rereadAttempt, 16), maxRereadMs), this);
+    }
+}
+
 void OutputVolumeBinding::refresh()
 {
     if (!d || !d->mixer || !d->defaults || !d->installed) {
+        // Connecting (again): its own "installed" reads it.
+        m_reread.stop();
         setCurrentAvailable(false);
         setCurrentLabel(QString());
         return;
     }
     guint32 id = noNode;
     g_signal_emit_by_name(d->defaults, "get-default-node", mediaClass(), &id);
+    const bool known = id != noNode;
     if (id != noNode && m_device == Device::Input) {
         // With no microphone, WirePlumber's default source is the output's
         // own monitor: the same node as the default output, so its volume is
@@ -291,10 +393,37 @@ void OutputVolumeBinding::refresh()
     if (id != noNode) {
         g_signal_emit_by_name(d->mixer, "get-volume", id, &v);
     }
+#ifdef TICKTOCK_CONTROLS_VOLUME_FAULTS
+    if (v && (d->blind || std::chrono::steady_clock::now() < ticktock::controls::testing::volumeMissedUntil)) {
+        g_variant_unref(v);
+        v = nullptr;
+    }
+#endif
     if (!v) {
         setCurrentAvailable(false);
         setCurrentLabel(QString()); // PLACEHOLDER: no words for "no output" yet
+        // A default named but not known yet (its node not in the default-
+        // nodes API's object manager), or known with no volume (not in the
+        // mixer's): neither need announce itself when it changes (WirePlumber
+        // 0.5's default-nodes API signals only its metadata; the mixer only a
+        // node it has), so read again until it can be read. No default (or
+        // the input's being the output's monitor) is not a fault.
+        if (id != noNode) {
+            unreadable(Unreadable::NoVolume, id);
+        } else if (!known && d->defaultNamed(m_device == Device::Output ? "default.audio.sink" : "default.audio.source")) {
+            unreadable(Unreadable::NotKnown, id);
+        } else {
+            unreadable(Unreadable::None, noNode);
+        }
+        m_lastNode = noNode;
         return;
+    }
+    unreadable(Unreadable::None, id);
+    if (id != m_lastNode) {
+        // A new node for the default device: confirm it shortly, in case this
+        // read caught the old one on its way out.
+        m_lastNode = id;
+        m_reread.start(confirmMs, this);
     }
     double volume = 0;
     gboolean mute = FALSE;

@@ -40,7 +40,9 @@ fi
 sleep 1
 # node.always-process keeps both running: PipeWire 1.4 (Debian 13) drops a
 # volume set on a suspended null node, so none of the tests' volumes took.
-pw-cli create-node adapter '{ factory.name=support.null-audio-sink node.name=tt-test-sink node.description="Test speakers" media.class=Audio/Sink audio.position=[ FL FR ] object.linger=true monitor.channel-volumes=true node.always-process=true }' >"$home/pwcli.log" 2>&1
+# Exported: the device churn test destroys and re-creates it.
+export TT_TEST_SINK='{ factory.name=support.null-audio-sink node.name=tt-test-sink node.description="Test speakers" media.class=Audio/Sink audio.position=[ FL FR ] object.linger=true monitor.channel-volumes=true node.always-process=true priority.session=1500 }'
+pw-cli create-node adapter "$TT_TEST_SINK" >"$home/pwcli.log" 2>&1
 # A microphone too, for the input volume (timepiece#155), at a real one's
 # priority: WirePlumber 0.5.8 otherwise prefers the speakers' monitor. A
 # virtual source: a null node of class Audio/Source fails on PipeWire 1.4.
