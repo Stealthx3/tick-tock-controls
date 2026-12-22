@@ -9,9 +9,14 @@
 #
 #   atspi-controls.py --app NAME --expect "ROLE:NAME" ... [--absent "ROLE:NAME"] ...
 #
-# ROLE is the AT-SPI role name ("dial", "list", "list item", "button",
+# ROLE names an AT-SPI role ("dial", "list", "list item", "button",
 # "slider", "panel"); NAME is a shell pattern. --absent fails if any node matches.
 # Prints the tree, then one line per check, "ok" or "FAIL"; exits 1 on a failure.
+#
+# Roles are compared as AT-SPI's role values, not as the names it prints for
+# them: the names are not stable across at-spi2-core releases (the push-button
+# role is "push button" in 2.52, as in KDE neon's Ubuntu 24.04 base, and
+# "button" in 2.60 and later), the role is.
 import argparse
 import fnmatch
 import sys
@@ -29,17 +34,34 @@ args = parser.parse_args()
 
 nodes = []
 
+# The role names this script takes where they differ from the role's own
+# (Atspi.Role.PUSH_BUTTON for "button").
+ROLE_ALIASES = {"button": Atspi.Role.PUSH_BUTTON}
+
+
+def role_of(name):
+    """The Atspi.Role a ROLE in a check names; exits 2 on an unknown name."""
+    if name in ROLE_ALIASES:
+        return ROLE_ALIASES[name]
+    role = getattr(Atspi.Role, name.upper().replace(" ", "_"), None)
+    if not isinstance(role, Atspi.Role):
+        print(f"unknown AT-SPI role {name!r}")
+        sys.exit(2)
+    return role
+
+
 
 def walk(node, depth):
     try:
-        role, name, desc = node.get_role_name(), node.get_name() or "", node.get_description() or ""
+        role, role_name = node.get_role(), node.get_role_name()
+        name, desc = node.get_name() or "", node.get_description() or ""
         st = node.get_state_set()
         selected = st.contains(Atspi.StateType.SELECTED)
         count = node.get_child_count()
     except GLib.Error:
         return
     nodes.append((role, name, desc, selected))
-    print("  " * depth + f"{role}: {name!r}" + (f" ({desc})" if desc else "") + (" [selected]" if selected else ""))
+    print("  " * depth + f"{role_name}: {name!r}" + (f" ({desc})" if desc else "") + (" [selected]" if selected else ""))
     for i in range(count):
         try:
             child = node.get_child_at_index(i)
@@ -65,7 +87,7 @@ failures = 0
 
 def matches(spec, node):
     role, _, pattern = spec.partition(":")
-    return node[0] == role and fnmatch.fnmatchcase(node[1], pattern)
+    return node[0] == role_of(role) and fnmatch.fnmatchcase(node[1], pattern)
 
 
 for spec in args.expect:
