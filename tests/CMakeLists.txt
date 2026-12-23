@@ -139,6 +139,12 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         target_link_libraries(controls_screenbrightness_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test tick_tock_controls_valuebinding)
         add_test(NAME tick-tock-controls.host.screen-brightness
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_screenbrightness_test>)
+        add_executable(controls_keyboardbrightness_test host/keyboardbrightness_test.cpp
+            ${PROJECT_SOURCE_DIR}/src/host/bindings/keyboardbrightness.cpp)
+        target_include_directories(controls_keyboardbrightness_test PRIVATE ${PROJECT_SOURCE_DIR}/src/host)
+        target_link_libraries(controls_keyboardbrightness_test PRIVATE Qt6::DBus Qt6::Qml Qt6::Test tick_tock_controls_valuebinding)
+        add_test(NAME tick-tock-controls.host.keyboard-brightness
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_keyboardbrightness_test>)
 
         find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
         add_executable(controls_accentcolor_test host/accentcolor_test.cpp

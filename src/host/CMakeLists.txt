@@ -21,6 +21,7 @@ add_feature_info(WirePlumber WIREPLUMBER_FOUND "the output volume binding (libwi
 
 ecm_add_qml_module(TickTockControlsDesktopQml URI "org.ticktock.controls.desktop" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
 target_sources(TickTockControlsDesktopQml PRIVATE bindings/screenbrightness.cpp bindings/screenbrightness.h
+    bindings/keyboardbrightness.cpp bindings/keyboardbrightness.h
     bindings/accentcolor.cpp bindings/accentcolor.h bindings/nightlight.cpp bindings/nightlight.h
     settings/animationspeed.cpp settings/animationspeed.h
     media/mediaplayersource.cpp media/mediaplayersource.h media/mprisplayer.cpp media/mprisplayer.h
