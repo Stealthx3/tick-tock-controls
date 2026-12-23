@@ -232,7 +232,7 @@ Item {
         target: root.pieLook
         property: "controlDrawsRing"
         value: reelStage.item !== null && reelStage.item.drawsRing === true
-        when: root.pieLook !== null && "controlDrawsRing" in root.pieLook
+        when: root.pieLook !== null && "controlDrawsRingChanged" in root.pieLook
         restoreMode: Binding.RestoreNone
     }
 
@@ -405,7 +405,9 @@ Item {
                 // The ring is drawn with the reel where the look leaves it so
                 // (ReelView); not while the players' reel gives way to the
                 // music control, round which the look keeps it (ringHeld).
-                drawsRing: root.pieLook !== null && "controlDrawsRing" in root.pieLook && root.pieLook.disc === "glass-disc" && !root.ringHeld
+                // Asked by its signal: reading the property would bind this to
+                // what it sets (a binding loop).
+                drawsRing: root.pieLook !== null && "controlDrawsRingChanged" in root.pieLook && root.pieLook.disc === "glass-disc" && !root.ringHeld
                 ringElsewhere: root.pieLook?.ringDrawn ?? false
                 onBackRequested: root.host.back()
                 onMoreRequested: root.host.more()

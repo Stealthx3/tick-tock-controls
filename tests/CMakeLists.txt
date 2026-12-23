@@ -108,9 +108,8 @@ if(TICKTOCK_BUILD_RENDERER)
         # The morph from a pie to each control and back, in the theme's look: with
         # the pie's ring, on Qt's null graphics backend with a real render thread
         # (no GPU), and on the software renderer, where it is a cross-fade.
-        find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS QuickPrivate) # ringwatch.h reads the scene graph as drawn
         add_executable(controls_morph_test "${PROJECT_SOURCE_DIR}/tests/morph_test.cpp" "${PROJECT_SOURCE_DIR}/tests/standinplayer.h" "${PROJECT_SOURCE_DIR}/tests/rebuildwatch.h" "${PROJECT_SOURCE_DIR}/tests/ringwatch.h")
-        target_link_libraries(controls_morph_test PRIVATE Qt6::Quick Qt6::QuickPrivate Qt6::Test)
+        target_link_libraries(controls_morph_test PRIVATE Qt6::Quick Qt6::Test)
         target_compile_definitions(controls_morph_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}"
             MORPH_HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/MorphHarness.qml")
         add_dependencies(controls_morph_test TickTockControlsQml)

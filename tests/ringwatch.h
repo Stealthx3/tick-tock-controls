@@ -10,11 +10,14 @@
 // their (0, 0), inner edge `r0`), or the look's `morphRing` while the pie's
 // ring turns into the reel's or back.
 //
-// Run with QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=null QSG_RENDER_LOOP=threaded,
-// as rebuildwatch.h. Uses Qt Quick's private API for the item's nodes.
+// Each of them gets an empty child item, a probe: Qt Quick hands it its
+// transform node, and the nodes above it are the item's own and its parents'
+// transforms and opacities. Public API only, as rebuildwatch.h; run it the
+// same way (QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=null QSG_RENDER_LOOP=threaded).
 
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QMatrix4x4>
 #include <QMutex>
@@ -22,8 +25,6 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGNode>
-
-#include <private/qquickitem_p.h>
 
 class RingWatch : public QObject
 {
@@ -44,11 +45,19 @@ public:
     explicit RingWatch(QQuickWindow *window)
         : m_window(window)
     {
-        connect(window, &QQuickWindow::afterSynchronizing, this, &RingWatch::synced, Qt::DirectConnection);
+        // GUI thread, once a frame before it is synchronised: probes for new items.
+        connect(window, &QQuickWindow::afterAnimating, this, &RingWatch::attach);
         connect(window, &QQuickWindow::afterRendering, this, &RingWatch::rendered, Qt::DirectConnection);
+    }
+    ~RingWatch() override
+    {
+        for (const auto &probe : std::as_const(m_probes)) {
+            delete probe.data();
+        }
     }
     void start()
     {
+        attach();
         QMutexLocker locked(&m_lock);
         m_frames.clear();
         m_on = true;
@@ -61,19 +70,36 @@ public:
     }
 
 private:
+    class Probe : public QQuickItem
+    {
+    public:
+        explicit Probe(QQuickItem *on)
+            : QQuickItem(on)
+        {
+            setFlag(ItemHasContents);
+            update();
+        }
+        std::atomic<QSGNode *> node = nullptr;
+        // Render thread, the GUI thread held.
+        QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *data) override
+        {
+            node = data->transformNode;
+            return old;
+        }
+    };
     struct Watched {
-        QSGNode *node = nullptr;
-        QSGOpacityNode *own = nullptr; // its own opacity, under its node
+        QPointer<Probe> probe;
         bool visible = false;
         QPointF centre; // in the item
         double radius = 0;
     };
+
     QQuickWindow *m_window;
     QMutex m_lock;
     bool m_on = false;
     QList<Frame> m_frames;
-    Watched m_reel, m_morph;
-    QList<std::pair<QString, Watched>> m_rings;
+    QHash<QString, Watched> m_watched; // by objectName
+    QList<QPointer<Probe>> m_probes;
 
     static QQuickItem *find(QQuickItem *root, const QString &name)
     {
@@ -87,49 +113,44 @@ private:
         }
         return nullptr;
     }
-    static Watched watch(QQuickItem *item, QPointF centre, double radius)
-    {
-        if (!item) {
-            return {};
-        }
-        QQuickItemPrivate *d = QQuickItemPrivate::get(item);
-        return {d->itemNode(), d->opacityNode(), item->isVisible(), centre, radius};
-    }
 
-    // The GUI thread is held: items can be read, and their nodes are current.
-    void synced()
+    void attach()
     {
-        QMutexLocker locked(&m_lock);
-        if (!m_on) {
-            return;
-        }
         QQuickItem *root = m_window->contentItem();
-        QQuickItem *zoomed = find(root, QStringLiteral("reelZoomed"));
-        m_reel = {};
-        if (zoomed && zoomed->parentItem()) {
-            QQuickItem *view = zoomed->parentItem();
-            m_reel = watch(zoomed, view->property("c").toPointF(), view->property("rr").toDouble());
-        }
-        m_rings.clear();
-        for (const QString &name : {QStringLiteral("reelTickRing"), QStringLiteral("reelRingShape")}) {
-            if (QQuickItem *ring = find(root, name)) {
-                m_rings.append({name, watch(ring, QPointF(0, 0), ring->property("r0").toDouble())});
+        QMutexLocker locked(&m_lock);
+        for (const QString &name : {QStringLiteral("reelZoomed"), QStringLiteral("reelTickRing"), QStringLiteral("reelRingShape"), QStringLiteral("morphRing")}) {
+            QQuickItem *item = find(root, name);
+            Watched &w = m_watched[name];
+            if (!item) {
+                w = {};
+                continue;
+            }
+            if (!w.probe || w.probe->parentItem() != item) {
+                w.probe = new Probe(item);
+                m_probes.append(w.probe);
+            }
+            w.visible = item->isVisible();
+            if (name == QStringLiteral("reelZoomed")) {
+                w.centre = item->parentItem()->property("c").toPointF();
+                w.radius = item->parentItem()->property("rr").toDouble();
+            } else {
+                w.centre = QPointF(0, 0);
+                w.radius = item->property("r0").toDouble();
             }
         }
-        m_morph = watch(find(root, QStringLiteral("morphRing")), {}, 0);
     }
 
-    /// Where its node draws it now: the transforms and opacities of every
-    /// node above it, if it is in the window's scene graph at all.
+    /// Where it is drawn now: the transforms and opacities of every node
+    /// above its probe, if that is in the window's scene graph at all.
     static Drawn drawn(const Watched &w)
     {
         Drawn d;
-        if (!w.node || !w.visible) {
+        QSGNode *n = w.probe ? w.probe->node.load() : nullptr;
+        if (!n || !w.visible) {
             return d;
         }
         QMatrix4x4 m;
-        double opacity = w.own ? w.own->opacity() : 1;
-        const QSGNode *n = w.node;
+        double opacity = 1;
         for (; n->parent(); n = n->parent()) {
             if (n->type() == QSGNode::TransformNodeType) {
                 m = static_cast<const QSGTransformNode *>(n)->matrix() * m;
@@ -155,10 +176,10 @@ private:
             return;
         }
         Frame f;
-        f.reel = drawn(m_reel);
-        f.morphing = drawn(m_morph).shown;
-        for (const auto &[name, w] : std::as_const(m_rings)) {
-            const Drawn d = drawn(w);
+        f.reel = drawn(m_watched.value(QStringLiteral("reelZoomed")));
+        f.morphing = drawn(m_watched.value(QStringLiteral("morphRing"))).shown;
+        for (const QString &name : {QStringLiteral("reelTickRing"), QStringLiteral("reelRingShape")}) {
+            const Drawn d = drawn(m_watched.value(name));
             if (d.shown) {
                 f.ring = d;
                 f.ringName = name;

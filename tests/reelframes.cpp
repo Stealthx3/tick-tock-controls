@@ -7,7 +7,7 @@
 // drawn it: grabWindow() would disturb the render thread's animators.
 //
 //     controls_reelframes <transition> <folder> [--every N] [--rest]
-//                         [--zoom N] [--text qt|native|curve] [--translucent]
+//                         [--zoom N] [--text qt|native|curve] [--translucent] [--time]
 //
 // Transitions: open, back, close, zoom, jump, type, slide, reduced (open and
 // Back with effects off). Run it in a (nested) Wayland session at the scale to
@@ -16,7 +16,9 @@
 // (`--zoom`). `--text` sets Qt Quick's default text rendering, for a
 // comparison (QSG_DISTANCEFIELD_ANTIALIASING still applies to "qt").
 // `--translucent` clears to transparent, as the home's surface does: the
-// frames are then premultiplied, to be put over a background. Needs a GPU renderer (QRhi): on
+// frames are then premultiplied, to be put over a background. `--time`
+// keeps no pictures: it says how long each frame took to draw (render
+// thread) and how far apart the frames went out, for a before and after. Needs a GPU renderer (QRhi): on
 // the software renderer only rest.png is written.
 
 #include "standinplayer.h"
@@ -32,6 +34,7 @@
 #include <QTimer>
 #include <rhi/qrhi.h>
 
+#include <algorithm>
 #include <cstdio>
 
 using namespace Qt::StringLiterals;
@@ -90,6 +93,7 @@ int main(int argc, char **argv)
     const QString out = args.at(2);
     const int every = args.contains(u"--every"_s) ? args.at(args.indexOf(u"--every"_s) + 1).toInt() : 1;
     const bool keepRest = args.contains(u"--rest"_s) || what == u"rest"_s;
+    const bool timing = args.contains(u"--time"_s);
     QDir().mkpath(out);
 
     QQmlEngine engine;
@@ -119,12 +123,36 @@ int main(int argc, char **argv)
     clock.start();
     std::atomic_bool filming = false;
     int counted = 0;
+    // --time: when each frame began and ended drawing, and went out (µs).
+    QList<qint64> drawStart, drawn, swapped;
+    QElapsedTimer us;
+    us.start();
+    if (timing) {
+        QObject::connect(window.get(), &QQuickWindow::beforeRendering, window.get(), [&] {
+            if (filming) {
+                QMutexLocker locked(&lock);
+                drawStart.append(us.nsecsElapsed() / 1000);
+            }
+        }, Qt::DirectConnection);
+        QObject::connect(window.get(), &QQuickWindow::afterRendering, window.get(), [&] {
+            if (filming) {
+                QMutexLocker locked(&lock);
+                drawn.append(us.nsecsElapsed() / 1000);
+            }
+        }, Qt::DirectConnection);
+        QObject::connect(window.get(), &QQuickWindow::frameSwapped, window.get(), [&] {
+            if (filming) {
+                QMutexLocker locked(&lock);
+                swapped.append(us.nsecsElapsed() / 1000);
+            }
+        }, Qt::DirectConnection);
+    }
     QObject::connect(
         window.get(),
         &QQuickWindow::afterRendering,
         window.get(),
         [&] {
-            if (!filming) {
+            if (!filming || timing) {
                 return;
             }
             if (counted++ % every != 0) {
@@ -266,6 +294,30 @@ int main(int argc, char **argv)
     }
     wait(200);
     QMutexLocker locked(&lock);
+    if (timing) {
+        // Frames out; the longest gap between two; gaps past 1.5 frames at
+        // 120 Hz, as frames missed; drawing time per frame, median and most.
+        QList<qint64> gaps, draws;
+        for (int i = 1; i < swapped.size(); ++i) {
+            gaps.append(swapped.at(i) - swapped.at(i - 1));
+        }
+        for (int i = 0; i < std::min(drawStart.size(), drawn.size()); ++i) {
+            draws.append(drawn.at(i) - drawStart.at(i));
+        }
+        std::sort(draws.begin(), draws.end());
+        qint64 missed = 0;
+        for (const qint64 g : gaps) {
+            missed += g > 12500 ? (g + 4166) / 8333 - 1 : 0;
+        }
+        std::printf("%s timing: %lld frames, longest gap %.1f ms, missed at 120 Hz %lld, draw median %.2f ms, most %.2f ms\n",
+                    qPrintable(what),
+                    qlonglong(swapped.size()),
+                    gaps.isEmpty() ? 0.0 : *std::max_element(gaps.begin(), gaps.end()) / 1000.0,
+                    qlonglong(missed),
+                    draws.isEmpty() ? 0.0 : draws.at(draws.size() / 2) / 1000.0,
+                    draws.isEmpty() ? 0.0 : draws.constLast() / 1000.0);
+        return 0;
+    }
     for (int i = 0; i < frames.size(); ++i) {
         frames.at(i).image.save(u"%1/%2-%3.png"_s.arg(out).arg(i, 3, 10, QChar(u'0')).arg(frames.at(i).ms - frames.constFirst().ms, 4, 10, QChar(u'0')));
     }

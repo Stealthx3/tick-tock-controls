@@ -314,18 +314,30 @@ private Q_SLOTS:
         if (!shape || !look) {
             QSKIP("needs tick-tock-themes with controlRingShown");
         }
+        // Where the look leaves the ring to the reel (controlDrawsRing), the
+        // reel draws it itself (ReelView's reelTickRing), round itself alone.
+        const bool ownRing = look->property("controlDrawsRing").isValid();
+        const auto reelRing = [&]() -> QQuickItem * {
+            QQuickItem *own = ownRing ? layerItem(u"reelTickRing"_s) : nullptr;
+            return own && own->isVisible() && !ring->isVisible() ? own : ring->isVisible() && shape->isVisible() && !own ? shape : nullptr;
+        };
         QVERIFY(!ring->isVisible());
         click(polar(55, orbit())); // More
         QVERIFY(get("reel") && !music());
-        QVERIFY(ring->isVisible() && shape->isVisible());
+        QVERIFY(reelRing());
+        QCOMPARE(reelRing() == shape, !ownRing);
         QQuickItem *disc = layerItem(u"reelDisc"_s);
         QVERIFY(disc);
         const auto apart = [&] {
             QQuickItem *stage = window->contentItem();
             const QPointF centre = disc->mapToItem(stage, QPointF(disc->width() / 2, disc->height() / 2));
             const double rim = QLineF(centre, disc->mapToItem(stage, QPointF(disc->width(), disc->height() / 2))).length();
-            const QPointF ringCentre = shape->mapToItem(stage, QPointF(0, 0));
-            const double inner = QLineF(ringCentre, shape->mapToItem(stage, QPointF(shape->property("r0").toDouble(), 0))).length();
+            QQuickItem *drawn = reelRing();
+            if (!drawn) {
+                return 1e9;
+            }
+            const QPointF ringCentre = drawn->mapToItem(stage, QPointF(0, 0));
+            const double inner = QLineF(ringCentre, drawn->mapToItem(stage, QPointF(drawn->property("r0").toDouble(), 0))).length();
             return std::max(QLineF(centre, ringCentre).length(), std::abs(rim - inner));
         };
         QTRY_VERIFY2(apart() < 0.1, qPrintable(QString::number(apart())));
@@ -355,7 +367,7 @@ private Q_SLOTS:
         // A player chosen there: the same.
         click(polar(55, orbit()));
         QTest::qWait(200); // the music control has faded out
-        QVERIFY(get("reel") && ring->isVisible());
+        QVERIFY(get("reel") && reelRing());
         call("select");
         QVERIFY(music() && ring->isVisible());
         QTRY_VERIFY(!ring->isVisible());
