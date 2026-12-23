@@ -228,6 +228,14 @@ Item {
         restoreMode: Binding.RestoreNone
     }
 
+    Binding {
+        target: root.pieLook
+        property: "controlDrawsRing"
+        value: reelStage.item !== null && reelStage.item.drawsRing === true
+        when: root.pieLook !== null && "controlDrawsRing" in root.pieLook
+        restoreMode: Binding.RestoreNone
+    }
+
     // The controls work in the intents' coordinates; draw them on the pie's screen.
     Item {
         x: -root.host.origin.x
@@ -394,6 +402,11 @@ Item {
                 reel: reelStage.control
                 motionScale: root.motionScale
                 morph: reelStage.morph
+                // The ring is drawn with the reel where the look leaves it so
+                // (ReelView); not while the players' reel gives way to the
+                // music control, round which the look keeps it (ringHeld).
+                drawsRing: root.pieLook !== null && "controlDrawsRing" in root.pieLook && root.pieLook.disc === "glass-disc" && !root.ringHeld
+                ringElsewhere: root.pieLook?.ringDrawn ?? false
                 onBackRequested: root.host.back()
                 onMoreRequested: root.host.more()
                 onOpenRequested: root.host.select()
