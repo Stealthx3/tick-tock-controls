@@ -9,6 +9,7 @@
 // on the software renderer, where all of it is a cross-fade.
 
 #include "rebuildwatch.h"
+#include "ringwatch.h"
 #include "standinplayer.h"
 
 #include <QElapsedTimer>
@@ -209,6 +210,76 @@ private Q_SLOTS:
         QCOMPARE(shown(viewOf(stages().constFirst())), 1.0);
     }
 
+    // The tick ring round the reel and the reel are one object (maintainer,
+    // 2026-12-22: "it comes apart during transitions"): in every frame drawn
+    // while the reel shows, its ring is drawn too, round the same centre, its
+    // inner edge on the reel's rim, as see-through as the reel. Only while
+    // the pie's ring turns into it, or back, does the look's MorphRing have
+    // it. Measured on the scene graph as drawn, animators included. Before
+    // the ring was drawn with the reel, the fold into the hub, Back and the
+    // cross-fades each left the ring behind or took it away early.
+    void theRingStaysWithTheReel_data()
+    {
+        QTest::addColumn<QByteArray>("how");
+        QTest::addColumn<double>("speed");
+        QTest::addColumn<bool>("seen"); // frames that show the reel and not MorphRing
+        QTest::newRow("coming") << QByteArray("open") << 1.0 << true;
+        QTest::newRow("Back") << QByteArray("back") << 1.0 << false;
+        QTest::newRow("folded with the pie") << QByteArray("dismiss") << 1.0 << true;
+        QTest::newRow("zoomed") << QByteArray("zoomBy") << 1.0 << true;
+        QTest::newRow("coming, effects off") << QByteArray("open") << 0.0 << true;
+        QTest::newRow("Back, effects off") << QByteArray("back") << 0.0 << true;
+        QTest::newRow("closed, effects off") << QByteArray("dismiss") << 0.0 << false; // at once
+    }
+    void theRingStaysWithTheReel()
+    {
+        QFETCH(QByteArray, how);
+        QFETCH(double, speed);
+        QFETCH(bool, seen);
+        load(speed);
+        summon();
+        RingWatch watch(m_window.get());
+        if (how == "open") {
+            watch.start();
+        }
+        choose(4);
+        QTRY_COMPARE_WITH_TIMEOUT(state(), int(Settled), 3000);
+        QTest::qWait(150);
+        if (how != "open") {
+            watch.start();
+            if (how == "zoomBy") {
+                QVERIFY(QMetaObject::invokeMethod(m_host, "zoomBy", Q_ARG(int, 3)));
+            } else {
+                call(how.constData());
+            }
+        }
+        if (how == "back" || how == "dismiss") {
+            QTRY_VERIFY_WITH_TIMEOUT(stages().isEmpty(), 3000);
+        } else {
+            QTest::qWait(600);
+        }
+        const QList<RingWatch::Frame> frames = watch.stop();
+        int checked = 0;
+        for (int i = 0; i < frames.size(); ++i) {
+            const RingWatch::Frame &f = frames.at(i);
+            if (!f.reel.shown || f.reel.opacity < 0.02 || f.morphing) {
+                continue;
+            }
+            ++checked;
+            const QString at = u"frame %1 of %2: reel at %3,%4 r %5 opacity %6; "_s.arg(i).arg(frames.size()).arg(f.reel.centre.x()).arg(f.reel.centre.y()).arg(f.reel.radius).arg(f.reel.opacity);
+            QVERIFY2(f.ring.shown, qPrintable(at + u"no ring"_s));
+            const QString ring = u"ring (%1) at %2,%3 r %4 opacity %5"_s.arg(f.ringName).arg(f.ring.centre.x()).arg(f.ring.centre.y()).arg(f.ring.radius).arg(f.ring.opacity);
+            QVERIFY2(QLineF(f.reel.centre, f.ring.centre).length() < 0.5, qPrintable(at + ring));
+            QVERIFY2(std::abs(f.reel.radius - f.ring.radius) < 0.5, qPrintable(at + ring));
+            QVERIFY2(std::abs(f.reel.opacity - f.ring.opacity) < 0.02, qPrintable(at + ring));
+        }
+        // The way back is MorphRing's from its first frame; a reel closed
+        // with effects off is gone at once.
+        if (seen) {
+            QVERIFY2(checked > 2, qPrintable(u"%1 of %2 frames"_s.arg(checked).arg(frames.size())));
+        }
+    }
+
     void anyInputFinishesIt_data()
     {
         QTest::addColumn<int>("after");
@@ -367,13 +438,20 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(stages().size(), 1, 3000);
         QTRY_COMPARE_WITH_TIMEOUT(stages().constFirst()->property("phase").toInt(), int(There), 3000);
         QCOMPARE(shown(viewOf(stages().constFirst())), 1.0);
-        // The players that have no pill: a reel, with the pie's tick ring round it.
+        // The players that have no pill: a reel, with the pie's tick ring round
+        // it: drawn by the reel itself where the look leaves it so, else by the look.
         QQuickItem *ticks = find(m_look, u"reelRing"_s);
         const bool rings = m_look->metaObject()->indexOfProperty("controlRingShown") >= 0;
+        const bool ownRing = m_look->metaObject()->indexOfProperty("controlDrawsRing") >= 0;
         QVERIFY(!ticks->isVisible());
         QMetaObject::invokeMethod(music, "morePlayersRequested");
         QVERIFY(m_host->property("reel").value<QObject *>());
-        QCOMPARE(ticks->isVisible(), rings);
+        if (ownRing) {
+            QTRY_VERIFY(find(m_window->contentItem(), u"reelTickRing"_s) && find(m_window->contentItem(), u"reelTickRing"_s)->isVisible());
+            QVERIFY(!ticks->isVisible());
+        } else {
+            QCOMPARE(ticks->isVisible(), rings);
+        }
         // Closed from there, all of it goes.
         QTest::qWait(30);
         call("dismiss");

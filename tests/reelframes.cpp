@@ -1,0 +1,278 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// reelframes: films one of the A to Z reel's transitions, frame by frame, as
+// the GPU draws them, in the theme's real look (MorphHarness.qml). Each frame
+// is read back from the swap chain on the render thread, after Qt Quick has
+// drawn it: grabWindow() would disturb the render thread's animators.
+//
+//     controls_reelframes <transition> <folder> [--every N] [--rest]
+//                         [--zoom N] [--text qt|native|curve] [--translucent]
+//
+// Transitions: open, back, close, zoom, jump, type, slide, reduced (open and
+// Back with effects off). Run it in a (nested) Wayland session at the scale to
+// look at; the frames are in device pixels. `--rest` also keeps the reel at
+// rest, before the transition, as rest.png, after N notches of zoom
+// (`--zoom`). `--text` sets Qt Quick's default text rendering, for a
+// comparison (QSG_DISTANCEFIELD_ANTIALIASING still applies to "qt").
+// `--translucent` clears to transparent, as the home's surface does: the
+// frames are then premultiplied, to be put over a background. Needs a GPU renderer (QRhi): on
+// the software renderer only rest.png is written.
+
+#include "standinplayer.h"
+
+#include <QDir>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QMutex>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTimer>
+#include <rhi/qrhi.h>
+
+#include <cstdio>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+struct Frame {
+    qint64 ms;
+    QImage image;
+};
+
+void wait(int ms)
+{
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < ms) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+}
+
+bool waitFor(const std::function<bool()> &done, int ms = 3000)
+{
+    QElapsedTimer t;
+    t.start();
+    while (!done()) {
+        if (t.elapsed() > ms) {
+            return false;
+        }
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    }
+    return true;
+}
+}
+
+int main(int argc, char **argv)
+{
+    for (int i = 1; i + 1 < argc; ++i) {
+        const QByteArrayView a(argv[i]), v(argv[i + 1]);
+        if (a == "--translucent" || v == "--translucent") {
+            QQuickWindow::setDefaultAlphaBuffer(true); // as the home's layer surface
+        }
+        if (a == "--text") {
+            QQuickWindow::setTextRenderType(v == "native" ? QQuickWindow::NativeTextRendering
+                                                : v == "curve" ? QQuickWindow::CurveTextRendering
+                                                               : QQuickWindow::QtTextRendering);
+        }
+    }
+    QGuiApplication app(argc, argv);
+    const QStringList args = app.arguments();
+    const int zoomNotches = args.contains(u"--zoom"_s) ? args.at(args.indexOf(u"--zoom"_s) + 1).toInt() : 0;
+    if (args.size() < 3) {
+        std::fprintf(stderr, "usage: controls_reelframes <rest|open|back|close|zoom|jump|type|slide|reduced> <folder> [--every N] [--rest]\n");
+        return 2;
+    }
+    const QString what = args.at(1);
+    const QString out = args.at(2);
+    const int every = args.contains(u"--every"_s) ? args.at(args.indexOf(u"--every"_s) + 1).toInt() : 1;
+    const bool keepRest = args.contains(u"--rest"_s) || what == u"rest"_s;
+    QDir().mkpath(out);
+
+    QQmlEngine engine;
+    for (const QString &dir : QStringLiteral(EXTRA_QML_DIRS).split(u':', Qt::SkipEmptyParts)) {
+        engine.addImportPath(dir);
+    }
+    engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+    QQmlComponent c(&engine, QUrl::fromLocalFile(QStringLiteral(MORPH_HARNESS)));
+    const double speed = what == u"reduced"_s ? 0 : 1;
+    std::unique_ptr<QQuickWindow> window(qobject_cast<QQuickWindow *>(c.createWithInitialProperties({{u"speed"_s, speed}})));
+    if (!window) {
+        std::fprintf(stderr, "%s\n", qPrintable(c.errorString()));
+        return 1;
+    }
+    if (args.contains(u"--translucent"_s)) {
+        window->setColor(Qt::transparent);
+    }
+    QObject *pie = window->property("pie").value<QObject *>();
+    QObject *host = window->property("host").value<QObject *>();
+    StandIn player;
+    player.open(8);
+    host->setProperty("mediaSource", QVariant::fromValue<QObject *>(&player));
+
+    QMutex lock;
+    QList<Frame> frames;
+    QElapsedTimer clock;
+    clock.start();
+    std::atomic_bool filming = false;
+    int counted = 0;
+    QObject::connect(
+        window.get(),
+        &QQuickWindow::afterRendering,
+        window.get(),
+        [&] {
+            if (!filming) {
+                return;
+            }
+            if (counted++ % every != 0) {
+                return;
+            }
+            QRhi *rhi = window->rhi();
+            QRhiSwapChain *sc = window->swapChain();
+            if (!rhi || !sc) {
+                return;
+            }
+            const qint64 at = clock.elapsed();
+            auto *result = new QRhiReadbackResult;
+            result->completed = [&, result, at, rhi] {
+                QImage image(reinterpret_cast<const uchar *>(result->data.constData()),
+                             result->pixelSize.width(),
+                             result->pixelSize.height(),
+                             result->format == QRhiTexture::BGRA8 ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGBA8888_Premultiplied);
+                QImage copy = rhi->isYUpInFramebuffer() ? image.flipped() : image.copy();
+                QMutexLocker locked(&lock);
+                frames.append({at, copy});
+                delete result;
+            };
+            QRhiResourceUpdateBatch *batch = rhi->nextResourceUpdateBatch();
+            batch->readBackTexture(QRhiReadbackDescription(), result);
+            sc->currentFrameCommandBuffer()->resourceUpdate(batch);
+        },
+        Qt::DirectConnection);
+
+    if (!waitFor([&] { return window->isExposed(); })) {
+        std::fprintf(stderr, "the window was never shown\n");
+        return 1;
+    }
+    const auto call = [](QObject *o, const char *m) {
+        QMetaObject::invokeMethod(o, m);
+    };
+    const auto summon = [&] {
+        QVariant ok;
+        QMetaObject::invokeMethod(window.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, 450.0), Q_ARG(QVariant, 400.0));
+        wait(speed > 0 ? 600 : 100);
+    };
+    const auto settled = [&] {
+        return pie->property("controlState").toInt() == 3; // PieController.ControlState: Settled
+    };
+    const auto film = [&](int ms) {
+        filming = true;
+        window->update();
+        wait(ms);
+        filming = false;
+    };
+    const auto openReel = [&] {
+        summon();
+        QMetaObject::invokeMethod(pie, "chooseItem", Q_ARG(int, 4));
+    };
+
+    if (what == u"open"_s || what == u"reduced"_s) {
+        summon();
+        filming = true;
+        QMetaObject::invokeMethod(pie, "chooseItem", Q_ARG(int, 4));
+        waitFor(settled);
+        wait(250);
+        filming = false;
+        if (what == u"reduced"_s) {
+            wait(300);
+            filming = true;
+            call(host, "back");
+            wait(600);
+            filming = false;
+        }
+    } else {
+        openReel();
+        waitFor(settled);
+        wait(700);
+        if (zoomNotches != 0) {
+            QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, zoomNotches));
+            wait(900);
+        }
+        if (keepRest) {
+            filming = true;
+            window->update();
+            wait(100);
+            filming = false;
+            wait(100);
+            QMutexLocker locked(&lock);
+            if (!frames.isEmpty()) {
+                frames.constLast().image.save(out + u"/rest.png"_s);
+            } else {
+                window->grabWindow().save(out + u"/rest.png"_s); // the software renderer
+            }
+            frames.clear();
+        }
+        if (what == u"back"_s) {
+            filming = true;
+            call(host, "back");
+            wait(900);
+            filming = false;
+        } else if (what == u"close"_s) {
+            filming = true;
+            call(host, "dismiss");
+            wait(900);
+            filming = false;
+        } else if (what == u"zoom"_s) {
+            filming = true;
+            QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, 2));
+            wait(500);
+            QMetaObject::invokeMethod(host, "zoomBy", Q_ARG(int, -2));
+            wait(500);
+            filming = false;
+        } else if (what == u"jump"_s) {
+            filming = true;
+            QMetaObject::invokeMethod(host, "jump", Q_ARG(int, 1));
+            wait(700);
+            filming = false;
+        } else if (what == u"type"_s) {
+            filming = true;
+            QMetaObject::invokeMethod(host, "typeLetter", Q_ARG(QString, u"k"_s));
+            wait(700);
+            filming = false;
+        } else if (what == u"slide"_s) {
+            // A press on the letters' band and a slide round it.
+            QObject *reel = host->property("reel").value<QObject *>();
+            const QPointF c = reel->property("center").toPointF();
+            const double r = (reel->property("letterBandInner").toDouble() + reel->property("letterBandOuter").toDouble()) / 2;
+            filming = true;
+            QMetaObject::invokeMethod(host, "pointerPressed", Q_ARG(qreal, c.x()), Q_ARG(qreal, c.y() - r));
+            for (int i = 0; i <= 40; ++i) {
+                const double a = i * 4 * M_PI / 180;
+                QMetaObject::invokeMethod(host, "pointerMoved", Q_ARG(qreal, c.x() + r * std::sin(a)), Q_ARG(qreal, c.y() - r * std::cos(a)));
+                wait(16);
+            }
+            QMetaObject::invokeMethod(host, "pointerReleased", Q_ARG(qreal, c.x() + r * std::sin(160 * M_PI / 180)), Q_ARG(qreal, c.y() - r * std::cos(160 * M_PI / 180)));
+            wait(500);
+            filming = false;
+        } else if (what == u"rest"_s) {
+            // rest.png only
+        } else {
+            std::fprintf(stderr, "no such transition: %s\n", qPrintable(what));
+            return 2;
+        }
+    }
+    wait(200);
+    QMutexLocker locked(&lock);
+    for (int i = 0; i < frames.size(); ++i) {
+        frames.at(i).image.save(u"%1/%2-%3.png"_s.arg(out).arg(i, 3, 10, QChar(u'0')).arg(frames.at(i).ms - frames.constFirst().ms, 4, 10, QChar(u'0')));
+    }
+    std::printf("%s: %lld frames, dpr %.2f, %s\n",
+                qPrintable(what),
+                qlonglong(frames.size()),
+                window->devicePixelRatio(),
+                window->rhi() ? window->rhi()->backendName() : "no QRhi");
+    return 0;
+}
