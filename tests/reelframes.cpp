@@ -7,7 +7,7 @@
 // drawn it: grabWindow() would disturb the render thread's animators.
 //
 //     controls_reelframes <transition> <folder> [--every N] [--rest]
-//                         [--zoom N] [--text qt|native|curve] [--translucent] [--time]
+//                         [--zoom N] [--text qt|native|curve] [--translucent] [--time] [--ring]
 //
 // Transitions: open, back, close, zoom, jump, type, slide, reduced (open and
 // Back with effects off). Run it in a (nested) Wayland session at the scale to
@@ -18,12 +18,19 @@
 // `--translucent` clears to transparent, as the home's surface does: the
 // frames are then premultiplied, to be put over a background. `--time`
 // keeps no pictures: it says how long each frame took to draw (render
-// thread) and how far apart the frames went out, for a before and after. Needs a GPU renderer (QRhi): on
+// thread) and how far apart the frames went out, for a before and after;
+// and how many frames built a shape or a text again (rebuildwatch.h), which
+// on Qt's null backend (QSG_RHI_BACKEND=null, with TT_PACE=1 for a pace of
+// 8 ms a frame) is the same on any machine. `--ring` writes, for every
+// frame, who draws the tick ring and where (ringwatch.h), as ring.txt. Needs a GPU renderer (QRhi): on
 // the software renderer only rest.png is written.
 
+#include "rebuildwatch.h"
+#include "ringwatch.h"
 #include "standinplayer.h"
 
 #include <QDir>
+#include <QFile>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QMutex>
@@ -31,6 +38,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QThread>
 #include <QTimer>
 #include <rhi/qrhi.h>
 
@@ -90,7 +98,8 @@ int main(int argc, char **argv)
         return 2;
     }
     const QString what = args.at(1);
-    const QString out = args.at(2);
+    const QString dir = args.at(2);
+    const QString &out = dir;
     const int every = args.contains(u"--every"_s) ? args.at(args.indexOf(u"--every"_s) + 1).toInt() : 1;
     const bool keepRest = args.contains(u"--rest"_s) || what == u"rest"_s;
     const bool timing = args.contains(u"--time"_s);
@@ -127,10 +136,22 @@ int main(int argc, char **argv)
     QList<qint64> drawStart, drawn, swapped;
     QElapsedTimer us;
     us.start();
+    std::unique_ptr<RingWatch> rings;
+    if (args.contains(u"--ring"_s)) {
+        rings = std::make_unique<RingWatch>(window.get());
+    }
+    std::unique_ptr<RebuildWatch> rebuilt;
     if (timing) {
+        rebuilt = std::make_unique<RebuildWatch>(window.get());
+        if (qEnvironmentVariableIntValue("TT_PACE")) {
+            QObject::connect(window.get(), &QQuickWindow::afterRendering, window.get(), [] { QThread::msleep(8); }, Qt::DirectConnection);
+        }
         QObject::connect(window.get(), &QQuickWindow::beforeRendering, window.get(), [&] {
             if (filming) {
                 QMutexLocker locked(&lock);
+                if (drawStart.isEmpty()) {
+                    rebuilt->start(); // the frames before were not this transition's
+                }
                 drawStart.append(us.nsecsElapsed() / 1000);
             }
         }, Qt::DirectConnection);
@@ -196,6 +217,14 @@ int main(int argc, char **argv)
     const auto settled = [&] {
         return pie->property("controlState").toInt() == 3; // PieController.ControlState: Settled
     };
+    // The ring's record follows `filming`: started with the first frame.
+    QObject::connect(window.get(), &QQuickWindow::afterAnimating, window.get(), [&] {
+        static bool was = false;
+        if (rings && filming && !was) {
+            rings->start();
+        }
+        was = filming;
+    });
     const auto film = [&](int ms) {
         filming = true;
         window->update();
@@ -293,6 +322,18 @@ int main(int argc, char **argv)
         }
     }
     wait(200);
+    if (rings) {
+        QFile out(u"%1/ring.txt"_s.arg(dir));
+        if (out.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            const QList<RingWatch::Frame> fs = rings->stop();
+            for (int i = 0; i < fs.size(); ++i) {
+                const RingWatch::Frame &f = fs.at(i);
+                out.write(u"%1 reel %2 %3 r %4 morph %5 ring %6 %7 r %8 apart %9\n"_s.arg(i).arg(f.reel.shown).arg(f.reel.opacity, 0, 'f', 3).arg(f.reel.radius, 0, 'f', 2)
+                              .arg(f.morphing).arg(f.ringName.isEmpty() ? u"-"_s : f.ringName).arg(f.ring.opacity, 0, 'f', 3).arg(f.ring.radius, 0, 'f', 2)
+                              .arg(QLineF(f.reel.centre, f.ring.centre).length(), 0, 'f', 2).toUtf8());
+            }
+        }
+    }
     QMutexLocker locked(&lock);
     if (timing) {
         // Frames out; the longest gap between two; gaps past 1.5 frames at
@@ -316,6 +357,12 @@ int main(int argc, char **argv)
                     qlonglong(missed),
                     draws.isEmpty() ? 0.0 : draws.at(draws.size() / 2) / 1000.0,
                     draws.isEmpty() ? 0.0 : draws.constLast() / 1000.0);
+        const QList<int> built = rebuilt->frames();
+        std::printf("%s rebuilt: %lld of %lld frames built a shape or text again, most %d in a frame\n",
+                    qPrintable(what),
+                    qlonglong(std::count_if(built.begin(), built.end(), [](int n) { return n > 0; })),
+                    qlonglong(built.size()),
+                    built.isEmpty() ? 0 : *std::max_element(built.begin(), built.end()));
         return 0;
     }
     for (int i = 0; i < frames.size(); ++i) {

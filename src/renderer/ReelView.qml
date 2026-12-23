@@ -50,7 +50,7 @@ Item {
     /// ControlLayer for a look that knows it; else the look draws it.
     property bool drawsRing: false
     /// The pie's ring is turning into this one, or this one back into the
-    /// pie's (the look's MorphRing, `ringDrawn`): that one has it meanwhile.
+    /// pie's (the look's MorphRing, `morphRingShown`): that one has it meanwhile.
     property bool ringElsewhere: false
 
     ThemePalette { id: themePalette }

@@ -89,7 +89,6 @@ private:
     };
     struct Watched {
         QPointer<Probe> probe;
-        bool visible = false;
         QPointF centre; // in the item
         double radius = 0;
     };
@@ -129,7 +128,6 @@ private:
                 w.probe = new Probe(item);
                 m_probes.append(w.probe);
             }
-            w.visible = item->isVisible();
             if (name == QStringLiteral("reelZoomed")) {
                 w.centre = item->parentItem()->property("c").toPointF();
                 w.radius = item->parentItem()->property("rr").toDouble();
@@ -141,12 +139,14 @@ private:
     }
 
     /// Where it is drawn now: the transforms and opacities of every node
-    /// above its probe, if that is in the window's scene graph at all.
+    /// above its probe, if that is in the window's scene graph at all. An
+    /// item that is not visible has an opacity of 0 there: its visibility as
+    /// the GUI thread has it can be a frame apart from what is drawn.
     static Drawn drawn(const Watched &w)
     {
         Drawn d;
         QSGNode *n = w.probe ? w.probe->node.load() : nullptr;
-        if (!n || !w.visible) {
+        if (!n) {
             return d;
         }
         QMatrix4x4 m;

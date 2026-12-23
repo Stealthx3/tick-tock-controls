@@ -408,7 +408,9 @@ Item {
                 // Asked by its signal: reading the property would bind this to
                 // what it sets (a binding loop).
                 drawsRing: root.pieLook !== null && "controlDrawsRingChanged" in root.pieLook && root.pieLook.disc === "glass-disc" && !root.ringHeld
-                ringElsewhere: root.pieLook?.ringDrawn ?? false
+                // While MorphRing is on screen, from the frame it goes (an
+                // older look: while it has the morph, a frame longer).
+                ringElsewhere: root.pieLook === null ? false : "morphRingShownChanged" in root.pieLook ? root.pieLook.morphRingShown : root.pieLook.ringDrawn ?? false
                 onBackRequested: root.host.back()
                 onMoreRequested: root.host.more()
                 onOpenRequested: root.host.select()
