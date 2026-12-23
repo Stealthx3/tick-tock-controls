@@ -32,6 +32,7 @@
 #include <vector>
 #include <qqmlregistration.h>
 
+#include "calendarcontroller.h"
 #include "colorwheelcontroller.h"
 #include "dialcontroller.h"
 #include "hubpadcontroller.h"
@@ -66,6 +67,10 @@ class ControlHost : public QObject
     /// with the control type "music" controls. The music control's volume dial
     /// turns the binding "media-volume".
     Q_PROPERTY(QObject *mediaSource READ mediaSource WRITE setMediaSource NOTIFY mediaSourceChanged)
+    /// The desktop's calendar events (PlasmaCalendarEvents, or any object with
+    /// its interface; calendarcontroller.h): what a slice with the control
+    /// type "calendar" shows on its days. Null: the month with no events.
+    Q_PROPERTY(QObject *calendarSource READ calendarSource WRITE setCalendarSource NOTIFY calendarSourceChanged)
 
     // As PieController, for the input layer.
     Q_PROPERTY(bool open READ isOpen NOTIFY changed)
@@ -83,6 +88,8 @@ class ControlHost : public QObject
     /// The music control. Null while its volume dial (`dial`) or the reel of
     /// its further players (`reel`) is up in its place; Back there returns.
     Q_PROPERTY(MusicController *music READ music NOTIFY changed)
+    /// The calendar: a month in the pie's place (the Timepiece's Calendar slice).
+    Q_PROPERTY(CalendarController *calendar READ calendar NOTIFY changed)
     /// A pull slice being pulled past the rim, or springing back (rule 2.14).
     /// Unlike the other controls it is not in the pie's place: the pie stays.
     /// (Named pullSlice so that pull(amount), the input layer's intent, is free.)
@@ -185,6 +192,9 @@ public:
     MusicController *music() const;
     QObject *mediaSource() const;
     void setMediaSource(QObject *source);
+    CalendarController *calendar() const;
+    QObject *calendarSource() const;
+    void setCalendarSource(QObject *source);
     PullController *pullSlice() const;
     bool pullAimed() const;
     QPointF origin() const;
@@ -284,7 +294,7 @@ public:
     /// control's pills, bead and Back). Nothing on any other.
     Q_INVOKABLE void stepStop(int delta);
     /// Space: the control's own main action (the music control's play and
-    /// pause, whatever is aimed). Nothing on any other.
+    /// pause, whatever is aimed; the calendar's today). Nothing on any other.
     Q_INVOKABLE void primaryAction();
     /// Ctrl+Enter: its second action (the music control's player comes to the
     /// front). Nothing on any other.
@@ -313,6 +323,7 @@ Q_SIGNALS:
     void pieChanged();
     void inputChanged();
     void mediaSourceChanged();
+    void calendarSourceChanged();
     void changed();
     void closingChanged();
     /// One per step of a dial or name crossing a reel's marker: the haptic
@@ -436,6 +447,8 @@ private:
     QPointer<HubPadController> m_pad;
     QPointer<MusicController> m_music; ///< Open, or under its dial or reel.
     QPointer<QObject> m_mediaSource;
+    QPointer<CalendarController> m_cal;
+    QPointer<QObject> m_calendarSource;
     QStringList m_morePlayers; ///< The ids in the reel over the music control.
     QPointF m_musicShift; ///< shift(), for when it closes.
     QPointer<QObject> m_closing;

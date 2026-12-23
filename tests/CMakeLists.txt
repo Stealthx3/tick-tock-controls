@@ -10,7 +10,7 @@ add_test(NAME tick-tock-controls.core.version COMMAND controls_core_version_test
 # The binding model and each control's state (milestone M3's exit check).
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
 include(ECMAddTests)
-foreach(_test dial reel pull colorwheel hubpad music degenerate)
+foreach(_test dial reel pull colorwheel hubpad music calendar degenerate)
     ecm_add_test(${_test}_test.cpp
         TEST_NAME tick-tock-controls.core.${_test}
         LINK_LIBRARIES TickTock::ControlsCore Qt6::Test)
@@ -71,11 +71,16 @@ if(TICKTOCK_BUILD_RENDERER)
             return()
         endif()
         # musichost: the same player behind ControlHost, with the pie engine.
-        foreach(_test musicview musichost)
+        # calendarhost: the calendar behind ControlHost, with a stand-in calendar source.
+        foreach(_test musicview musichost calendarhost)
+            set(_harness MusicHarness)
+            if(_test STREQUAL "calendarhost")
+                set(_harness CalendarHarness)
+            endif()
             add_executable(controls_${_test}_test "${PROJECT_SOURCE_DIR}/tests/${_test}_test.cpp" "${PROJECT_SOURCE_DIR}/tests/standinplayer.h")
             target_link_libraries(controls_${_test}_test PRIVATE Qt6::Quick Qt6::Test)
             target_compile_definitions(controls_${_test}_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}"
-                HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/MusicHarness.qml")
+                HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/${_harness}.qml")
             add_dependencies(controls_${_test}_test TickTockControlsQml)
             foreach(_module TickTockThemesQml TickTockPieEngineQml)
                 if(TARGET ${_module})
@@ -168,6 +173,14 @@ if(TICKTOCK_BUILD_HOST AND TICKTOCK_BUILD_RENDERER)
         target_link_libraries(controls_animationspeed_test PRIVATE Qt6::Qml Qt6::Test KF6::ConfigCore KF6::ConfigGui)
         add_test(NAME tick-tock-controls.host.animation-speed
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:controls_animationspeed_test>)
+
+        # The calendar's holidays and events, from Plasma's calendar module.
+        add_executable(controls_calendarevents_test host/calendarevents_test.cpp)
+        target_compile_definitions(controls_calendarevents_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+        target_link_libraries(controls_calendarevents_test PRIVATE Qt6::Gui Qt6::Qml Qt6::Test)
+        add_dependencies(controls_calendarevents_test TickTockControlsDesktopQml)
+        add_test(NAME tick-tock-controls.host.calendar-events COMMAND controls_calendarevents_test)
+        set_tests_properties(tick-tock-controls.host.calendar-events PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         # Whatever is playing, against fake MPRIS players.
         find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus Gui Network Qml)

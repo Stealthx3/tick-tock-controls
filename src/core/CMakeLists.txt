@@ -13,6 +13,7 @@ add_library(tick_tock_controls_core STATIC
     colorwheel.cpp colorwheel.h
     hubpad.cpp hubpad.h
     music.cpp music.h
+    calendar.cpp calendar.h
 )
 add_library(TickTock::ControlsCore ALIAS tick_tock_controls_core)
 set_target_properties(tick_tock_controls_core PROPERTIES
@@ -39,6 +40,7 @@ install(FILES
     colorwheel.h
     hubpad.h
     music.h
+    calendar.h
     "${CMAKE_CURRENT_BINARY_DIR}/ticktock_controls_version.h"
     DESTINATION "${KDE_INSTALL_INCLUDEDIR}/TickTock/Controls"
 )

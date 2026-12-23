@@ -11,6 +11,7 @@
 #   MediaVolume       the current media player's volume: its own, else its
 #                     PipeWire streams' (StreamVolume, with WirePlumber)
 #   MediaPlayerSource whatever is playing, over MPRIS (docs/media-player.md)
+#   PlasmaCalendarEvents the calendar's holidays and events (docs/calendar.md)
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core DBus Gui Network Qml Quick)
 find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config KIO Service WindowSystem)
 find_package(PkgConfig)
@@ -43,6 +44,9 @@ endif()
 set(TICKTOCK_CONTROLS_HAVE_VOLUME ${WIREPLUMBER_FOUND} PARENT_SCOPE) # the end-to-end test needs it
 target_include_directories(TickTockControlsDesktopQml PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bindings ${CMAKE_CURRENT_SOURCE_DIR}/settings ${CMAKE_CURRENT_BINARY_DIR}) # for the generated type registration
 target_link_libraries(TickTockControlsDesktopQml PRIVATE Qt6::Qml Qt6::DBus KF6::ConfigCore KF6::ConfigGui tick_tock_controls_valuebinding)
+# The desktop's calendar events (holidays, KDE PIM) for the calendar control:
+# Plasma's calendar module, loaded at run time, not linked.
+ecm_target_qml_sources(TickTockControlsDesktopQml SOURCES calendar/PlasmaCalendarEvents.qml)
 ecm_finalize_qml_module(TickTockControlsDesktopQml DESTINATION ${KDE_INSTALL_QMLDIR})
 # The [Controls] schema, for the Tick-Tock modules in System Settings, which
 # write it (tick-tock-themes docs/settings-conventions.md).
