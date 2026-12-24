@@ -3563,6 +3563,49 @@ Item {
         QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Kim"));
     }
 
+    void aKeptReelKeepsItsOrderAndHasNoLetters()
+    {
+        // The clipboard history (tick-tock-home-search): a root reel in kept
+        // order, newest first, opened at once in the pie's place. Made-up
+        // entries only: the tests never hold anything copied.
+        const char *json = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"clipboard","label":"Clipboard",
+            "control":{"type":"reel","args":{"order":"kept"}},"items":[
+            {"id":"e0","label":"Zebra newest","description":"Text, now","action":{"type":"paste"}},
+            {"id":"e1","label":"Image 640x480","icon":"%1","description":"640x480, 1 min ago","action":{"type":"paste"}},
+            {"id":"e2","label":"apple","action":{"type":"paste"}},
+            {"id":"e3","label":"Mango oldest","action":{"type":"paste"}}]}})";
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(json).arg(QStringLiteral("image://test/1")))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QCOMPARE(host->property("activeType").toString(), QStringLiteral("reel"));
+        QVERIFY(reel());
+        QVERIFY(reel()->property("keptOrder").toBool());
+        QCOMPARE(reel()->property("letterCount").toInt(), 0);
+        QCOMPARE(reel()->property("sortedLabels").toStringList(),
+                 (QStringList{QStringLiteral("Zebra newest"), QStringLiteral("Image 640x480"), QStringLiteral("apple"), QStringLiteral("Mango oldest")}));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Zebra newest"));
+        QCOMPARE(reel()->property("markerDescription").toString(), QStringLiteral("Text, now"));
+        QCOMPARE(reel()->property("markerIconUrl").toUrl(), QUrl());
+        // The hub asks for the image; this test has no provider for it.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Invalid image provider: image://test/1")));
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1)); // Down: one older
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerLabel").toString(), QStringLiteral("Image 640x480"));
+        // A host's image, such as a thumbnail kept in memory, reaches the hub.
+        QCOMPARE(reel()->property("markerIconUrl").toUrl(), QUrl(QStringLiteral("image://test/1")));
+        QCOMPARE(reel()->property("markerDescription").toString(), QStringLiteral("640x480, 1 min ago"));
+        QMetaObject::invokeMethod(host, "step", Q_ARG(int, -1));
+        QMetaObject::invokeMethod(reel(), "advance", Q_ARG(double, 1000));
+        QCOMPARE(reel()->property("markerDescription").toString(), QString()); // none: the hub says Open
+        // The hub picks the entry at the marker.
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        const QPointF hub = reel()->property("center").toPointF();
+        call("pointerPressed", hub);
+        call("pointerReleased", hub);
+        QCOMPARE(activated.size(), 1);
+        QCOMPARE(activated.first().at(0).toStringList(), (QStringList{QStringLiteral("e2")})); // a root reel: the path from it
+    }
+
     void colorWheelOnANumberIsUnavailable()
     {
         // A color-wheel slice bound to a number has nothing to pick.

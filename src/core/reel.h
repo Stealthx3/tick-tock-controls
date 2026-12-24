@@ -10,6 +10,10 @@
 // Directions follow the dial: a clockwise turn, step or twist spins the names
 // clockwise, toward the earlier letters, so the wheel scrolled up and Up move
 // toward A and Down toward Z (matrix data: Up raises a control).
+//
+// A reel can also keep its items in the order given (ReelOrder::Kept), for a
+// list whose order is its meaning, such as the clipboard history (newest
+// first): no sort and no letters, and a jump moves by a page of names.
 
 #pragma once
 
@@ -78,6 +82,15 @@ struct ReelMetrics {
     double bandSpin = 260; ///< A tap on the band, or a slide's landing, spins to the letter (cubic ease-out).
     double scrubStep = 90; ///< While sliding, each letter change moves the reel this fast.
     MomentumMetrics momentum; ///< A flick's momentum (momentum.h), in items: shared with the dial.
+    /// A reel in kept order has no letters: a jump (Page Up and Down) moves
+    /// this many names. PLACEHOLDER.
+    std::size_t keptJump = 5;
+};
+
+/// How a reel orders its items.
+enum class ReelOrder {
+    AToZ, ///< Sorted A to Z, with letters on the inner ring (rule 2.15).
+    Kept, ///< In the order given, with no letters (the clipboard history).
 };
 
 class ReelModel
@@ -92,8 +105,14 @@ public:
     };
 
     /// Sorts the items A to Z (PLACEHOLDER: by their labels, ignoring case
-    /// for A to Z; locale-aware collation is an open point).
-    explicit ReelModel(std::vector<ReelItem> items, ReelMetrics metrics = {});
+    /// for A to Z; locale-aware collation is an open point). With
+    /// ReelOrder::Kept it keeps them as given and has no letters.
+    explicit ReelModel(std::vector<ReelItem> items, ReelMetrics metrics = {}, ReelOrder order = ReelOrder::AToZ);
+
+    ReelOrder order() const
+    {
+        return m_order;
+    }
 
     std::size_t size() const
     {
@@ -176,7 +195,7 @@ public:
     void step(int ticks); ///< +1 clockwise: one name toward A.
     void turn(double notches); ///< The wheel: one name per notch (as the dial's ticks).
     void twist(double degrees);
-    void jump(int direction); ///< +1 to the previous letter, -1 to the next one.
+    void jump(int direction); ///< +1 to the previous letter, -1 to the next one (kept order: a page of names).
     void spinToLetter(std::size_t letter);
     /// A typed letter (LW-53): spins to the first name filed under the letter
     /// `text` starts with ("#" for anything but A to Z, as the names are
@@ -251,8 +270,9 @@ private:
     void notify();
 
     std::vector<ReelItem> m_items;
-    std::vector<ReelLetter> m_letters;
+    std::vector<ReelLetter> m_letters; ///< Empty in kept order.
     ReelMetrics m_metrics;
+    ReelOrder m_order = ReelOrder::AToZ;
     Point m_center;
     double m_hubRadius = 48;
     double m_radius = 150;

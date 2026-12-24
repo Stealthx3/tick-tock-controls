@@ -738,9 +738,13 @@ void ControlHost::syncFromPie()
                 for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
                     const QVariantMap s = v.toMap();
                     entries << ReelController::Entry{s.value(QStringLiteral("label")).toString(), s.value(QStringLiteral("icon")).toString(),
-                                                     s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt()};
+                                                     s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt(),
+                                                     s.value(QStringLiteral("description")).toString()};
                 }
-                openReel(entries, m_title);
+                // A reel slice may keep its items' order (args.order "kept":
+                // the clipboard history, newest first); the rest go A to Z.
+                const bool kept = control.value(QStringLiteral("args")).toMap().value(QStringLiteral("order")).toString() == QLatin1String("kept");
+                openReel(entries, m_title, kept ? ticktock::controls::ReelOrder::Kept : ticktock::controls::ReelOrder::AToZ);
                 m_reel->setHasMore(m_moreEnabled);
                 // Back from a submenu returns to its name (rule 2.7).
                 if (const int aimed = lv.value(QStringLiteral("aimedIndex")).toInt(); aimed >= 0) {
@@ -815,10 +819,10 @@ void ControlHost::openDial(const QString &type, const QString &bindingId, const 
     });
 }
 
-void ControlHost::openReel(const QList<ReelController::Entry> &entries, const QString &title)
+void ControlHost::openReel(const QList<ReelController::Entry> &entries, const QString &title, ticktock::controls::ReelOrder order)
 {
     m_type = QStringLiteral("reel");
-    m_reel = new ReelController(entries, title, this);
+    m_reel = new ReelController(entries, title, this, order);
     applyFlingInput();
     connect(m_reel, &ReelController::ticked, this, [this](int d) {
         ++m_ticks;

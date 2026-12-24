@@ -372,7 +372,8 @@ private:
 
     ObjectBinding *find(const QString &id) const;
     void openDial(const QString &type, const QString &bindingId, const QString &title);
-    void openReel(const QList<ReelController::Entry> &entries, const QString &title);
+    void openReel(const QList<ReelController::Entry> &entries, const QString &title,
+                  ticktock::controls::ReelOrder order = ticktock::controls::ReelOrder::AToZ);
     void openMusic();
     /// The volume dial, or the reel of the players behind More, in the music
     /// control's place; closeInner() returns to it.

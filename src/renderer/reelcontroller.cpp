@@ -10,7 +10,7 @@
 
 using namespace ticktock::controls;
 
-ReelController::ReelController(const QList<Entry> &entries, const QString &title, QObject *parent)
+ReelController::ReelController(const QList<Entry> &entries, const QString &title, QObject *parent, ReelOrder order)
     : QObject(parent)
     , m_entries(entries)
     , m_title(title)
@@ -19,9 +19,12 @@ ReelController::ReelController(const QList<Entry> &entries, const QString &title
     for (const Entry &e : entries) {
         items.push_back({e.label.toStdString(), e.enabled, std::size_t(e.menuIndex)});
     }
-    m_model = std::make_unique<ReelModel>(std::move(items));
+    m_model = std::make_unique<ReelModel>(std::move(items), ReelMetrics{}, order);
     for (const Entry &e : entries) {
         m_icons.insert(e.menuIndex, e.icon);
+        if (!e.description.isEmpty()) {
+            m_descriptions.insert(e.menuIndex, e.description);
+        }
     }
     for (std::size_t i = 0; i < m_model->size(); ++i) {
         m_sortedLabels << QString::fromStdString(m_model->item(i).label);
@@ -92,7 +95,13 @@ QUrl ReelController::markerIconUrl() const
     if (icon.startsWith(QLatin1Char('/'))) {
         return QUrl::fromLocalFile(icon); // "#", "%" and "?" in a path stay part of it (audit CT-27)
     }
-    return icon.startsWith(QLatin1String("file:")) ? QUrl(icon) : QUrl();
+    // A file, or an image the host provides (image://<provider>/<id>, such
+    // as the clipboard history's thumbnails, which never touch the disk).
+    return icon.startsWith(QLatin1String("file:")) || icon.startsWith(QLatin1String("image:")) ? QUrl(icon) : QUrl();
+}
+QString ReelController::markerDescription() const
+{
+    return m_model->size() ? m_descriptions.value(markerMenuIndex()) : QString();
 }
 int ReelController::markerIndex() const
 {
