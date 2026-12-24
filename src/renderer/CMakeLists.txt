@@ -26,12 +26,13 @@ target_sources(TickTockControlsQml PRIVATE
     colorwheelcontroller.cpp colorwheelcontroller.h
     hubpadcontroller.cpp hubpadcontroller.h
     musiccontroller.cpp musiccontroller.h
+    calendarcontroller.cpp calendarcontroller.h
     coverimage.cpp coverimage.h
     musicpills.cpp musicpills.h
     controlhost.cpp controlhost.h
     frameclock.h
     framegate.cpp framegate.h
 )
-ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml ControlBack.qml ControlOrbit.qml ControlGlyph.qml ControlStage.qml ControlMorph.qml ControlPiece.qml ControlSweep.qml MorphPart.qml MorphSwing.qml ControlPlace.qml ControlAccess.qml DialView.qml ReelView.qml PullView.qml DetentDialView.qml ColorWheelView.qml HubPadView.qml MusicView.qml MusicSlice.qml MusicPill.qml levels.js)
+ecm_target_qml_sources(TickTockControlsQml SOURCES ControlLayer.qml ControlBack.qml ControlOrbit.qml ControlGlyph.qml ControlStage.qml ControlMorph.qml ControlPiece.qml ControlSweep.qml MorphPart.qml MorphSwing.qml ControlPlace.qml ControlAccess.qml DialView.qml ReelView.qml PullView.qml DetentDialView.qml ColorWheelView.qml HubPadView.qml CalendarView.qml MusicView.qml MusicSlice.qml MusicPill.qml levels.js)
 target_link_libraries(TickTockControlsQml PRIVATE Qt6::Qml Qt6::Quick TickTock::ControlsCore tick_tock_controls_valuebinding)
 ecm_finalize_qml_module(TickTockControlsQml DESTINATION ${KDE_INSTALL_QMLDIR})

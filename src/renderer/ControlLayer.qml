@@ -386,6 +386,28 @@ Item {
             }
         }
         ControlStage {
+            id: calendarStage
+            stack: root
+            open: root.host.calendar
+            view: CalendarView {
+                calendar: calendarStage.control
+                motionScale: root.motionScale
+                morph: calendarStage.morph
+                backAimed: root.host.backAimed
+                backPressed: root.host.backPressed
+                onBackRequested: root.host.back()
+                ControlAccess { // the aimed day; its arrows move the aim by a day
+                    control: calendarStage.control
+                    active: !calendarStage.leaving
+                    role: Accessible.Grouping
+                    label: calendarStage.control.title.length > 0 ? calendarStage.control.title + ", " + calendarStage.control.monthTitle : calendarStage.control.monthTitle
+                    text: calendarStage.control.aimedText
+                    onIncrease: root.host.step2(1)
+                    onDecrease: root.host.step2(-1)
+                }
+            }
+        }
+        ControlStage {
             id: reelStage
             stack: root
             open: root.host.reel
@@ -437,7 +459,7 @@ Item {
             readonly property var pie: root.host.pie
             // The levels are read only while an unknown control is up: they
             // change on every move of a turning pie.
-            readonly property bool unknown: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null && root.host.music === null
+            readonly property bool unknown: root.host.controlActive && root.host.dial === null && root.host.reel === null && root.host.colorWheel === null && root.host.hubPad === null && root.host.music === null && root.host.calendar === null
             readonly property var lv: unknown && pie && pie.levels.length > 0 ? pie.levels[pie.levels.length - 1] : null
             visible: unknown && lv !== null
             onUnknownChanged: {
