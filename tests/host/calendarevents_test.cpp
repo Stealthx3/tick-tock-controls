@@ -12,6 +12,7 @@
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -40,6 +41,9 @@ private Q_SLOTS:
     }
     void init()
     {
+        // As the Timepiece's e2e run does: no QML warning at all (a binding
+        // loop in making and wiring Plasma's objects was one).
+        QTest::failOnWarning(QRegularExpression(u"PlasmaCalendarEvents|Binding loop"_s));
         QQmlComponent c(&m_engine);
         c.setData("import org.ticktock.controls.desktop\nPlasmaCalendarEvents { plugins: [\"/somewhere/holidaysevents.so\", \"no-such-plugin\"] }\n", QUrl());
         m_source.reset(c.create());
@@ -68,6 +72,9 @@ private Q_SLOTS:
         const QObject *plasma = m_source->property("plasma").value<QObject *>();
         QVERIFY(plasma);
         const QObject *manager = plasma->property("manager").value<QObject *>();
+        QCOMPARE(manager->property("enabledPlugins").toStringList(), QStringList{u"holidaysevents"_s});
+        // The host sets them after making it, as the Timepiece does.
+        m_source->setProperty("plugins", QStringList{u"holidaysevents"_s, u"pimevents"_s});
         QCOMPARE(manager->property("enabledPlugins").toStringList(), QStringList{u"holidaysevents"_s});
         // The slice's plugins do not override the host's.
         QMetaObject::invokeMethod(m_source.get(), "usePlugins", Q_ARG(QVariant, QStringList{u"pimevents"_s}));

@@ -75,7 +75,11 @@ QtObject {
                                    : source.slicePlugins.length > 0 ? source.slicePlugins : ["holidaysevents"]
     onEnabledChanged: if (plasma) plasma.manager.enabledPlugins = installed(enabled)
 
-    readonly property var plasma: {
+    /// Plasma's calendar objects, made once this is complete; null without
+    /// the module. Not a binding: making and wiring them changes what a
+    /// binding would read (a binding loop, found by the Timepiece's e2e run).
+    property var plasma: null
+    function make() {
         try {
             return Qt.createQmlObject(`
                 import QtQuick
@@ -99,8 +103,8 @@ QtObject {
     /// names each by its id (and a missing one would be loaded from no file).
     /// A path or a file name, as older configurations have them, counts by
     /// its base name.
-    function installed(ids) {
-        const model = plasma.manager.model
+    function installed(ids, from) {
+        const model = (from ?? plasma).manager.model
         const known = []
         for (let i = 0; i < model.rowCount(); ++i)
             for (let role = 256; role < 262; ++role) {
@@ -111,15 +115,20 @@ QtObject {
         return ids.map(id => String(id).replace(/^.*\//, "").replace(/\.so$/, "")).filter(id => known.includes(id))
     }
 
-    property var _wiring: plasma ? wire() : null
-    function wire() {
+    Component.onCompleted: {
+        const made = make()
+        if (made) {
+            wire(made)
+            plasma = made
+        }
+    }
+    function wire(plasma) {
         plasma.backend.daysModel.setPluginsManager(plasma.manager)
-        plasma.manager.enabledPlugins = installed(source.enabled) // loads them
+        plasma.manager.enabledPlugins = installed(source.enabled, plasma) // loads them
         const tell = () => Qt.callLater(source.updated)
         plasma.backend.daysModel.agendaUpdated.connect(tell)
         plasma.backend.daysModel.modelReset.connect(tell)
         plasma.backend.daysModel.dataChanged.connect(tell)
         plasma.manager.pluginsChanged.connect(tell)
-        return true
     }
 }
