@@ -6,6 +6,9 @@
 #include "controlssettings.h"
 
 #include <KConfigGroup>
+
+#include <algorithm>
+#include <cmath>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -18,6 +21,11 @@ AnimationSpeed::AnimationSpeed(QObject *parent)
     m_watcher = KConfigWatcher::create(m_settings->sharedConfig());
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, &AnimationSpeed::reload);
 
+    // Plasma's global animation speed lives in kdeglobals (the full cascade).
+    m_plasma = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+    m_plasmaWatcher = KConfigWatcher::create(m_plasma);
+    connect(m_plasmaWatcher.data(), &KConfigWatcher::configChanged, this, &AnimationSpeed::reload);
+
     m_path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/ticktockrc");
     m_settle.setSingleShot(true);
     m_settle.setInterval(50);
@@ -27,6 +35,7 @@ AnimationSpeed::AnimationSpeed(QObject *parent)
     });
     connect(&m_files, &QFileSystemWatcher::fileChanged, &m_settle, qOverload<>(&QTimer::start));
     connect(&m_files, &QFileSystemWatcher::directoryChanged, &m_settle, qOverload<>(&QTimer::start));
+    m_plasmaPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1String("/kdeglobals");
     m_files.addPath(QFileInfo(m_path).absolutePath());
     watchFile();
     reload();
@@ -37,8 +46,10 @@ AnimationSpeed::~AnimationSpeed() = default;
 void AnimationSpeed::watchFile()
 {
     // A writer replaces the file (a rename), which ends a watch on it.
-    if (QFileInfo::exists(m_path) && !m_files.files().contains(m_path)) {
-        m_files.addPath(m_path);
+    for (const QString &path : {m_path, m_plasmaPath}) {
+        if (QFileInfo::exists(path) && !m_files.files().contains(path)) {
+            m_files.addPath(path);
+        }
     }
 }
 
@@ -74,23 +85,60 @@ QString AnimationSpeed::speed() const
 
 double AnimationSpeed::motionScale() const
 {
-    return scaleFor(m_speed);
+    return m_scale;
 }
 
 void AnimationSpeed::reload()
 {
     m_settings->sharedConfig()->reparseConfiguration();
     m_settings->read();
+    m_plasma->reparseConfiguration();
+
     // The controls' own key, when it names a speed; absent or unknown, it
-    // follows AllEffects (tick-tock-themes docs/settings-conventions.md;
-    // audit CT-25).
+    // follows the all-effects factor (tick-tock-themes
+    // docs/settings-conventions.md; audit CT-25).
     const QString own = m_settings->controlsSpeed().trimmed().toLower();
-    QString speed = known(own) ? own : m_settings->allEffects().trimmed().toLower();
+    QString speed;
+    double scale = 1;
+    if (known(own)) {
+        speed = own;
+        scale = scaleFor(own);
+    } else {
+        const KConfigGroup kde = m_plasma->group(QStringLiteral("KDE"));
+        if (kde.hasKey("AnimationDurationFactor")) {
+            // Plasma's key wins; a negative value reads as 0 (off).
+            scale = std::max(0.0, kde.readEntry("AnimationDurationFactor", 1.0));
+            speed = nearestSpeed(scale);
+        } else {
+            const QString all = m_settings->allEffects().trimmed().toLower();
+            if (!m_settings->movedToPlasma() && known(all)) {
+                speed = all;
+                scale = scaleFor(all);
+            }
+        }
+    }
     if (speed.isEmpty()) {
         speed = QStringLiteral("standard");
     }
-    if (speed != m_speed) {
+    if (speed != m_speed || scale != m_scale) {
         m_speed = speed;
+        m_scale = scale;
         Q_EMIT changed();
     }
+}
+
+QString AnimationSpeed::nearestSpeed(double scale)
+{
+    // The name for Plasma's factor: the closest of the steps, for `speed`.
+    // motionScale carries the exact factor.
+    QString best = QStringLiteral("standard");
+    double distance = std::abs(scale - 1);
+    for (const char *name : {"off", "faster", "fast", "slower"}) {
+        const double d = std::abs(scale - scaleFor(QLatin1String(name)));
+        if (d < distance) {
+            distance = d;
+            best = QLatin1String(name);
+        }
+    }
+    return best;
 }

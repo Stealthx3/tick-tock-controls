@@ -20,6 +20,7 @@
 #pragma once
 
 #include <KConfigWatcher>
+#include <KSharedConfig>
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QString>
@@ -49,6 +50,8 @@ public:
     static double scaleFor(const QString &speed);
     /// Whether `speed` names one of the speeds scaleFor() knows.
     static bool known(const QString &speed);
+    /// The step name closest to a factor (for `speed`; motionScale keeps the factor).
+    static QString nearestSpeed(double scale);
 
     QString speed() const;
     double motionScale() const;
@@ -62,8 +65,12 @@ private:
     std::unique_ptr<ControlsSettings> m_settings;
     void watchFile();
     KConfigWatcher::Ptr m_watcher;
+    KConfigWatcher::Ptr m_plasmaWatcher; ///< kdeglobals, for Plasma's AnimationDurationFactor.
+    KSharedConfigPtr m_plasma;
     QFileSystemWatcher m_files; ///< The file and its folder: a write replaces the file.
     QTimer m_settle; ///< One reload for a burst of file events.
     QString m_path;
+    QString m_plasmaPath;
     QString m_speed;
+    double m_scale = 1;
 };
