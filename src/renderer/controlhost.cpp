@@ -98,6 +98,7 @@ ControlHost::~ControlHost()
     qDeleteAll(findChildren<ColorWheelController *>(Qt::FindDirectChildrenOnly));
     qDeleteAll(findChildren<HubPadController *>(Qt::FindDirectChildrenOnly));
     qDeleteAll(findChildren<MusicController *>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<CalendarController *>(Qt::FindDirectChildrenOnly));
 }
 
 QObject *ControlHost::pie() const
@@ -331,6 +332,25 @@ void ControlHost::setMediaSource(QObject *source)
         m_music->setSource(source);
     }
     Q_EMIT mediaSourceChanged();
+}
+
+CalendarController *ControlHost::calendar() const
+{
+    return m_cal;
+}
+
+QObject *ControlHost::calendarSource() const
+{
+    return m_calendarSource;
+}
+
+void ControlHost::setCalendarSource(QObject *source)
+{
+    if (source == m_calendarSource) {
+        return;
+    }
+    m_calendarSource = source;
+    Q_EMIT calendarSourceChanged(); // an open calendar keeps the one it opened with
 }
 
 PullController *ControlHost::pullSlice() const
@@ -581,6 +601,7 @@ void ControlHost::clearControl(bool fold)
         : m_reel           ? static_cast<QObject *>(m_reel.data())
         : m_color          ? static_cast<QObject *>(m_color.data())
         : m_pad            ? static_cast<QObject *>(m_pad.data())
+        : m_cal            ? static_cast<QObject *>(m_cal.data())
                            : static_cast<QObject *>(m_music.data());
     const QString type = m_type;
     const QPointF shift = m_music ? m_musicShift : m_shift;
@@ -613,6 +634,7 @@ void ControlHost::clearControl(bool fold)
     m_reel = nullptr;
     m_color = nullptr;
     m_pad = nullptr;
+    m_cal = nullptr;
     if (fold && open) {
         letGo(open, type, shift);
         return;
@@ -738,9 +760,13 @@ void ControlHost::syncFromPie()
                 for (const QVariant &v : lv.value(QStringLiteral("slices")).toList()) {
                     const QVariantMap s = v.toMap();
                     entries << ReelController::Entry{s.value(QStringLiteral("label")).toString(), s.value(QStringLiteral("icon")).toString(),
-                                                     s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt()};
+                                                     s.value(QStringLiteral("enabled")).toBool(), s.value(QStringLiteral("index")).toInt(),
+                                                     s.value(QStringLiteral("description")).toString()};
                 }
-                openReel(entries, m_title);
+                // A reel slice may keep its items' order (args.order "kept":
+                // the clipboard history, newest first); the rest go A to Z.
+                const bool kept = control.value(QStringLiteral("args")).toMap().value(QStringLiteral("order")).toString() == QLatin1String("kept");
+                openReel(entries, m_title, kept ? ticktock::controls::ReelOrder::Kept : ticktock::controls::ReelOrder::AToZ);
                 m_reel->setHasMore(m_moreEnabled);
                 // Back from a submenu returns to its name (rule 2.7).
                 if (const int aimed = lv.value(QStringLiteral("aimedIndex")).toInt(); aimed >= 0) {
@@ -768,6 +794,15 @@ void ControlHost::syncFromPie()
                     connect(m_pad, &HubPadController::ticked, this, [this](int d) {
                         ++m_ticks;
                         Q_EMIT ticked(QStringLiteral("hub-pad"), d);
+                    });
+                }
+                if (m_type == QLatin1String("calendar")) {
+                    // args.plugins: the event plugins, comma separated (optional).
+                    const QStringList plugins = control.value(QStringLiteral("args")).toMap().value(QStringLiteral("plugins")).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+                    m_cal = new CalendarController(m_calendarSource, plugins, m_title, this);
+                    connect(m_cal, &CalendarController::ticked, this, [this](int d) {
+                        ++m_ticks;
+                        Q_EMIT ticked(QStringLiteral("calendar"), d);
                     });
                 }
                 // A control type this host does not know (a newer menu): its
@@ -815,10 +850,10 @@ void ControlHost::openDial(const QString &type, const QString &bindingId, const 
     });
 }
 
-void ControlHost::openReel(const QList<ReelController::Entry> &entries, const QString &title)
+void ControlHost::openReel(const QList<ReelController::Entry> &entries, const QString &title, ticktock::controls::ReelOrder order)
 {
     m_type = QStringLiteral("reel");
-    m_reel = new ReelController(entries, title, this);
+    m_reel = new ReelController(entries, title, this, order);
     applyFlingInput();
     connect(m_reel, &ReelController::ticked, this, [this](int d) {
         ++m_ticks;
@@ -972,7 +1007,7 @@ ControlHost::Placed ControlHost::pieGeometry(const QVariantMap &level) const
 
 void ControlHost::syncControlGeometry()
 {
-    if (m_syncing || !m_pie || (!m_dial && !m_reel && !m_color && !m_pad && !m_music)) {
+    if (m_syncing || !m_pie || (!m_dial && !m_reel && !m_color && !m_pad && !m_music && !m_cal)) {
         return;
     }
     // With the control closed the pie says no size, before changed() says it
@@ -1023,6 +1058,9 @@ void ControlHost::settleZoom(bool opening)
     }
     if (m_pad) {
         m_pad->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
+    }
+    if (m_cal) {
+        m_cal->model().setGeometry(c, m_laid.hub, m_laid.radius, m_laid.zoom);
     }
     if (m_music) { // under its dial or reel too
         m_music->setGeometry(m_laid.center, m_laid.radius, m_laid.zoom);
@@ -1166,6 +1204,9 @@ void ControlHost::trackBack(qreal x, qreal y, bool press, bool release)
     } else if (m_pad) {
         at = m_pad->model().backCenter();
         radius = m_pad->model().backRadius();
+    } else if (m_cal) {
+        at = m_cal->model().backCenter();
+        radius = m_cal->model().backRadius();
     }
     const ticktock::controls::Point p = laid(x, y);
     const bool over = at && std::hypot(p.x - at->x, p.y - at->y) <= radius;
@@ -1189,6 +1230,10 @@ void ControlHost::pointerMoved(qreal x, qreal y)
     trackBack(x, y, false, false);
     if (m_pad && m_pointerDown) {
         m_pad->model().move(laid(x, y));
+    } else if (m_cal) {
+        if (m_pointerDown) {
+            m_cal->model().move(laid(x, y));
+        }
     } else if (m_color && m_pointerDown) {
         m_color->model().move(laid(x, y));
     } else if (m_dial && m_pointerDown) {
@@ -1254,6 +1299,9 @@ void ControlHost::pointerPressed(qreal x, qreal y)
     if (m_pad) {
         m_pointerDown = true;
         m_pad->model().press(laid(x, y));
+    } else if (m_cal) {
+        m_pointerDown = true;
+        m_cal->model().press(laid(x, y));
     } else if (m_color) {
         m_pointerDown = true;
         m_color->model().press(laid(x, y));
@@ -1297,6 +1345,15 @@ void ControlHost::pointerReleased(qreal x, qreal y)
             break;
         case ticktock::controls::HubPadModel::Outcome::None:
             break;
+        }
+        return;
+    }
+    if (m_cal) {
+        const bool wasDown = m_pointerDown;
+        m_pointerDown = false;
+        // Not the release of the press that opened it.
+        if (wasDown && m_cal->model().release(laid(x, y)) == ticktock::controls::CalendarModel::Outcome::Back) {
+            back();
         }
         return;
     }
@@ -1392,6 +1449,12 @@ void ControlHost::pointerCancelled()
         }
         return;
     }
+    if (m_cal) {
+        if (wasDown) {
+            m_cal->model().cancel();
+        }
+        return;
+    }
     if (m_color) {
         if (wasDown) {
             m_color->model().cancel();
@@ -1441,6 +1504,8 @@ void ControlHost::step(int delta)
     settleMorph();
     if (m_pad) {
         m_pad->model().step(delta);
+    } else if (m_cal) {
+        m_cal->model().step(delta);
     } else if (m_color) {
         m_color->model().step(delta);
     } else if (m_dial) {
@@ -1461,7 +1526,10 @@ void ControlHost::select()
         return;
     }
     settleMorph();
-    if (m_dial || m_color || m_pad) {
+    if (m_cal) {
+        // Enter shows the aimed day's events, and again returns to the month.
+        m_cal->model().toggleDay();
+    } else if (m_dial || m_color || m_pad) {
         // PLACEHOLDER (open point): Enter on the dial, the color wheel or the
         // hub pad keeps the value and closes the pie, as a selection ends a control (rule 2.7).
         invokePie("done");
@@ -1492,6 +1560,10 @@ void ControlHost::back()
     // dial or reel, back to it.
     if (m_music && !music()) {
         closeInner();
+        return;
+    }
+    if (m_cal && m_cal->model().dayOpen()) {
+        m_cal->model().closeDay(); // from a day's events, back to its month
         return;
     }
     invokePie("back");
@@ -1565,6 +1637,8 @@ void ControlHost::turn(qreal notches)
     settleMorph();
     if (m_pad) {
         m_pad->model().turn(notches);
+    } else if (m_cal) {
+        m_cal->model().turn(notches);
     } else if (m_color) {
         m_color->model().turn(notches);
     } else if (m_dial) {
@@ -1585,6 +1659,8 @@ void ControlHost::twist(qreal degrees)
     settleMorph();
     if (m_pad) {
         m_pad->model().twist(degrees);
+    } else if (m_cal) {
+        m_cal->model().twist(degrees);
     } else if (m_color) {
         m_color->model().twist(degrees);
     } else if (m_dial) {
@@ -1623,6 +1699,8 @@ void ControlHost::jump(int delta)
     settleMorph();
     if (m_pad) {
         m_pad->model().jump(delta);
+    } else if (m_cal) {
+        m_cal->model().jump(delta);
     } else if (m_color) {
         m_color->model().jump(delta);
     } else if (m_dial) {
@@ -1656,7 +1734,7 @@ void ControlHost::aim(qreal angle, qreal tilt)
     m_aimAngle = angle;
     if (m_color) {
         m_color->model().aim(angle);
-    } else if (last && (m_dial || m_reel)) {
+    } else if (last && (m_dial || m_reel || m_cal)) {
         // Turning the stick round turns the dial (rule 2.10) or spins the reel, as a twist.
         twist(ticktock::controls::wrapDelta(angle - *last));
     }
@@ -1713,6 +1791,8 @@ void ControlHost::step2(int delta)
     settleMorph();
     if (m_pad) {
         m_pad->model().step2(delta);
+    } else if (m_cal) {
+        m_cal->model().step2(delta); // a day later or earlier
     } else if (m_color) {
         m_color->model().step2(delta);
     } else if (MusicController *m = music()) {
@@ -1735,6 +1815,8 @@ void ControlHost::primaryAction()
     settleMorph();
     if (MusicController *m = music()) {
         m->activate(QStringLiteral("cover"));
+    } else if (m_cal) {
+        m_cal->goToday(); // Space: back to today
     }
 }
 

@@ -55,6 +55,12 @@ class ReelController : public QObject
     Q_PROPERTY(int markerIndex READ markerIndex NOTIFY changed)
     /// The marked entry's icon as a file URL, encoded, when it is a file.
     Q_PROPERTY(QUrl markerIconUrl READ markerIconUrl NOTIFY changed)
+    /// The marked entry's second line for the hub, such as "Text · 2 min
+    /// ago" (the item's `description`); empty: the hub says Open or the count.
+    Q_PROPERTY(QString markerDescription READ markerDescription NOTIFY changed)
+    /// The items keep the order given, with no letters (the menu's
+    /// `control.args.order` is "kept"): the clipboard history.
+    Q_PROPERTY(bool keptOrder READ keptOrder CONSTANT)
     /// Name slots enough for every name that can show at once (namesSpan
     /// either side of the marker, degreesPerItem apart).
     Q_PROPERTY(int nameSlots READ nameSlots CONSTANT)
@@ -102,8 +108,10 @@ public:
         QString icon;
         bool enabled = true;
         int menuIndex = 0;
+        QString description; ///< The hub's second line, or empty.
     };
-    ReelController(const QList<Entry> &entries, const QString &title, QObject *parent = nullptr);
+    ReelController(const QList<Entry> &entries, const QString &title, QObject *parent = nullptr,
+                   ticktock::controls::ReelOrder order = ticktock::controls::ReelOrder::AToZ);
 
     ticktock::controls::ReelModel &model()
     {
@@ -155,6 +163,11 @@ public:
     }
     int markerIndex() const;
     QUrl markerIconUrl() const;
+    QString markerDescription() const;
+    bool keptOrder() const
+    {
+        return m_model->order() == ticktock::controls::ReelOrder::Kept;
+    }
     int nameSlots() const;
     double namesSpan() const;
     double degreesPerItem() const;
@@ -245,6 +258,7 @@ private:
     bool m_chooses = false;
     QList<Entry> m_entries; ///< By menu index.
     QHash<int, QString> m_icons; ///< Icon by menu index (audit CT-07: no search per name per frame).
+    QHash<int, QString> m_descriptions; ///< The hub's second line by menu index.
     QStringList m_sortedLabels;
     QVariantList m_sortedEnabled;
     std::unique_ptr<ticktock::controls::ReelModel> m_model;

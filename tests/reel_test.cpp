@@ -74,6 +74,72 @@ private Q_SLOTS:
         QCOMPARE(r.model.letters().size(), std::size_t(27));
     }
 
+    void keptOrderKeepsTheItemsAsGiven()
+    {
+        // The clipboard history: newest first, no letters (ReelOrder::Kept).
+        std::vector<ReelItem> items;
+        std::size_t i = 0;
+        for (const char *n : names) {
+            items.push_back({n, true, i++});
+        }
+        ReelModel model(items, {}, ReelOrder::Kept);
+        model.setGeometry({600, 500}, 48, 150, 1);
+        QVERIFY(model.order() == ReelOrder::Kept);
+        QCOMPARE(model.size(), std::size_t(16));
+        for (std::size_t k = 0; k < model.size(); ++k) {
+            QCOMPARE(model.item(k).label, std::string(names[k]));
+            QCOMPARE(model.item(k).index, k);
+        }
+        QVERIFY(model.letters().empty());
+        QCOMPARE(*model.pick(), std::size_t(0)); // the first given at the marker
+        // The first given is where the reel stops: nothing before it.
+        model.step(3);
+        for (int n = 0; n < 400 && model.advance(16); ++n) {
+        }
+        QCOMPARE(model.marker(), std::size_t(0));
+        // Letters do nothing: none to type, tap, hover or slide to.
+        QVERIFY(!model.typeLetter("K"));
+        const Point band = pointAt({600, 500}, 180, (model.letterBandInner() + model.letterBandOuter()) / 2);
+        QVERIFY(!model.letterAt(band));
+        model.hover(band);
+        QVERIFY(!model.aimedLetter());
+        model.press(band, 0);
+        QVERIFY(!model.bandHeld()); // the band is the names' to drag
+        model.cancel();
+        for (int n = 0; n < 400 && model.advance(16); ++n) {
+        }
+    }
+
+    void keptOrderJumpsAPage()
+    {
+        std::vector<ReelItem> items;
+        for (std::size_t i = 0; i < 12; ++i) {
+            items.push_back({"entry", true, i});
+        }
+        ReelMetrics metrics;
+        metrics.keptJump = 5;
+        ReelModel model(items, metrics, ReelOrder::Kept);
+        model.setGeometry({600, 500}, 48, 150, 1);
+        const auto settle = [&] {
+            for (int n = 0; n < 400 && model.advance(16); ++n) {
+            }
+        };
+        model.jump(-1); // Page Down: five older
+        settle();
+        QCOMPARE(model.marker(), std::size_t(5));
+        model.jump(-1);
+        model.jump(-1); // stops at the last
+        settle();
+        QCOMPARE(model.marker(), std::size_t(11));
+        model.jump(1); // Page Up: five newer
+        settle();
+        QCOMPARE(model.marker(), std::size_t(6));
+        model.jump(1);
+        model.jump(1);
+        settle();
+        QCOMPARE(model.marker(), std::size_t(0));
+    }
+
     void stepsAndTicks()
     {
         Reel r;

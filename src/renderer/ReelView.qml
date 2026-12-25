@@ -602,7 +602,9 @@ Item {
                 antialiasing: true
                 id: hub
                 readonly property string icon: view.reel.markerIcon
-                readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:")
+                // A file, or an image the host provides (image://, such as a
+                // clipboard entry's thumbnail).
+                readonly property bool isFile: icon.startsWith("/") || icon.startsWith("file:") || icon.startsWith("image:")
                 // Only an icon that loads: one missing from the icon theme, or a
                 // file that is not there, shows the name and count (audit CT-37).
                 readonly property bool hasIcon: icon !== "" && (isFile ? hubImage.status === Image.Ready : hubThemeIcon.valid)
@@ -744,7 +746,7 @@ Item {
                             width: parent.width
                             Accessible.ignored: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: hub.hasIcon ? view.pickWord : view.reel.count
+                            text: view.reel.markerDescription !== "" ? view.reel.markerDescription : hub.hasIcon ? view.pickWord : view.reel.count
                             font.pixelSize: Math.max(8 / view.zf, view.hubR * 0.2) // scales with zoom (audit CT-22)
                             color: themePalette.placeholderText
                         }
