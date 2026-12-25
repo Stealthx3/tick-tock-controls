@@ -30,7 +30,7 @@ The seven control types (dial, detent dial, flip slices, color wheel, pull past 
 
 ## What is here (milestone M3)
 
-- **Core** (`src/core`, C++ standard library): the binding model (`binding.h`), the endless dial and the detent dial (`dial.h`), the A to Z reel (`reel.h`), pull past the rim (`pull.h`), the color wheel (`colorwheel.h`) and the hub pad (`hubpad.h`): all seven control types.
+- **Core** (`src/core`, C++ standard library): the binding model (`binding.h`), the endless dial and the detent dial (`dial.h`), the A to Z reel (`reel.h`; a reel slice with `control.args.order` `"kept"` keeps its items' order and has no letters, for the clipboard history), pull past the rim (`pull.h`), the color wheel (`colorwheel.h`) and the hub pad (`hubpad.h`): all seven control types.
 - **Renderer** (`src/renderer`, QML module `org.ticktock.controls`): `ControlHost`, which sits between the input layer and the pie engine and runs the control open in the pie's place; `MemoryBinding`; `ControlLayer` with placeholder views of the dial, the detent dial, the color wheel, the hub pad, the reel and a slice pulled past the rim.
 - **Host** (`src/host`, QML module `org.ticktock.controls.desktop`): the built-in bindings `OutputVolume` (PipeWire through WirePlumber) `ScreenBrightness` (PowerDevil), `AccentColor` (kdeglobals) and `NightLight` (PowerDevil with KWin's night light), and `tick-tock-controls-demo`.
 - **The calendar** (`calendar.h`, `CalendarView.qml`, `PlasmaCalendarEvents`): a month in the pie's place with the desktop's holidays and events, for the Timepiece's Calendar slice: `docs/calendar.md`.

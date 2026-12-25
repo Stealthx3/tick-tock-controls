@@ -41,11 +41,15 @@ std::string folded(const std::string &s)
 }
 } // namespace
 
-ReelModel::ReelModel(std::vector<ReelItem> items, ReelMetrics metrics)
+ReelModel::ReelModel(std::vector<ReelItem> items, ReelMetrics metrics, ReelOrder order)
     : m_items(std::move(items))
     , m_metrics(metrics)
+    , m_order(order)
     , m_momentum(metrics.momentum)
 {
+    if (m_order == ReelOrder::Kept) {
+        return; // as given, and no letters
+    }
     std::stable_sort(m_items.begin(), m_items.end(), [](const ReelItem &a, const ReelItem &b) {
         const std::size_t la = letterOf(a.label), lb = letterOf(b.label);
         return la != lb ? la < lb : folded(a.label) < folded(b.label);
@@ -336,6 +340,12 @@ void ReelModel::jump(int direction)
         return;
     }
     const std::size_t current = m_motion == Motion::Glide ? std::size_t(clampPos(std::round(m_glideTo))) : marker();
+    if (m_letters.empty()) {
+        // Kept order: a page of names, toward the first (+1) or the last.
+        const double page = double(std::max<std::size_t>(1, m_metrics.keptJump));
+        glideTo(clampPos(double(current) - double(direction > 0 ? 1 : -1) * page), m_metrics.letterSpin);
+        return;
+    }
     const std::size_t here = letterOf(m_items[current].label);
     if (direction > 0) {
         // Toward A: the start of this letter, or of the one before it.
