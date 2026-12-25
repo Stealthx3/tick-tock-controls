@@ -228,6 +228,14 @@ Item {
         restoreMode: Binding.RestoreNone
     }
 
+    Binding {
+        target: root.pieLook
+        property: "controlDrawsRing"
+        value: reelStage.item !== null && reelStage.item.drawsRing === true
+        when: root.pieLook !== null && "controlDrawsRingChanged" in root.pieLook
+        restoreMode: Binding.RestoreNone
+    }
+
     // The controls work in the intents' coordinates; draw them on the pie's screen.
     Item {
         x: -root.host.origin.x
@@ -416,6 +424,15 @@ Item {
                 reel: reelStage.control
                 motionScale: root.motionScale
                 morph: reelStage.morph
+                // The ring is drawn with the reel where the look leaves it so
+                // (ReelView); not while the players' reel gives way to the
+                // music control, round which the look keeps it (ringHeld).
+                // Asked by its signal: reading the property would bind this to
+                // what it sets (a binding loop).
+                drawsRing: root.pieLook !== null && "controlDrawsRingChanged" in root.pieLook && root.pieLook.disc === "glass-disc" && !root.ringHeld
+                // While MorphRing is on screen, from the frame it goes (an
+                // older look: while it has the morph, a frame longer).
+                ringElsewhere: root.pieLook === null ? false : "morphRingShownChanged" in root.pieLook ? root.pieLook.morphRingShown : root.pieLook.ringDrawn ?? false
                 onBackRequested: root.host.back()
                 onMoreRequested: root.host.more()
                 onOpenRequested: root.host.select()

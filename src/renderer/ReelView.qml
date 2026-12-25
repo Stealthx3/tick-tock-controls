@@ -14,6 +14,13 @@
 //
 // With the morph, the chosen slice becomes the marker, the names fan out from
 // it and the letters rise from the hub.
+//
+// Text (maintainer, 2026-12-22: "very jagged"): Qt Quick's default text is a
+// distance field with subpixel anti-aliasing, whose colour fringes showed on
+// every label at 125 % (tick-tock-timepiece's TP-13 is the same finding). The
+// reel's text is drawn as curves instead (Text.CurveRendering): gray edges,
+// and as sharp scaled by the zoom, the fold or a letter's pulse as at rest,
+// with nothing to draw again once it stops.
 
 pragma ComponentBehavior: Bound
 
@@ -37,6 +44,14 @@ Item {
     /// What picking the marked name does, in the hub.
     readonly property string pickWord: view.reel?.chooses ? qsTr("Choose") : qsTr("Open")
     signal openRequested
+    /// The look leaves the tick ring round the reel to this view
+    /// (tick-tock-themes' controlDrawsRing): it is drawn here, with the rest
+    /// of the reel, so that it folds, fades, glides and zooms with it. Set by
+    /// ControlLayer for a look that knows it; else the look draws it.
+    property bool drawsRing: false
+    /// The pie's ring is turning into this one, or this one back into the
+    /// pie's (the look's MorphRing, `morphRingShown`): that one has it meanwhile.
+    property bool ringElsewhere: false
 
     ThemePalette { id: themePalette }
 
@@ -115,6 +130,61 @@ Item {
         objectName: "reelZoomed"
         anchors.fill: parent
         transform: Scale { origin.x: view.c.x; origin.y: view.c.y; xScale: view.zf; yScale: view.zf }
+
+        // The tick ring (rule 1.17), as ThemedLook's reelRing draws it, at the
+        // reel's size at zoom 1: one object with the disc, the brace and the
+        // names, under the same transforms and opacity in every transition
+        // (maintainer, 2026-12-22: "it comes apart during transitions"; the
+        // look's ring had timings and a place of its own). Paths round (0, 0).
+        Shape {
+            id: tickRing
+            objectName: "reelTickRing"
+            visible: view.drawsRing && !view.ringElsewhere
+            readonly property var spec: ActiveTheme.theme.shape
+            readonly property var tones: ActiveTheme.theme.colors
+            readonly property var ticks: spec.ticks ?? null
+            readonly property real r0: view.rr
+            readonly property real r1: r0 * (spec.discOuter ?? 1)
+            x: view.c.x
+            y: view.c.y
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: tickRing.tones.surface
+                strokeColor: "transparent"
+                fillRule: ShapePath.OddEvenFill
+                PathAngleArc { radiusX: tickRing.r1; radiusY: radiusX; startAngle: 0; sweepAngle: 360; moveToStart: true }
+                PathAngleArc { radiusX: tickRing.r0; radiusY: radiusX; startAngle: 0; sweepAngle: 360; moveToStart: true }
+            }
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: tickRing.tones.surfaceEdge
+                strokeWidth: tickRing.spec.edgeWidth ?? 1
+                PathAngleArc { radiusX: tickRing.r1; radiusY: radiusX; startAngle: 0; sweepAngle: 360; moveToStart: true }
+            }
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: tickRing.ticks && tickRing.ticks.band !== undefined ? tickRing.tones.tickMinor : tickRing.tones.tick
+                strokeWidth: tickRing.ticks ? tickRing.ticks.width : 1
+                capStyle: ShapePath.RoundCap
+                PathMultiline {
+                    // The look's band is in pixels at zoom 1: so is this.
+                    paths: {
+                        const t = tickRing.ticks, R = tickRing.r0, outer = tickRing.r1
+                        if (!t || t.count <= 0 || R <= 0)
+                            return []
+                        const band = outer - R
+                        const ri = t.band !== undefined ? R + t.band.from : outer - band * 0.5
+                        const ro = t.band !== undefined ? R + t.band.to : outer - band * 0.06
+                        const out = []
+                        for (let i = 0; i < t.count; ++i) {
+                            const a = view.rad(i * 360 / t.count)
+                            out.push([Qt.point(ro * Math.cos(a), ro * Math.sin(a)), Qt.point(ri * Math.cos(a), ri * Math.sin(a))])
+                        }
+                        return out
+                    }
+                }
+            }
+        }
 
         MorphPart {
             morph: view.morph
@@ -337,6 +407,7 @@ Item {
                 Text {
                     id: label
                     objectName: "reelName"
+                    renderType: Text.CurveRendering // see the top of the file
                     x: -width / 2
                     y: -height / 2
                     width: Math.min(implicitWidth, name.room)
@@ -425,6 +496,7 @@ Item {
                 Text {
                     id: letterText
                     objectName: "reelLetter"
+                    renderType: Text.CurveRendering // see the top of the file
                     x: -width / 2
                     y: -height / 2
                     text: letterItem.info.letter ?? ""
@@ -647,6 +719,7 @@ Item {
                             // No wider than the circle is at its last line.
                             id: hubName
                             objectName: "reelHubText"
+                            renderType: Text.CurveRendering // see the top of the file
                             y: hub.hasIcon ? hubIcon.height : 0
                             Accessible.ignored: true // the hub's own name says it
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -668,6 +741,7 @@ Item {
                         Text {
                             id: hubLine
                             objectName: "reelHubLine"
+                            renderType: Text.CurveRendering // see the top of the file
                             y: hubName.y + hubName.height
                             width: parent.width
                             Accessible.ignored: true
@@ -682,6 +756,7 @@ Item {
                 // large (0.85 of the hub radius).
                 Text {
                     objectName: "reelHubLetter"
+                    renderType: Text.CurveRendering // see the top of the file
                     anchors.centerIn: parent
                     visible: view.reel.scrubbing
                     text: view.reel.aimedLetterText

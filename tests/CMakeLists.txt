@@ -113,7 +113,7 @@ if(TICKTOCK_BUILD_RENDERER)
         # The morph from a pie to each control and back, in the theme's look: with
         # the pie's ring, on Qt's null graphics backend with a real render thread
         # (no GPU), and on the software renderer, where it is a cross-fade.
-        add_executable(controls_morph_test "${PROJECT_SOURCE_DIR}/tests/morph_test.cpp" "${PROJECT_SOURCE_DIR}/tests/standinplayer.h" "${PROJECT_SOURCE_DIR}/tests/rebuildwatch.h")
+        add_executable(controls_morph_test "${PROJECT_SOURCE_DIR}/tests/morph_test.cpp" "${PROJECT_SOURCE_DIR}/tests/standinplayer.h" "${PROJECT_SOURCE_DIR}/tests/rebuildwatch.h" "${PROJECT_SOURCE_DIR}/tests/ringwatch.h")
         target_link_libraries(controls_morph_test PRIVATE Qt6::Quick Qt6::Test)
         target_compile_definitions(controls_morph_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}"
             MORPH_HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/MorphHarness.qml")
@@ -126,6 +126,16 @@ if(TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-controls.renderer.morph COMMAND controls_morph_test)
         set_tests_properties(tick-tock-controls.renderer.morph PROPERTIES TIMEOUT 300
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=null;QSG_RENDER_LOOP=threaded")
+        # Films the reel's transitions frame by frame on a GPU (not a test:
+        # run by hand in a nested KWin; docs/status/2026-12-22-reel-ring-text.md).
+        find_package(Qt6 ${QT_MIN_VERSION} QUIET COMPONENTS GuiPrivate)
+        if(TARGET Qt6::GuiPrivate)
+            add_executable(controls_reelframes "${PROJECT_SOURCE_DIR}/tests/reelframes.cpp" "${PROJECT_SOURCE_DIR}/tests/standinplayer.h")
+            target_link_libraries(controls_reelframes PRIVATE Qt6::Quick Qt6::GuiPrivate)
+            target_compile_definitions(controls_reelframes PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin" EXTRA_QML_DIRS="${TICKTOCK_THEMES_QML_DIR}:${TICKTOCK_PIEENGINE_QML_DIR}"
+                MORPH_HARNESS="${PROJECT_SOURCE_DIR}/tests/qml/MorphHarness.qml")
+            add_dependencies(controls_reelframes TickTockControlsQml)
+        endif()
         add_test(NAME tick-tock-controls.renderer.morph_software COMMAND controls_morph_test)
         set_tests_properties(tick-tock-controls.renderer.morph_software PROPERTIES TIMEOUT 300
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
