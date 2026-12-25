@@ -6,6 +6,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 This component's settings in the shared ~/.config/ticktockrc (maintainer
 decision 2026-12-01: KConfigXT classes, one file, a group per component).
 [Animation] belongs to the shell's settings: read here, never written.
+Plasma's global animation speed (kdeglobals [KDE] AnimationDurationFactor) is
+read straight from kdeglobals, not through this file's classes.
 -->
 <kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -15,6 +17,10 @@ decision 2026-12-01: KConfigXT classes, one file, a group per component).
     <entry name="AllEffects" type="String">
       <label>Speed of every animated effect: off, faster, fast, standard, slow or slower.</label>
       <default>standard</default>
+    </entry>
+    <entry name="MovedToPlasma" type="Bool">
+      <label>Set by tick-tock-themes after it copied AllEffects to Plasma's animation speed; read here, never written. Once true, AllEffects is ignored.</label>
+      <default>false</default>
     </entry>
   </group>
   <group name="Controls">

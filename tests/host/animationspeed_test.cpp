@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // The animation speed setting (src/host/settings/animationspeed.h): read from
-// ~/.config/ticktockrc in a scratch config folder, never written.
+// ~/.config/ticktockrc and Plasma's kdeglobals in a scratch config folder,
+// never written.
 
 #include "animationspeed.h"
 
@@ -19,6 +20,35 @@ class AnimationSpeedTest : public QObject
     Q_OBJECT
 
     QTemporaryDir home;
+    QTemporaryDir noDirs; ///< An empty XDG_CONFIG_DIRS: no /etc/xdg kdeglobals in the cascade.
+
+    /// Plasma's key, written as another process would (no Notify unless asked).
+    static void plasma(const QString &factor, bool notify = false)
+    {
+        KConfig other(QStringLiteral("kdeglobals"), KConfig::SimpleConfig);
+        KConfigGroup g = other.group(QStringLiteral("KDE"));
+        if (factor.isNull()) {
+            g.deleteEntry("AnimationDurationFactor", notify ? KConfig::Notify : KConfig::Normal);
+        } else {
+            g.writeEntry("AnimationDurationFactor", factor, notify ? KConfig::Notify : KConfig::Normal);
+        }
+        other.sync();
+    }
+
+    static void moved(bool value)
+    {
+        KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+        other.group(QStringLiteral("Animation")).writeEntry("MovedToPlasma", value);
+        other.sync();
+    }
+
+    void clean()
+    {
+        plasma(QString());
+        moved(false);
+        write("Animation", "AllEffects", QString());
+        write("Controls", "ControlsSpeed", QString());
+    }
 
     void write(const char *group, const char *key, const QString &value)
     {
@@ -35,7 +65,9 @@ private Q_SLOTS:
     void initTestCase()
     {
         QVERIFY(home.isValid());
+        QVERIFY(noDirs.isValid());
         qputenv("XDG_CONFIG_HOME", home.path().toLocal8Bit());
+        qputenv("XDG_CONFIG_DIRS", noDirs.path().toLocal8Bit());
         QStandardPaths::setTestModeEnabled(false);
     }
 
@@ -199,6 +231,128 @@ private Q_SLOTS:
             other.sync();
         }
         QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 1.0, 3000);
+    }
+
+    void plasmaKeyWinsWhenSet()
+    {
+        clean();
+        write("Animation", "AllEffects", QStringLiteral("slower"));
+        plasma(QStringLiteral("0.5"));
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 0.5); // Plasma's key beats AllEffects (not moved)
+        QCOMPARE(speed.speed(), QStringLiteral("faster"));
+        plasma(QStringLiteral("3")); // more than any step: the exact factor
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 3.0);
+        QCOMPARE(speed.speed(), QStringLiteral("slower"));
+        plasma(QStringLiteral("0")); // instant
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 0.0);
+        QCOMPARE(speed.speed(), QStringLiteral("off"));
+        plasma(QStringLiteral("-1")); // negative reads as 0
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 0.0);
+        plasma(QStringLiteral("1")); // set to standard: still Plasma's, not AllEffects
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 1.0);
+        clean();
+    }
+
+    void allEffectsHonouredOnlyBeforeMovedToPlasma()
+    {
+        clean();
+        write("Animation", "AllEffects", QStringLiteral("slower"));
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 2.0); // Plasma's key absent, not moved
+        moved(true);
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 1.0); // ignored after MovedToPlasma
+        QCOMPARE(speed.speed(), QStringLiteral("standard"));
+        plasma(QStringLiteral("0.5"));
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 0.5); // Plasma's key still read
+        plasma(QString());
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 1.0); // the KCM deletes its key at 1x: AllEffects stays ignored
+        moved(false);
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 2.0);
+        clean();
+    }
+
+    void controlsSpeedStillWinsOverPlasma()
+    {
+        clean();
+        plasma(QStringLiteral("2"));
+        write("Controls", "ControlsSpeed", QStringLiteral("faster"));
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 0.5);
+        write("Controls", "ControlsSpeed", QStringLiteral("medium")); // unknown: follows Plasma's
+        speed.reload();
+        QCOMPARE(speed.motionScale(), 2.0);
+        clean();
+    }
+
+    void neverWritesKdeglobals()
+    {
+        clean();
+        plasma(QStringLiteral("2"));
+        write("Animation", "AllEffects", QStringLiteral("fast"));
+        const auto read = [this](const char *name) {
+            QFile f(home.path() + QLatin1Char('/') + QLatin1String(name));
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        const QByteArray globals = read("kdeglobals");
+        const QByteArray rc = read("ticktockrc");
+        QVERIFY(!globals.isEmpty());
+        {
+            AnimationSpeed speed;
+            QCOMPARE(speed.motionScale(), 2.0);
+        }
+        QCOMPARE(read("kdeglobals"), globals);
+        QCOMPARE(read("ticktockrc"), rc);
+        clean();
+    }
+
+    void followsPlasmaLive_data()
+    {
+        QTest::addColumn<bool>("notify");
+        QTest::addRow("with Notify") << true;
+        QTest::addRow("without Notify") << false;
+    }
+
+    void followsPlasmaLive()
+    {
+        QFETCH(bool, notify);
+        clean();
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 1.0);
+        QTest::qWait(100); // the watcher's match rule
+        QSignalSpy changed(&speed, &AnimationSpeed::changed);
+        plasma(QStringLiteral("2"), notify);
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 2.0, 3000);
+        plasma(QStringLiteral("0.5"), notify);
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 0.5, 3000);
+        plasma(QString(), notify); // the KCM's 1x: the key goes away
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 1.0, 3000);
+        QVERIFY(changed.size() >= 3);
+        clean();
+    }
+
+    void followsMovedToPlasmaLive()
+    {
+        clean();
+        write("Animation", "AllEffects", QStringLiteral("slower"));
+        AnimationSpeed speed;
+        QCOMPARE(speed.motionScale(), 2.0);
+        QTest::qWait(100);
+        {
+            KConfig other(QStringLiteral("ticktockrc"), KConfig::SimpleConfig);
+            other.group(QStringLiteral("Animation")).writeEntry("MovedToPlasma", true, KConfig::Notify);
+            other.sync();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(speed.motionScale(), 1.0, 3000);
+        clean();
     }
 
     void neverWritesAnimation()
