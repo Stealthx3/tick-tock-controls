@@ -35,6 +35,12 @@ h="$TT_HOME"; r="$h/result"; log="$h/app.log"
 # list for a kill of the shell's jobs to read (input IN-18).
 pids=""
 trap 'kill $pids 2>/dev/null' EXIT
+# One fake input device for the whole session, as a computer keeps its
+# mouse: the nested KWin has none of its own, and each $TT_FAKE call adds one
+# and takes it away again, so the seat would gain and lose its pointer with
+# every call (tick-tock-table#141, tick-tock-home-search#130).
+"$TT_FAKE" sleep 600000 &
+pids="$pids $!"
 waitlog() { for i in $(seq 1 "$2"); do grep -q "$1" "$log" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 "$TT_LAUNCHER" --launch-immediately >"$h/atspi.log" 2>&1 &
 pids="$pids $!"
