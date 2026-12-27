@@ -191,7 +191,12 @@ int main(int argc, char **argv)
                              result->pixelSize.width(),
                              result->pixelSize.height(),
                              result->format == QRhiTexture::BGRA8 ? QImage::Format_ARGB32_Premultiplied : QImage::Format_RGBA8888_Premultiplied);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
                 QImage copy = rhi->isYUpInFramebuffer() ? image.flipped() : image.copy();
+#else
+                // Qt 6.8 (Debian 13) has no flipped().
+                QImage copy = rhi->isYUpInFramebuffer() ? image.mirrored() : image.copy();
+#endif
                 QMutexLocker locked(&lock);
                 frames.append({at, copy});
                 delete result;
