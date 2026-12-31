@@ -7,6 +7,7 @@
 // and cache are in private folders. With TICKTOCK_REAL_PLAYER=1 only the
 // last case runs, and only reads: whatever real player is on the bus.
 
+#include <KService>
 #include <KSycoca>
 #include <QBuffer>
 #include <QDBusConnection>
@@ -971,7 +972,13 @@ private Q_SLOTS:
         QSignalSpy failed(&s, &MediaPlayerSource::requestFailed);
         installApp(u"two"_s, u"/nowhere/player"_s);
         rebuildSycoca();
-        QTest::qWait(500);
+        // KSycoca hears of the new database from KDirWatch, which gathers changes
+        // for 500 ms; until then the old program is still the one that starts.
+        const auto program = [] {
+            const KService::Ptr two = KService::serviceByStorageId(u"two.desktop"_s);
+            return two ? two->exec() : QString();
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(program(), u"/nowhere/player"_s, 10000);
         if (s.openDefaultApp()) {
             QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 10000);
             QCOMPARE(failed.at(0).at(0).toString(), u"openDefaultApp"_s);
