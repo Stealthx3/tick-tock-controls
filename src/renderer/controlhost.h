@@ -382,6 +382,9 @@ private:
     void applyFlingInput();
 
     ObjectBinding *find(const QString &id) const;
+    /// Whether a control made with an adapter is left: open, folding, or
+    /// dropped and waiting for the event loop to delete it.
+    bool hasBoundControl() const;
     void openDial(const QString &type, const QString &bindingId, const QString &title);
     void openReel(const QList<ReelController::Entry> &entries, const QString &title,
                   ticktock::controls::ReelOrder order = ticktock::controls::ReelOrder::AToZ);

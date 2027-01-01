@@ -214,14 +214,21 @@ void ControlHost::addBinding(QObject *binding)
     connect(binding, &QObject::destroyed, this, [this, binding] {
         m_bindings.removeAll(binding);
         if (auto it = m_adapters.find(binding); it != m_adapters.end()) {
-            // An open or folding control may be using it: it stays, showing it
-            // unavailable (its source is gone), and the adapter with it.
-            if (m_dial || m_reel || m_color || m_pad || m_closing) {
+            // A control may be using it, also one that has folded and is not
+            // deleted yet: an open one stays, showing it unavailable (its
+            // source is gone), and the adapter with it.
+            if (hasBoundControl()) {
                 m_retired.push_back(std::move(it->second));
             }
             m_adapters.erase(it);
         }
     });
+}
+
+bool ControlHost::hasBoundControl() const
+{
+    return findChild<DialController *>(Qt::FindDirectChildrenOnly) || findChild<ColorWheelController *>(Qt::FindDirectChildrenOnly)
+        || findChild<HubPadController *>(Qt::FindDirectChildrenOnly);
 }
 
 QObject *ControlHost::binding(const QString &id) const
