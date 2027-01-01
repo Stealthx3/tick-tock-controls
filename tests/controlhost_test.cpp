@@ -39,6 +39,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace
 {
@@ -4071,6 +4072,52 @@ private Q_SLOTS:
         QCOMPARE(pie->property("aimedIndex").toInt(), 0);
         QMetaObject::invokeMethod(host, "back");
         QVERIFY(!pie->property("open").toBool());
+    }
+
+    void aBindingGoingAfterTheFoldLeavesItsAdapter_data()
+    {
+        QTest::addColumn<int>("slice");
+        QTest::addColumn<QByteArray>("control");
+        QTest::addColumn<QByteArray>("binding");
+        QTest::newRow("dial") << 0 << QByteArrayLiteral("dial") << QByteArrayLiteral("volume");
+        QTest::newRow("detent dial") << 4 << QByteArrayLiteral("dial") << QByteArrayLiteral("timer");
+        QTest::newRow("color wheel") << 6 << QByteArrayLiteral("colorWheel") << QByteArrayLiteral("accent");
+        QTest::newRow("hub pad") << 7 << QByteArrayLiteral("hubPad") << QByteArrayLiteral("nightLight");
+    }
+    void aBindingGoingAfterTheFoldLeavesItsAdapter()
+    {
+        // Folded away, a control is deleted later: until then it is still
+        // subscribed to its binding's adapter. A window with both its bindings
+        // and its host in it can go in that moment, the bindings first.
+        QFETCH(int, slice);
+        QFETCH(QByteArray, control);
+        QFETCH(QByteArray, binding);
+        QQmlComponent c(&engine, QUrl::fromLocalFile(QStringLiteral(HARNESS)));
+        std::unique_ptr<QObject> own(c.create());
+        QVERIFY2(own, qPrintable(c.errorString()));
+        auto *ownPie = own->property("pie").value<QObject *>();
+        auto *ownHost = own->property("host").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(own.get(), "summon", Q_ARG(QVariant, QString::fromUtf8(menu))));
+        const QPointF p = sliceCentre(ownPie, slice);
+        for (const char *method : {"pointerMoved", "pointerPressed", "pointerReleased"}) {
+            QVERIFY(QMetaObject::invokeMethod(ownHost, method, Q_ARG(qreal, p.x()), Q_ARG(qreal, p.y())));
+        }
+        const QPointer<QObject> folded = ownHost->property(control.constData()).value<QObject *>();
+        QVERIFY(folded && folded->property("available").toBool());
+        QMetaObject::invokeMethod(ownHost, "back");
+        QMetaObject::invokeMethod(ownHost, "folded");
+        QVERIFY(!ownHost->property("closing").value<QObject *>());
+        QVERIFY(folded); // no event loop has run
+        delete own->property(binding.constData()).value<QObject *>();
+        // An adapter freed here is written over, so that its use below fails
+        // without a sanitizer too.
+        std::vector<std::vector<char>> over;
+        for (std::size_t size = 64; size <= 256; size += 8) {
+            over.insert(over.end(), 16, std::vector<char>(size, '\xff'));
+        }
+        QVERIFY(!folded->property("available").toBool());
+        own.reset();
+        QVERIFY(folded.isNull());
     }
 
     // Last: these destroy the harness's bindings.
